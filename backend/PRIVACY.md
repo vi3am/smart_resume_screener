@@ -8,13 +8,31 @@ data.
 
 - Resume endpoints require authentication and verify that the recruiter owns
   the parent job.
-- Uploads are limited to 5 MiB and accepted only when the filename extension,
-  declared MIME type, and PDF or DOCX structure agree.
+- The MVP accepts English-language, text-based PDF and DOCX only. Scanned
+  PDFs, OCR, and other languages are not supported.
+- Each file is limited to 5 MiB; a batch contains at most 20 files (up to
+  100 MiB of file payload in total). The application does not currently set a
+  separate total multipart-request limit, so deployment servers/proxies must
+  enforce a compatible request-body limit.
+- Files are accepted only when the filename extension, declared MIME type,
+  and PDF or DOCX structure agree. DOCX archives are limited to 1,000 entries
+  and 25 MiB of uncompressed entry size.
 - The original filename is kept only as a display value; it is never used as a
   storage path. Stored files use random names in a directory with owner-only
   permissions and are not executed.
 - The uploaded document is deleted immediately after parsing. Only the
   extracted text, parsed details, and scores are retained in the database.
+- Parsing and matching run synchronously in the API process. There is no
+  enforced PDF page-count limit, processing timeout, or worker-level CPU/memory
+  quota. Do not treat the current batch limit as a large-volume capacity
+  guarantee.
+- Resume parsing and sentence-transformer inference run locally in the
+  application process; the model artifact can be downloaded on first use.
+  Resume text is not intentionally sent to a hosted inference service.
+
+Only process resumes the recruiter is authorized to use. Demo and evaluation
+resumes must be permissioned and anonymized or synthetic. Do not commit resume
+content or log extracted resume text.
 
 ## Retention and deletion
 

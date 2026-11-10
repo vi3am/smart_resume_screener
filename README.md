@@ -13,6 +13,9 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 See [MVP scope and acceptance criteria](./MVP_ACCEPTANCE.md) for the current
 scoring formula, skill-matching behavior, out-of-scope features, and test
 evidence. The ranking is a review aid, not a hiring decision.
+See [extension development baseline](./EXTENSION_BASELINE.md) for the known-good
+commit, verification results, current resource limits, data-handling boundaries,
+and database migration policy before starting extension work.
 
 The frontend uses the authenticated job CRUD routes, resume batch/list/delete/
 reparse routes, and the scoring-runs routes. A single resume is uploaded as a
