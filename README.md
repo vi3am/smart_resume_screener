@@ -5,7 +5,8 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 ## MVP workflow
 
 - Create a job with its required skills, minimum experience, and education level.
-- Upload up to 20 PDF or DOCX resumes per batch; each file is limited to 5 MB.
+- Upload up to 100 PDF or DOCX resumes per batch; each file is limited to 5 MiB
+  and each batch to 100 MiB total. Resume extraction runs asynchronously.
 - Review extracted resume details, then run hybrid scoring to rank candidates and inspect each score component.
 - Search results by candidate name, filename, or skill, or filter by minimum match score.
 - Select candidates in the ranking table and export only the selected shortlist as CSV.
@@ -49,6 +50,13 @@ DATABASE_URL=postgresql://admin:change-me@localhost:5433/resume_screener
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 RESUME_RETENTION_DAYS=180
+RESUME_QUEUE_REDIS_URL=redis://localhost:6379/0
+RESUME_BATCH_MAX_FILES=100
+RESUME_BATCH_MAX_BYTES=104857600
+RESUME_MAX_PENDING_PER_RECRUITER=500
+RESUME_PROCESSING_TIMEOUT_SECONDS=120
+RESUME_OCR_MAX_PAGES=5
+RESUME_OCR_PAGE_TIMEOUT_SECONDS=15
 POSTGRES_USER=admin
 POSTGRES_PASSWORD=change-me
 POSTGRES_DB=resume_screener
@@ -58,10 +66,10 @@ GOOGLE_CLIENT_SECRET=
 
 Use the same username, password, and database name in `DATABASE_URL` and the `POSTGRES_*` values. If the password contains URL-reserved characters, percent-encode it in `DATABASE_URL`. Keep `.env` local and do not commit secrets.
 
-Start PostgreSQL from the repository root:
+Start PostgreSQL and Redis from the repository root:
 
 ```sh
-docker compose up -d db
+docker compose up -d db redis
 ```
 
 Install the Python dependencies and migrate the database:
@@ -75,11 +83,31 @@ pip install -r requirements-dev.txt
 alembic upgrade head
 ```
 
-The requirements install the pinned spaCy English model used by resume parsing. Resume matching downloads the `all-MiniLM-L6-v2` model on its first use, so the first match may take longer.
+The requirements install the pinned spaCy English model used by resume parsing.
+Scanned PDF OCR also requires the Tesseract executable and English language
+data on the worker. On macOS, install it with `brew install tesseract`; on
+Debian/Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. OCR runs locally
+and does not send resume pages to an external service. It is limited to five
+pages per PDF and 15 seconds per page. Resume matching downloads the
+`all-MiniLM-L6-v2` model on its first use, so the first match may take longer.
+
+Resume workers process each file with a 120-second hard timeout. Start one
+worker in a separate terminal from `backend/`; a Redis lock prevents a second
+worker instance from starting:
+
+```sh
+.venv/bin/python -m app.worker
+```
+
+The API and worker must run on the same host and share the private local upload
+directory (`backend/app/uploads`). The original PDF/DOCX stays there only while
+queued and is deleted after processing. Production deployments must configure
+durable/authenticated Redis, shared encrypted storage if API and worker are on
+different hosts, an HTTP request-body limit, and worker CPU/memory limits.
 
 ## Resume privacy and retention
 
-Only the recruiter who owns a job can access or delete its resumes. PDF and DOCX uploads must have a matching extension, MIME type, and document structure; files are assigned random storage names, written with owner-only permissions, and removed after parsing. Extracted resume text and parsed candidate details remain in the database until the recruiter deletes them or the retention period expires.
+Only the recruiter who owns a job can access or delete its resumes. PDF and DOCX uploads must have a matching extension, MIME type, and document structure; queued files use random storage names and owner-only permissions. Each batch accepts at most 100 files and 100 MiB total, with a 5 MiB per-file cap; each recruiter may have at most 500 queued/processing resumes. Progress is available from the job page, and one failed file does not stop other files. The original is deleted after processing; extracted resume text and parsed candidate details remain in the database until the recruiter deletes them or the retention period expires.
 
 The default retention period is 180 days and can be changed with `RESUME_RETENTION_DAYS`. Run the cleanup command daily from `backend/` (for example, schedule it with cron) so expired resume records, candidate details, scores, and stale upload files are removed:
 

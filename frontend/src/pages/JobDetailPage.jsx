@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
+import ResumeBatchProgress from "../components/ResumeBatchProgress";
 import client from "../api/client";
 import { getErrorMessage } from "../api/errorMessage";
-import { MAX_RESUME_UPLOAD_FILES } from "../utils/uploadLimits";
+import {
+  MAX_RESUME_BATCH_BYTES,
+  MAX_RESUME_FILE_BYTES,
+  MAX_RESUME_UPLOAD_FILES,
+} from "../utils/uploadLimits";
 import { markScoringStale } from "../utils/scoringState";
 
 const educationLabel = (value) => ({ high_school: "High school", associate: "Associate", bachelor: "Bachelor’s", master: "Master’s", phd: "PhD" }[value] || value || "Not detected");
@@ -49,7 +54,7 @@ export default function JobDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadProgress, setUploadProgress] = useState("");
-  const [uploadResults, setUploadResults] = useState([]);
+  const [uploadBatch, setUploadBatch] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editingJob, setEditingJob] = useState(false);
@@ -81,13 +86,12 @@ export default function JobDetailPage() {
     if (files.length === 0) return;
     setError("");
     setNotice("");
-    setUploadResults([]);
     const accepted = [];
     const rejected = [];
     for (const file of files) {
       const extension = file.name.split(".").pop()?.toLowerCase();
       if (!["pdf", "docx"].includes(extension)) rejected.push(`${file.name}: choose a PDF or DOCX file.`);
-      else if (file.size > 5 * 1024 * 1024) rejected.push(`${file.name}: larger than the 5 MiB limit.`);
+      else if (file.size > MAX_RESUME_FILE_BYTES) rejected.push(`${file.name}: larger than the 5 MiB limit.`);
       else accepted.push({ file, selected: true });
     }
     const known = new Set(selectedFiles.map(({ file }) => `${file.name}:${file.size}:${file.lastModified}`));
@@ -98,9 +102,18 @@ export default function JobDetailPage() {
       return true;
     });
     const remainingSlots = MAX_RESUME_UPLOAD_FILES - selectedFiles.length;
-    const additionsToQueue = additions.slice(0, remainingSlots);
     if (additions.length > remainingSlots) {
       rejected.push(`Choose no more than ${MAX_RESUME_UPLOAD_FILES} files at a time.`);
+    }
+    let queuedBytes = selectedFiles.reduce((total, item) => total + item.file.size, 0);
+    const additionsToQueue = [];
+    for (const item of additions.slice(0, remainingSlots)) {
+      if (queuedBytes + item.file.size > MAX_RESUME_BATCH_BYTES) {
+        rejected.push(`${item.file.name}: adding it would exceed the 100 MiB batch limit.`);
+        continue;
+      }
+      queuedBytes += item.file.size;
+      additionsToQueue.push(item);
     }
     if (additionsToQueue.length) {
       setSelectedFiles((current) => [...current, ...additionsToQueue]);
@@ -120,18 +133,18 @@ export default function JobDetailPage() {
     filesToUpload.forEach((file) => body.append("files", file));
     try {
       const response = await client.post(`/jobs/${jobId}/resumes/batch`, body);
-      const { done, failed, results } = response.data;
-      setUploadResults(results);
+      const batch = response.data;
+      setUploadBatch(batch);
       setSelectedFiles((current) => current.filter(({ file }) => !filesToUpload.includes(file)));
-      if (done > 0) {
+      if (batch.queued + batch.processing + batch.done > 0) {
         markScoringStale(jobId);
-        setNotice(`${done} resume${done === 1 ? " was" : "s were"} uploaded successfully${failed ? `; ${failed} failed` : ""}.`);
+        setNotice(`${filesToUpload.length} file${filesToUpload.length === 1 ? " was" : "s were"} accepted for processing. The ranking will need to be refreshed.`);
       }
       try {
         const resumeResponse = await client.get(`/jobs/${jobId}/resumes/`);
         setResumes(resumeResponse.data);
       } catch {
-        setError("Uploads completed, but the resume list could not be refreshed.");
+        setError("Uploads were accepted, but the resume list could not be refreshed.");
       }
     } catch (requestError) {
       const detail = requestError.response?.data?.detail;
@@ -257,11 +270,25 @@ export default function JobDetailPage() {
       {notice && <div className="alert alert-success" role="status">{notice}<button className="alert-close" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
 
       <section className="candidate-section">
-        <div className="section-heading candidate-section-heading"><div><p className="eyebrow">CANDIDATE PIPELINE</p><h2>Resumes</h2><p>Upload up to 20 PDF or DOCX files per batch (5 MiB each), then review the parsed details.</p></div><div className="candidate-actions"><input ref={fileInput} className="visually-hidden" type="file" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={addFiles} disabled={uploading} /><button className="button button-secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>＋ Choose resumes</button><button className="button button-primary" onClick={uploadSelected} disabled={uploading || !selectedFiles.some(({ selected }) => selected)}>{uploading ? <><span className="spinner small light-spinner" /> Uploading…</> : <>↑ Upload selected{selectedFiles.some(({ selected }) => selected) ? ` (${selectedFiles.filter(({ selected }) => selected).length})` : ""}</>}</button><Link className="button button-secondary" to={`/jobs/${jobId}/results`}>View ranking <span aria-hidden="true">→</span></Link><button type="button" className="button button-danger" onClick={deleteJob} disabled={deletingJob}>{deletingJob ? "Deleting…" : "Delete role"}</button></div></div>
+        <div className="section-heading candidate-section-heading"><div><p className="eyebrow">CANDIDATE PIPELINE</p><h2>Resumes</h2><p>Upload up to 100 PDF or DOCX files per batch, 5 MiB each (100 MiB total).</p></div><div className="candidate-actions"><input ref={fileInput} className="visually-hidden" type="file" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={addFiles} disabled={uploading} /><button className="button button-secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>＋ Choose resumes</button><button className="button button-primary" onClick={uploadSelected} disabled={uploading || !selectedFiles.some(({ selected }) => selected)}>{uploading ? <><span className="spinner small light-spinner" /> Uploading…</> : <>↑ Upload selected{selectedFiles.some(({ selected }) => selected) ? ` (${selectedFiles.filter(({ selected }) => selected).length})` : ""}</>}</button><Link className="button button-secondary" to={`/jobs/${jobId}/results`}>View ranking <span aria-hidden="true">→</span></Link><button type="button" className="button button-danger" onClick={deleteJob} disabled={deletingJob}>{deletingJob ? "Deleting…" : "Delete role"}</button></div></div>
         {selectedFiles.length > 0 && <div className="upload-queue" aria-label="Files selected for upload"><div className="upload-queue-heading"><strong>{selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"} ready</strong><label><input type="checkbox" checked={allFilesSelected} onChange={(event) => setSelectedFiles((current) => current.map((item) => ({ ...item, selected: event.target.checked })))} disabled={uploading} /> Select all</label></div>{selectedFiles.map(({ file, selected }) => <label className="upload-file-row" key={`${file.name}:${file.size}:${file.lastModified}`}><input type="checkbox" checked={selected} onChange={(event) => toggleFile(file, event.target.checked)} disabled={uploading} /><span className="upload-file-name">{file.name}</span><span className="upload-file-size">{(file.size / (1024 * 1024)).toFixed(2)} MB</span></label>)}{uploadProgress && <p className="upload-progress" role="status">{uploadProgress}</p>}</div>}
-        {uploadResults.length > 0 && <ul className="upload-results" aria-label="Upload results">{uploadResults.map((result, index) => <li className={result.status === "failed" ? "upload-result upload-result-failed" : "upload-result"} key={`${result.filename}:${result.resume_id ?? index}`}><span className="upload-result-filename">{result.filename}</span><strong>{result.status === "done" ? "Processed successfully" : "Upload failed"}</strong>{result.failure_reason && <span>{result.failure_reason}</span>}</li>)}</ul>}
+        {uploadProgress && <p className="upload-progress" role="status">{uploadProgress}</p>}
+        {uploadBatch && <ResumeBatchProgress
+          key={uploadBatch.batch_id}
+          jobId={jobId}
+          initialBatch={uploadBatch}
+          onComplete={async () => {
+            markScoringStale(jobId);
+            try {
+              const { data } = await client.get(`/jobs/${jobId}/resumes/`);
+              setResumes(data);
+            } catch {
+              setError("Resume processing finished, but the resume list could not be refreshed.");
+            }
+          }}
+        />}
         <div className="ranking-note"><span>ⓘ</span><span>Matches compare resume text with the job description. Use them as a review aid alongside your requirements and judgment.</span></div>
-        {resumes.length === 0 ? <div className="empty-state resume-empty"><div className="upload-illustration">↑</div><h3>No resumes yet</h3><p>Add up to 20 PDF or DOCX files per batch, each no larger than 5 MiB. We’ll extract candidate details for your review.</p><button className="button button-primary" onClick={() => fileInput.current?.click()}>Choose resumes <span aria-hidden="true">→</span></button></div> : (
+        {resumes.length === 0 ? <div className="empty-state resume-empty"><div className="upload-illustration">↑</div><h3>No resumes yet</h3><p>Add up to 100 PDF or DOCX files per batch, each no larger than 5 MiB. We’ll extract candidate details for your review.</p><button className="button button-primary" onClick={() => fileInput.current?.click()}>Choose resumes <span aria-hidden="true">→</span></button></div> : (
           <div className="candidate-list">{resumes.map((resume) => (
             <div className="candidate-card-wrap" key={resume.id}>
               <ResumeCard resume={resume} />

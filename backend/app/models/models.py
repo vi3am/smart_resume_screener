@@ -76,13 +76,47 @@ class Resume(Base):
     score = relationship("MatchScore", back_populates="resume", uselist=False)
     
     __table_args__ = (
-        CheckConstraint("status IN ('processing', 'done', 'failed')", name="ck_resumes_status"),
+        CheckConstraint("status IN ('queued', 'processing', 'done', 'failed')", name="ck_resumes_status"),
         Index(
             "uq_resumes_job_filename_active",
             "job_id",
             "filename",
             unique=True,
-            postgresql_where=text("status IN ('processing', 'done')"),
+            postgresql_where=text("status IN ('queued', 'processing', 'done')"),
+        ),
+    )
+
+
+class ResumeBatch(Base):
+    __tablename__ = "resume_batches"
+
+    id = Column(String(36), primary_key=True)
+    job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    job = relationship("JobPosting")
+    items = relationship("ResumeBatchItem", back_populates="batch", cascade="all, delete-orphan")
+
+
+class ResumeBatchItem(Base):
+    __tablename__ = "resume_batch_items"
+
+    id = Column(Integer, primary_key=True)
+    batch_id = Column(String(36), ForeignKey("resume_batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    resume_id = Column(Integer, ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True, index=True)
+    filename = Column(String(255), nullable=False)
+    storage_key = Column(String(255), nullable=True)
+    status = Column(String(16), nullable=False)
+    failure_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    batch = relationship("ResumeBatch", back_populates="items")
+    resume = relationship("Resume")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'processing', 'done', 'failed')",
+            name="ck_resume_batch_items_status",
         ),
     )
 

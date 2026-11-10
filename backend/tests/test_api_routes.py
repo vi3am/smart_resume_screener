@@ -4,6 +4,9 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app.routers import resumes as resume_routes
+from app.services import parser
+from app.services import resume_uploads
+from app.services.resume_processing import process_resume
 from app.services import scoring_runs as scoring_runs_service
 from main import app
 
@@ -97,8 +100,10 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
     other_headers = auth_headers(other_email)
     job = create_job(owner_headers, title="Python Engineer")
 
-    monkeypatch.setattr(resume_routes, "extract_text", lambda _: "Alice Example has 4 years of Python and SQL experience")
-    monkeypatch.setattr(resume_routes, "parse_resume", lambda _: {"name": "Alice Example", "years_experience": 4})
+    queued_ids = []
+    monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(parser, "extract_text", lambda _: "Alice Example has 4 years of Python and SQL experience")
+    monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Alice Example", "years_experience": 4})
     monkeypatch.setattr(resume_routes, "score_resume", lambda *_args, **_kwargs: 0.92)
 
     upload = client.post(
@@ -106,11 +111,13 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
         headers=owner_headers,
         files={"file": ("alice.pdf", b"%PDF-1.4\nAlice Example", "application/pdf")},
     )
-    assert upload.status_code == 200, upload.text
+    assert upload.status_code == 202, upload.text
     uploaded = upload.json()
     assert uploaded["filename"] == "alice.pdf"
-    assert uploaded["status"] == "done"
+    assert uploaded["status"] == "queued"
+    assert uploaded["batch_id"]
     resume_id = uploaded["id"]
+    process_resume(queued_ids[0])
 
     listing = client.get(f"/jobs/{job['id']}/resumes/", headers=owner_headers)
     assert listing.status_code == 200, listing.text
@@ -142,20 +149,24 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
     owner_headers = auth_headers(owner_email)
     job = create_job(owner_headers, title="Backend Engineer", description="Build resilient Python services with SQL and cloud APIs.")
 
-    monkeypatch.setattr(resume_routes, "extract_text", lambda _: "Python, SQL, docker, microservices")
-    monkeypatch.setattr(resume_routes, "parse_resume", lambda _: {"name": "Bob Candidate", "years_experience": 5})
+    queued_ids = []
+    monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(parser, "extract_text", lambda _: "Python, SQL, docker, microservices")
+    monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Bob Candidate", "years_experience": 5})
     upload = client.post(
         f"/jobs/{job['id']}/resumes/",
         headers=owner_headers,
         files={"file": ("bob.pdf", b"%PDF-1.4\nBob Candidate", "application/pdf")},
     )
-    assert upload.status_code == 200, upload.text
+    assert upload.status_code == 202, upload.text
     second_upload = client.post(
         f"/jobs/{job['id']}/resumes/",
         headers=owner_headers,
         files={"file": ("alice.pdf", b"%PDF-1.4\nAlice Candidate", "application/pdf")},
     )
-    assert second_upload.status_code == 200, second_upload.text
+    assert second_upload.status_code == 202, second_upload.text
+    for item_id in queued_ids:
+        process_resume(item_id)
 
     score_call = {"count": 0}
 

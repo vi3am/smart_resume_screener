@@ -1,11 +1,11 @@
-"""Detect scanned (image-only) PDFs. There is no OCR in this project, so they are rejected."""
+"""Detect PDFs with too little selectable text for ordinary parsing."""
 import re
 
 MIN_TOTAL_CHARS = 100      # fewer visible characters than this in the whole file: scanned
 MIN_CHARS_PER_PAGE = 30    # fewer than this on average per page: scanned
 SCANNED_MESSAGE = (
-    "This PDF looks scanned (no selectable text). Scanned files are not supported; "
-    "upload a text-based PDF or a DOCX."
+    "This scanned PDF did not yield enough readable English text after OCR. "
+    "Upload a clearer, text-based PDF or a DOCX."
 )
 
 

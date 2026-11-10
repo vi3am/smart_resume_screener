@@ -1,0 +1,251 @@
+import logging
+import os
+import shutil
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import HTTPException, UploadFile
+from redis.exceptions import RedisError
+from sqlalchemy import func
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models.models import JobPosting, Resume, ResumeBatch, ResumeBatchItem
+from app.services.resume_queue import enqueue_resume_item
+
+logger = logging.getLogger(__name__)
+UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
+MAX_FILE_SIZE = 5 * 1024 * 1024
+ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+ALLOWED_MIME_TYPES = {
+    ".pdf": {"application/pdf"},
+    ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+}
+QUEUE_FAILURE_DETAIL = "Resume queue is unavailable. Try uploading again later."
+MIME_FAILURE_DETAIL = "File extension and MIME type must match a supported PDF or DOCX file."
+STORAGE_FAILURE_DETAIL = "Resume could not be stored. Try again."
+
+
+class ResumeQueueUnavailable(Exception):
+    """Raised when a valid upload cannot be handed off to Redis."""
+
+
+def _safe_filename(file: UploadFile) -> tuple[str | None, str | None]:
+    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not filename or len(filename) > 255:
+        return None, "Invalid filename"
+    extension = os.path.splitext(filename)[1].lower()
+    if extension not in ALLOWED_EXTENSIONS:
+        return filename, f"Unsupported file type: {extension}"
+    return filename, None
+
+
+def _validate_document(file: UploadFile, extension: str) -> str | None:
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type not in ALLOWED_MIME_TYPES[extension]:
+        return MIME_FAILURE_DETAIL
+
+    file.file.seek(0)
+    prefix = file.file.read(1024)
+    file.file.seek(0)
+    if extension == ".pdf":
+        valid_content = b"%PDF-" in prefix
+    else:
+        try:
+            with zipfile.ZipFile(file.file) as document:
+                names = set(document.namelist())
+                entries = document.infolist()
+                valid_content = (
+                    "[Content_Types].xml" in names
+                    and "word/document.xml" in names
+                    and len(entries) <= 1000
+                    and sum(info.file_size for info in entries) <= 25 * 1024 * 1024
+                )
+        except (OSError, zipfile.BadZipFile):
+            valid_content = False
+        finally:
+            file.file.seek(0)
+    return None if valid_content else MIME_FAILURE_DETAIL
+
+
+def _file_size(file: UploadFile) -> int:
+    file.file.seek(0, 2)
+    size = file.file.tell()
+    file.file.seek(0)
+    return size
+
+
+def _store_upload(file: UploadFile, storage_key: str) -> Path:
+    UPLOAD_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(UPLOAD_DIR, 0o700)
+    path = UPLOAD_DIR / storage_key
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as stored_file:
+        shutil.copyfileobj(file.file, stored_file)
+    return path
+
+
+def _delete_stored_file(path: Path | None, item_id: int | None) -> None:
+    if path is None:
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.exception("Could not remove queued upload file for batch_item_id=%s", item_id)
+
+
+def _preflight(files: list[UploadFile], job: JobPosting, db: Session, strict: bool):
+    if not files:
+        raise HTTPException(400, "No files were sent")
+    if len(files) > settings.RESUME_BATCH_MAX_FILES:
+        raise HTTPException(
+            400,
+            f"Too many files: send at most {settings.RESUME_BATCH_MAX_FILES} per request",
+        )
+
+    sizes = [_file_size(file) for file in files]
+    if sum(sizes) > settings.RESUME_BATCH_MAX_BYTES:
+        raise HTTPException(
+            413,
+            f"Batch too large: total file payload must not exceed "
+            f"{settings.RESUME_BATCH_MAX_BYTES // (1024 * 1024)} MiB",
+        )
+
+    prepared = []
+    valid_count = 0
+    for file, size in zip(files, sizes, strict=True):
+        filename, reason = _safe_filename(file)
+        if reason is None and size > MAX_FILE_SIZE:
+            reason = "File too large (max 5 MiB)"
+        extension = os.path.splitext(filename or "")[1].lower()
+        if reason is None:
+            reason = _validate_document(file, extension)
+        if reason is None and db.query(Resume.id).filter(
+            Resume.job_id == job.id,
+            Resume.filename == filename,
+            Resume.status.in_(("queued", "processing", "done")),
+        ).first():
+            reason = f"A resume named '{filename}' was already uploaded for this job"
+        if reason is None:
+            valid_count += 1
+        elif strict:
+            status_code = 413 if reason == "File too large (max 5 MiB)" else 400
+            raise HTTPException(status_code, reason)
+        prepared.append((file, filename or "unnamed", extension, reason))
+
+    if valid_count:
+        pending_count = (
+            db.query(func.count(Resume.id))
+            .join(JobPosting, JobPosting.id == Resume.job_id)
+            .filter(
+                JobPosting.recruiter_id == job.recruiter_id,
+                Resume.status.in_(("queued", "processing")),
+            )
+            .scalar()
+        ) or 0
+        if pending_count + valid_count > settings.RESUME_MAX_PENDING_PER_RECRUITER:
+            raise HTTPException(
+                429,
+                "Too many resumes are already queued for processing. Wait for the current queue to finish.",
+            )
+    return prepared
+
+
+def _mark_enqueue_failed(db: Session, item: ResumeBatchItem, reason: str) -> None:
+    item.status = "failed"
+    item.failure_reason = reason
+    item.storage_key = None
+    if item.resume is not None:
+        item.resume.status = "failed"
+        item.resume.failure_reason = reason
+    db.commit()
+
+
+def submit_resume_batch(
+    files: list[UploadFile],
+    job: JobPosting,
+    db: Session,
+    *,
+    strict: bool = False,
+) -> ResumeBatch:
+    prepared = _preflight(files, job, db, strict)
+    batch = ResumeBatch(id=str(uuid.uuid4()), job_id=job.id)
+    db.add(batch)
+    db.commit()
+    db.refresh(batch)
+
+    for file, filename, extension, failure in prepared:
+        if failure is not None:
+            db.add(ResumeBatchItem(
+                batch_id=batch.id,
+                filename=filename,
+                status="failed",
+                failure_reason=failure,
+            ))
+            db.commit()
+            continue
+
+        existing = db.query(Resume).filter(
+            Resume.job_id == job.id,
+            Resume.filename == filename,
+            Resume.status == "failed",
+        ).first()
+        resume = existing or Resume(job_id=job.id, filename=filename)
+        resume.status = "queued"
+        resume.failure_reason = None
+        resume.raw_text = None
+        resume.parsed_data = None
+        resume.uploaded_at = datetime.now(timezone.utc)
+
+        storage_key = f"{job.id}_{uuid.uuid4().hex}{extension}"
+        stored_path = None
+        try:
+            stored_path = _store_upload(file, storage_key)
+            db.add(resume)
+            db.flush()
+            item = ResumeBatchItem(
+                batch_id=batch.id,
+                resume_id=resume.id,
+                filename=filename,
+                storage_key=storage_key,
+                status="queued",
+            )
+            db.add(item)
+            db.commit()
+            db.refresh(item)
+        except OSError as exc:
+            db.rollback()
+            _delete_stored_file(stored_path, None)
+            logger.exception("Could not store resume upload for job_id=%s", job.id)
+            db.add(ResumeBatchItem(
+                batch_id=batch.id,
+                filename=filename,
+                status="failed",
+                failure_reason=STORAGE_FAILURE_DETAIL,
+            ))
+            db.commit()
+            continue
+        except SQLAlchemyError:
+            db.rollback()
+            _delete_stored_file(stored_path, None)
+            logger.exception("Could not create resume processing record for job_id=%s", job.id)
+            raise
+
+        try:
+            enqueue_resume_item(item.id)
+        except (RedisError, ResumeQueueUnavailable) as exc:
+            db.refresh(item)
+            _mark_enqueue_failed(db, item, QUEUE_FAILURE_DETAIL)
+            _delete_stored_file(stored_path, item.id)
+            logger.error("Resume queue unavailable for batch_item_id=%s", item.id)
+        except Exception:
+            db.refresh(item)
+            _mark_enqueue_failed(db, item, "Resume could not be queued. Try uploading again.")
+            _delete_stored_file(stored_path, item.id)
+            logger.exception("Could not enqueue resume batch_item_id=%s", item.id)
+
+    db.refresh(batch)
+    return batch

@@ -27,6 +27,11 @@ function JobResultsContent({ jobId }) {
   const [uploadVersion, setUploadVersion] = useState(0);
   const [completedResumeCount, setCompletedResumeCount] = useState(0);
 
+  const refreshCompletedResumeCount = async () => {
+    const { data: resumes } = await client.get(`/jobs/${jobId}/resumes/`);
+    setCompletedResumeCount(resumes.filter((resume) => resume.status === "done").length);
+  };
+
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -76,7 +81,15 @@ function JobResultsContent({ jobId }) {
       </header>
 
       <div className="results-stack">
-        <UploadPanel jobId={jobId} onUploadSuccess={() => setUploadVersion((version) => version + 1)} />
+        <UploadPanel
+          jobId={jobId}
+          onUploadSuccess={() => setUploadVersion((version) => version + 1)}
+          onProcessingComplete={() => {
+            refreshCompletedResumeCount().catch((requestError) => {
+              setError(getErrorMessage(requestError, "Could not refresh completed resume count."));
+            });
+          }}
+        />
         <ScoringPanel
           jobId={jobId}
           uploadVersion={uploadVersion}

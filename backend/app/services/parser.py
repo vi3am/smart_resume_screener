@@ -19,8 +19,9 @@ import spacy
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
-from app.services.scan_check import SCANNED_MESSAGE, ScannedPdfError, is_scanned
+from app.services.scan_check import is_scanned
 from app.services.fields import education_levels, years_of_experience
+from app.services.ocr import extract_scanned_pdf
 
 nlp = spacy.load("en_core_web_sm")
 
@@ -209,7 +210,7 @@ def extract_text(file_path: str) -> str:
         with pdfplumber.open(file_path) as pdf:
             pages = [page.extract_text() or "" for page in pdf.pages]
         if is_scanned(pages):
-            raise ScannedPdfError(SCANNED_MESSAGE)
+            return extract_scanned_pdf(file_path)
         return "\n".join(pages)
     elif file_path.endswith(".docx"):
         d = docx.Document(file_path)

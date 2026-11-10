@@ -19,6 +19,14 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     RESUME_RETENTION_DAYS: int = Field(default=180, gt=0)
+    RESUME_QUEUE_REDIS_URL: str = "redis://localhost:6379/0"
+    RESUME_QUEUE_NAME: str = "resume-processing"
+    RESUME_BATCH_MAX_FILES: int = Field(default=100, gt=0)
+    RESUME_BATCH_MAX_BYTES: int = Field(default=100 * 1024 * 1024, gt=0)
+    RESUME_MAX_PENDING_PER_RECRUITER: int = Field(default=500, gt=0)
+    RESUME_PROCESSING_TIMEOUT_SECONDS: int = Field(default=120, gt=0)
+    RESUME_OCR_MAX_PAGES: int = Field(default=5, gt=0)
+    RESUME_OCR_PAGE_TIMEOUT_SECONDS: int = Field(default=15, gt=0)
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
     

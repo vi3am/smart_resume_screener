@@ -1,1 +1,3 @@
-export const MAX_RESUME_UPLOAD_FILES = 20;
+export const MAX_RESUME_UPLOAD_FILES = 100;
+export const MAX_RESUME_BATCH_BYTES = 100 * 1024 * 1024;
+export const MAX_RESUME_FILE_BYTES = 5 * 1024 * 1024;

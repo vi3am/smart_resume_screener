@@ -20,6 +20,7 @@ class ResumeOut(BaseModel):
 
     id: int
     job_id: int
+    batch_id: str | None = None
     filename: str
     parsed_data: ParsedResumeData | None = None
     status: str

@@ -7,6 +7,7 @@ import argparse
 import io
 import os
 import sys
+import time
 import uuid
 
 import httpx
@@ -48,6 +49,22 @@ def make_docx(lines):
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
+
+
+def wait_for_batch(http, job_id, headers, response):
+    if response.status_code != 202:
+        return response
+    batch = response.json()
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        response = http.get(
+            f"/jobs/{job_id}/resumes/batches/{batch['batch_id']}",
+            headers=headers,
+        )
+        if response.status_code != 200 or response.json()["status"] in {"done", "failed"}:
+            return response
+        time.sleep(0.5)
+    return response
 
 
 def main() -> int:
@@ -95,6 +112,7 @@ def main() -> int:
                  ("files", (f"developer_{uid}.docx", make_docx(DEVELOPER), DOCX)),
                  ("files", (f"office_{uid}.docx", make_docx(OFFICE), DOCX))]
         up = http.post(f"/jobs/{job_id}/resumes/batch", headers=auth, files=files)
+        up = wait_for_batch(http, job_id, auth, up)
         check("batch upload of 3 DOCX files", up.status_code == 200 and up.json().get("done") == 3, up.text)
 
         print("\n(the first scoring call loads the embedding model and can take a minute)")
@@ -125,17 +143,19 @@ def main() -> int:
         mixed = http.post(f"/jobs/{job_id}/resumes/batch", headers=auth, files=[
             ("files", (f"notes_{uid}.txt", b"hello", "text/plain")),
             ("files", (f"extra_{uid}.docx", make_docx(OFFICE), DOCX))])
+        mixed = wait_for_batch(http, job_id, auth, mixed)
         statuses = [x["status"] for x in mixed.json().get("results", [])] if mixed.status_code == 200 else []
         check("unsupported file fails, the valid one still succeeds", statuses == ["failed", "done"], mixed.text)
 
         corrupt = http.post(f"/jobs/{job_id}/resumes/batch", headers=auth,
                             files=[("files", (f"corrupt_{uid}.pdf", os.urandom(2000), "application/pdf"))])
+        corrupt = wait_for_batch(http, job_id, auth, corrupt)
         check("corrupt PDF is reported as failed, not a server error",
               corrupt.status_code == 200 and corrupt.json()["results"][0]["status"] == "failed", corrupt.text[:200])
 
         too_many = http.post(f"/jobs/{job_id}/resumes/batch", headers=auth,
-                             files=[("files", (f"extra{i}_{uid}.docx", make_docx(OFFICE), DOCX)) for i in range(21)])
-        check("21 files in one request are rejected with 400", too_many.status_code == 400, too_many.text[:200])
+                             files=[("files", (f"extra{i}_{uid}.docx", make_docx(OFFICE), DOCX)) for i in range(101)])
+        check("101 files in one request are rejected with 400", too_many.status_code == 400, too_many.text[:200])
 
         check("no token gives 401", http.get("/jobs/").status_code == 401)
 
