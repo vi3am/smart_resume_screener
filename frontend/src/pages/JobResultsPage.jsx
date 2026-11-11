@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import ScoringPanel from "../components/ScoringPanel";
-import UploadPanel from "../components/UploadPanel";
 import client from "../api/client";
 import { getErrorMessage } from "../api/errorMessage";
 import { useOrganization } from "../context/OrganizationContext";
@@ -27,13 +26,7 @@ function JobResultsContent({ jobId }) {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
-  const [uploadVersion, setUploadVersion] = useState(0);
   const [completedResumeCount, setCompletedResumeCount] = useState(0);
-
-  const refreshCompletedResumeCount = async () => {
-    const { data: resumes } = await client.get(`/jobs/${jobId}/resumes/`);
-    setCompletedResumeCount(resumes.filter((resume) => resume.status === "done").length);
-  };
 
   useEffect(() => {
     let active = true;
@@ -77,25 +70,21 @@ function JobResultsContent({ jobId }) {
 
   return (
     <AppShell>
-      <Link to={`/jobs/${jobId}`} className="back-link">← Back to role</Link>
+      <div className="page-breadcrumb"><Link to="/">Workspace</Link><span>/</span><Link to={`/jobs/${jobId}`}>{job.title}</Link><span>/</span><span>Scoring</span></div>
       <header className="results-hero">
-        <div className="results-hero-title"><span className="role-icon large">{job.title.slice(0, 1).toUpperCase()}</span><div><p className="eyebrow">CANDIDATE INTELLIGENCE</p><h1>{job.title}</h1><p>Review the latest match scores for this role.</p></div></div>
+        <div className="results-hero-title"><span className="role-icon large">{job.title.slice(0, 1).toUpperCase()}</span><div><p className="eyebrow">SCORING &amp; SHORTLIST</p><h1>{job.title}</h1><p>Review the latest ranking and inspect how each component contributed.</p></div></div>
         <div className="results-hero-details"><div><span>MINIMUM EXPERIENCE</span><strong>{job.min_years_experience} years</strong></div><div><span>EDUCATION</span><strong>{educationLabel[job.min_education_level] || job.min_education_level}</strong></div><div><span>REQUIRED SKILLS</span><strong>{job.required_skills?.length || 0} skills</strong></div></div>
       </header>
 
+      <nav className="job-section-nav" aria-label="Role sections">
+        <Link to={`/jobs/${jobId}`}>Candidates <span>→</span></Link>
+        <a href="#scoring-results" className="active">Scoring &amp; shortlist</a>
+      </nav>
+
       <div className="results-stack">
-        {canWrite && <UploadPanel
-          jobId={jobId}
-          onUploadSuccess={() => setUploadVersion((version) => version + 1)}
-          onProcessingComplete={() => {
-            refreshCompletedResumeCount().catch((requestError) => {
-              setError(getErrorMessage(requestError, "Could not refresh completed resume count."));
-            });
-          }}
-        />}
         <ScoringPanel
           jobId={jobId}
-          uploadVersion={uploadVersion}
+          uploadVersion={0}
           completedResumeCount={completedResumeCount}
           canRunScoring={canWrite}
         />

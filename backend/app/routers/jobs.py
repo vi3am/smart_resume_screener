@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
 from app.models.models import JobPosting, Resume
-from app.schemas.job import JobCreate, JobOut
+from app.schemas.job import JobArchiveUpdate, JobCreate, JobOut
 from app.core.organization_access import (
     JOB_DELETE_ROLES,
     JOB_WRITE_ROLES,
@@ -58,6 +59,23 @@ def update_job(
     job = get_job_in_organization(db, job_id, access)
     for key, value in updates.model_dump().items():
         setattr(job, key, value)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+@router.patch("/{job_id}/archive", response_model=JobOut)
+def set_job_archived(
+    job_id: int,
+    update: JobArchiveUpdate,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    job = get_job_in_organization(db, job_id, access)
+    job.is_archived = update.is_archived
+    # Archive state does not change scoring requirements. Preserve updated_at,
+    # which the scoring API uses to detect requirement changes.
+    flag_modified(job, "updated_at")
     db.commit()
     db.refresh(job)
     return job

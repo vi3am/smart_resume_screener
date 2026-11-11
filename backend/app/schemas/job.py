@@ -38,8 +38,13 @@ class JobOut(BaseModel):
     required_skills: list[str]
     min_years_experience: int
     min_education_level: str
+    is_archived: bool = False
     recruiter_id: int
     created_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class JobArchiveUpdate(BaseModel):
+    is_archived: bool

@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Float, Index, func
+from sqlalchemy import Boolean, Column, Integer, String, DateTime, Text, ForeignKey, Float, Index, func
 from sqlalchemy import CheckConstraint, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from app.core.education import EDUCATION_LEVELS
@@ -109,6 +109,7 @@ class JobPosting(Base):
     required_skills = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
     min_years_experience = Column(Integer, nullable=False, server_default="0")
     min_education_level = Column(String, nullable=False, server_default="high_school")
+    is_archived = Column(Boolean, nullable=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())   
 

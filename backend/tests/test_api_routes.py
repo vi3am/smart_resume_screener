@@ -75,6 +75,29 @@ def test_job_routes_crud_and_access_control():
     assert updated.json()["title"] == "Lead Data Engineer"
     assert updated.json()["required_skills"] == ["python", "sql", "dbt"]
 
+    archived = client.patch(
+        f"/jobs/{job['id']}/archive",
+        json={"is_archived": True},
+        headers=owner_headers,
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["is_archived"] is True
+
+    forbidden_archive = client.patch(
+        f"/jobs/{job['id']}/archive",
+        json={"is_archived": False},
+        headers=other_headers,
+    )
+    assert forbidden_archive.status_code == 404, forbidden_archive.text
+
+    restored = client.patch(
+        f"/jobs/{job['id']}/archive",
+        json={"is_archived": False},
+        headers=owner_headers,
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["is_archived"] is False
+
     deleted = client.delete(f"/jobs/{job['id']}", headers=owner_headers)
     assert deleted.status_code == 200, deleted.text
     assert deleted.json() == {"deleted": True}
