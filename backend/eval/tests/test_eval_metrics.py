@@ -11,6 +11,7 @@ from eval.metrics import (
 
 def test_precision_at_k_counts_hits_in_top_k():
     assert precision_at_k(["a", "b", "c", "d", "e", "f"], {"a", "c", "f"}, k=5) == 2 / 5
+    assert precision_at_k(["a", "b", "c", "d", "e", "f"], {"a", "c", "f"}, k=3) == 2 / 3
 
 
 def test_precision_at_k_divides_by_k_even_for_short_lists():

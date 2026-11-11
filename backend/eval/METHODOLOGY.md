@@ -1,62 +1,116 @@
 # Ranking evaluation protocol
 
-## What is being measured
+## Dataset and scope
 
-Each job posting is one ranking query. The same resume pool is judged for each
-posting using a binary shortlist label (`1` = would shortlist for an interview,
-`0` = would not). `P@5` is relevant resumes in the first five positions divided
-by five. Reciprocal rank is the inverse position of the first relevant resume;
-MRR is its mean across the postings in the selected split.
+The current working set contains **3 job postings, 20 resume texts, and 60
+posting/resume labels**. It is a development dataset, not a validated accuracy
+benchmark: candidate independence and source/permission evidence are
+unresolved, several resumes are placeholders, short examples, or likely
+duplicates, and the split contains only one held-out posting.
 
-The harness compares an exact random-order expectation, required-skill overlap,
-semantic-only scoring, the weighted hybrid, and component-removal ablations.
-Machine-readable output includes per-posting scores and the anonymized top-five
-resume IDs with their reference labels.
+Before reporting ranking performance, build a fixed evaluation set of at least
+**5 postings and 30 distinct resume profiles (150 judged pairs)**. The planned
+source is synthetic English job descriptions and resume profiles authored for
+this project, with no real names or contact data. Use the same 30-profile pool
+for each posting, vary relevant and irrelevant experience/skills/education,
+and record the generation process, duplicate checks, and edge-case coverage in
+`data/PROVENANCE.md`. Real resumes may be added only with documented permission
+and anonymization. Synthetic profiles support controlled testing but do not
+establish performance on real-world applicants. Aim for 3-10 suitable resumes
+per posting so top-five metrics are informative; explain any exception.
 
-## Labels and blinding
+Include resumes with missing contact details, missing skills/education or
+experience, and non-standard text layouts (tables, columns, tabs, and bullets).
+The parser regression suite already exercises these cases in
+`../tests/test_parser_fields_regression.py`; these are parser tests, not
+additional labelled ranking examples. Scanned PDFs are outside the English,
+text-based PDF/DOCX MVP and must be rejected rather than included as a parsing
+success.
 
-Use the rubric in [`data/RUBRIC.md`](./data/RUBRIC.md). The single student
-reviewer labels each posting/resume pair without access to model scores and
-records a short reason in `labels.csv`. `python -m eval.label --review` hides
-the current label; `s reason` keeps it and adds a rationale, while `0 reason`
-or `1 reason` records a replacement. A second reviewer is not currently
-available, so inter-rater agreement cannot be claimed.
+## Human reference judgements
 
-## Split and test-set policy
+Each posting is one ranking query. The student/project owner is the primary
+human reviewer. Review every posting/resume pair without looking at system
+scores, using the binary rubric in [`data/RUBRIC.md`](./data/RUBRIC.md), and
+record a short evidence-based rationale. The rubric's labels are the human
+reference: `1` means suitable for an interview shortlist; `0` means not
+suitable. This defines relevance groups, not an exact human ordering among
+resumes with the same label. The system is evaluated on whether relevant
+resumes appear early, not on a made-up tie-break among equally labelled
+candidates.
 
-`data/split.json` assigns whole job postings to dev or test; do not tune weights
-or matching rules using test results. A held-out posting previously evaluated
-is no longer an untouched test case. Use new, independently held-out postings
-for confirmatory evaluation. The harness requires at least one dev and one test
-posting for structural validity, but warns unless there are at least three test
-postings; this is a minimum warning threshold, not a guarantee of statistical
-power.
+Use the blind review command to revisit labels without displaying their
+current values:
+
+```sh
+cd backend
+python -m eval.label --review
+```
+
+At each prompt, enter `s <fresh reason>` only after re-deciding the label from
+the rubric, or enter `0 <reason>` / `1 <reason>` to change it. The CLI writes
+the rationale to `labels.csv`. The current CSV has 60 labels but no rationales;
+the existing labels therefore cannot be treated as independently auditable
+ground truth. A mentor may audit a sample if available, but until a second
+reviewer has independently labelled pairs, do not report inter-rater
+agreement.
+
+## Split and comparison
+
+Split by **whole posting**, never by individual resume/posting pair, so resumes
+for one job cannot leak between tuning and evaluation. Use at least 2 dev
+postings and 3 untouched test postings in the 5-posting target. Select and
+record the split before tuning. Do not tune against test results; if test
+results are inspected and used to change the system, acquire and document a
+new held-out set before claiming confirmation.
+
+For each held-out posting, compare the ranked output from:
+
+* exact expected random-order baseline;
+* required-skill overlap;
+* semantic-only scoring;
+* the weighted hybrid; and
+* hybrid ablations that remove one component at a time.
+
+Report **Precision@3**, **Precision@5**, and reciprocal rank (RR) for each
+posting, plus their macro averages (MRR is mean reciprocal rank across
+postings). P@K is the count of human-labelled relevant resumes in the first K
+positions divided by K. RR is the inverse position of the first relevant
+resume. The JSON report includes each scored method's top-five anonymized
+resume IDs and their human relevance labels, so the prediction can be checked
+directly against the reference. The random baseline is an exact expected score
+and therefore has no single top-five list. These metrics evaluate shortlist
+relevance; they do not prove fairness, hiring quality, or suitability for
+autonomous hiring.
 
 ## Current evidence limitations
 
-The current data has 3 postings and 20 resume texts, but only one held-out
-posting, no per-label rationales, and unresolved candidate independence and
-split provenance. The documented CV set includes placeholders, short examples,
-and likely duplicate variants. The test posting has only two relevant CVs.
-Therefore the outputs are **exploratory** and must not be presented as a
-validated accuracy estimate or evidence of generalization.
+The existing set does not meet the reporting target: 3 postings x 20 CVs,
+only 1 held-out posting, no recorded label rationales, and unresolved candidate
+independence, source quality, blind-review, and split-provenance checks. The
+held-out posting has only 2 relevant labels. Results from it are **exploratory**
+and must not be presented as a validated accuracy estimate or evidence of
+generalization.
 
-`data/review_status.json` records whether these limitations have actually been
-resolved. Do not mark a review flag true without recording supporting evidence
-in [`data/PROVENANCE.md`](./data/PROVENANCE.md). Do not manufacture labels or
-promote synthetic examples to human ground truth.
+`data/review_status.json` records whether review conditions have actually
+been verified. Do not change its flags to `true` without evidence in
+[`data/PROVENANCE.md`](./data/PROVENANCE.md). Do not manufacture labels,
+provenance, or reviewer evidence. No real candidate data may be committed.
 
 ## Commands
 
-From `backend/`:
+From the repository root, run from `backend/`:
 
 ```sh
 python -m eval.validate
 python -m pytest -q eval/tests
-python -m eval.run
+python -m eval.run --output /tmp/smart-resume-eval-dev.json
 ```
 
-`python -m eval.run` evaluates dev only. Use `python -m eval.run --final` only
-after establishing a fresh, untouched test split. The test-run log deliberately
-blocks repeat final runs unless `--again` is supplied; a repeated test run must
-be disclosed as test-set reuse, not used as fresh confirmation.
+`eval.run` evaluates dev postings by default. `python -m eval.run --final`
+refuses to score or log a test run while any readiness warning remains. Only
+after establishing a fresh, untouched test split and documenting all review
+evidence will it proceed. The test-run log blocks repeat final runs unless
+`--again` is supplied; a repeated test run must be disclosed as test-set reuse,
+not used as fresh confirmation. The `--output` option allows checking a dev
+report without replacing the checked-in `eval/results/*_latest.json` artifact.

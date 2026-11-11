@@ -1,6 +1,6 @@
 {
   "split": "dev",
-  "commit": "868b635",
+  "commit": "0b45c56",
   "as_of": "2026-10-20",
   "weights": {
     "skills": 0.4,
@@ -8,6 +8,15 @@
     "education": 0.1,
     "semantic": 0.3
   },
+  "evaluation_status": "exploratory",
+  "readiness_reasons": [
+    "60 of 60 labels have no recorded human rationale",
+    "candidate independence and source quality have not been verified",
+    "blind human review of the active labels has not been confirmed",
+    "the held-out split's independence from prior tuning has not been confirmed",
+    "the held-out split has 1 posting(s); results cannot establish generalization across jobs",
+    "p3 has 2 relevant CVs out of 20"
+  ],
   "postings": {
     "p1": {
       "title": "Marketing Coordinator",
@@ -19,14 +28,14 @@
     }
   },
   "results": {
-    "random (expected)": {
+    "random (exact expectation)": {
       "p1": {
-        "p@5": 0.3087999999999977,
-        "rr": 0.5249874209124196
+        "p@5": 0.3,
+        "rr": 0.5257625295241394
       },
       "p2": {
-        "p@5": 0.14700000000000055,
-        "rr": 0.3408637434460957
+        "p@5": 0.15,
+        "rr": 0.3496232761906137
       }
     },
     "skill_overlap": {
@@ -98,6 +107,330 @@
         "p@5": 0.2,
         "rr": 1.0
       }
+    }
+  },
+  "top_k": {
+    "skill_overlap": {
+      "p1": [
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_16",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_19",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_03",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_06",
+          "relevant": false
+        }
+      ]
+    },
+    "semantic_only": {
+      "p1": [
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_06",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_03",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_12",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_11",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_02",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid": {
+      "p1": [
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_16",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_03",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_12",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_skills": {
+      "p1": [
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_09",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_16",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_02",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_09",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_05",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_08",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_experience": {
+      "p1": [
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_16",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_19",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_11",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_education": {
+      "p1": [
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_16",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_03",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_12",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_19",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_semantic": {
+      "p1": [
+        {
+          "cv_id": "cv_20",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_16",
+          "relevant": true
+        }
+      ],
+      "p2": [
+        {
+          "cv_id": "cv_14",
+          "relevant": true
+        },
+        {
+          "cv_id": "cv_01",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_15",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_07",
+          "relevant": false
+        },
+        {
+          "cv_id": "cv_19",
+          "relevant": false
+        }
+      ]
     }
   }
 }

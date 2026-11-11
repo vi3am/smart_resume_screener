@@ -11,6 +11,8 @@ from eval.pii import find_pii
 DATA_DIR = Path(__file__).parent / "data"
 MIN_POSTINGS = 3
 MIN_CVS = 20
+REPORTING_POSTINGS = 5
+REPORTING_CVS = 30
 REQUIRED_POSTING_KEYS = {
     "id", "title", "description", "required_skills",
     "min_years_experience", "min_education_level",
@@ -36,6 +38,16 @@ class Dataset:
 def evaluation_readiness_reasons(ds: Dataset) -> list[str]:
     """Return limits that make ranking metrics exploratory rather than conclusive."""
     reasons = []
+    if len(ds.postings) < REPORTING_POSTINGS:
+        reasons.append(
+            f"the evaluation set has {len(ds.postings)} postings; "
+            f"the reporting target is at least {REPORTING_POSTINGS}"
+        )
+    if len(ds.cvs) < REPORTING_CVS:
+        reasons.append(
+            f"the evaluation set has {len(ds.cvs)} resumes; "
+            f"the reporting target is at least {REPORTING_CVS}"
+        )
     missing_notes = sum(not ds.label_notes.get(key, "").strip() for key in ds.labels)
     if missing_notes:
         reasons.append(
