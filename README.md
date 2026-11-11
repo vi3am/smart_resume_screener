@@ -11,9 +11,60 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 - Search results by candidate name, filename, or skill, or filter by minimum match score.
 - Select candidates in the ranking table and export only the selected shortlist as CSV.
 
+See [MVP acceptance criteria](./MVP_ACCEPTANCE.md) for verified behavior,
+non-functional targets, and outstanding verification work.
+See its [submission deliverables and proposal cleanup checklist](./MVP_ACCEPTANCE.md#submission-deliverables-15-and-proposal-cleanup-16)
+for the contents currently available in this repository and items still to prepare.
+
+## Resume parsing support
+
+The required MVP accepts readable, text-based PDF and DOCX resumes in English.
+Khmer and other languages are not supported. Scanned/image-only PDF OCR is an
+optional extension beyond the required MVP scope; it is implemented in the
+current worker but disabled by default. To enable it, set
+`RESUME_OCR_ENABLED=True` in the worker environment, install Tesseract with
+English language data on the worker, and restart the worker. When disabled,
+scanned PDFs fail with a message to upload a text-based PDF or DOCX. When
+enabled, OCR is limited to five pages and 15 seconds per page. Text-based PDF
+and DOCX parsing do not require the Tesseract executable.
+
+DOCX paragraphs and table cells are extracted. PDF text is extracted in the
+order provided by the PDF text layer; tables, two-column layouts, decorative
+icons, and unusual reading order can produce incomplete or rearranged text.
+OCR may recognize printed words in scans, but does not interpret decorative
+icons or guarantee correct column order. Review extracted details against the
+original resume.
+
+With OCR disabled, a scanned PDF fails with: “Scanned or image-only PDFs are
+not supported unless optional OCR is enabled. Upload a text-based PDF or a
+DOCX.” With OCR enabled, an unreadable scan fails with: “This scanned PDF did
+not yield enough readable English text after OCR. Upload a clearer,
+text-based PDF or a DOCX.” Empty DOCX files fail with: “No readable text was
+found. Upload a readable PDF or DOCX file.” Other corrupt or unreadable files
+receive a per-file message asking for a valid, readable PDF or DOCX. Missing
+name or email does not fail a readable file: the candidate card shows “Name
+not detected” or “Email not detected.” When no skills are extracted, it shows
+“No skills detected”; required-skill scoring still checks the available
+resume text, so unmentioned requirements appear as missing. Missing experience
+or education is shown as not detected and receives zero for that component
+when the job requires it.
+
+The system supports recruiters by applying consistent predefined matching
+criteria during initial screening. It supports shortlisting only and does not
+replace human hiring decisions; the recruiter makes the final decision. A
+candidate's match score compares the available resume information with the
+entered job criteria and is not a conclusion about that candidate's overall
+ability. The system has not been evaluated for fairness, so no claim is made
+that it removes or reduces bias.
+
 See [MVP scope and acceptance criteria](./MVP_ACCEPTANCE.md) for the current
 scoring formula, skill-matching behavior, out-of-scope features, and test
-evidence. The ranking is a review aid, not a hiring decision.
+evidence.
+That document also describes the current resume/candidate data model and its
+MVP limitations: resumes belong directly to jobs, and the app does not yet
+create a persistent candidate identity across jobs.
+See the [resume privacy policy](./backend/PRIVACY.md) for role-based access,
+upload validation, retention/deletion, and deployment security requirements.
 See [extension development baseline](./EXTENSION_BASELINE.md) for the known-good
 commit, verification results, current resource limits, data-handling boundaries,
 and database migration policy before starting extension work.
@@ -38,9 +89,17 @@ Clone the repository, then create the backend environment file:
 ```sh
 git clone <repository-url>
 cd smart-resume-screener
+cp backend/.env.example backend/.env
 ```
 
-Create `backend/.env` with these values:
+Edit `backend/.env` before starting services. Replace the placeholder JWT
+secret and database password with local values, and use the same database
+credentials in `DATABASE_URL` and the `POSTGRES_*` settings. If the password
+contains URL-reserved characters, percent-encode it in `DATABASE_URL`. Keep
+`.env` local and do not commit secrets. The checked-in
+[`backend/.env.example`](./backend/.env.example) contains placeholders only.
+
+The template's local-demo settings are:
 
 ```dotenv
 APP_NAME=Smart Resume Screener
@@ -53,8 +112,11 @@ RESUME_RETENTION_DAYS=180
 RESUME_QUEUE_REDIS_URL=redis://localhost:6379/0
 RESUME_BATCH_MAX_FILES=100
 RESUME_BATCH_MAX_BYTES=104857600
+RESUME_BATCH_CHUNK_SIZE=10
+RESUME_MAX_UPLOAD_FILES_PER_MINUTE=100
 RESUME_MAX_PENDING_PER_RECRUITER=500
 RESUME_PROCESSING_TIMEOUT_SECONDS=120
+RESUME_OCR_ENABLED=False
 RESUME_OCR_MAX_PAGES=5
 RESUME_OCR_PAGE_TIMEOUT_SECONDS=15
 POSTGRES_USER=admin
@@ -84,12 +146,51 @@ alembic upgrade head
 ```
 
 The requirements install the pinned spaCy English model used by resume parsing.
-Scanned PDF OCR also requires the Tesseract executable and English language
-data on the worker. On macOS, install it with `brew install tesseract`; on
-Debian/Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. OCR runs locally
-and does not send resume pages to an external service. It is limited to five
-pages per PDF and 15 seconds per page. Resume matching downloads the
-`all-MiniLM-L6-v2` model on its first use, so the first match may take longer.
+To use the optional scanned-PDF OCR extension, set `RESUME_OCR_ENABLED=True`
+in the worker's environment (for the local worker, in `backend/.env`) and
+install the Tesseract executable and English language data on the worker. On
+macOS, install it with `brew install tesseract`; on Debian/Ubuntu, install
+`tesseract-ocr` and `tesseract-ocr-eng`. Restart the worker after changing the
+setting. OCR runs locally and does not send resume pages to an external
+service. It is limited to five pages per PDF and 15 seconds per page. Resume
+matching downloads the `all-MiniLM-L6-v2` model on its first use, so the first
+match may take longer.
+
+### Skill extraction and recruiter review
+
+Resume skills are identified with a small project-maintained dictionary and
+case-insensitive whole-term keyword matching, not spaCy's general-purpose
+named-entity recognition. Known aliases are normalized (for example, `JS` to
+`JavaScript`); plausible entries under a resume's Skills heading can also be
+kept even when they are not in the dictionary. Generic soft-skill words are
+only detected from a labelled Skills section to avoid counting ordinary prose.
+This is a deterministic aid, not proof of proficiency, so recruiters should
+review the extracted list.
+
+Recruiters with write access can edit each processed resume's skills in the
+role page. Saved aliases are normalized and duplicates removed. The reviewed
+list supplies the required-skills component while the original resume text is
+left unchanged for semantic comparison. Any edit makes the current ranking
+stale; rerun scoring to see the revised breakdown. Reprocessing a resume
+extracts skills again and clears the review marker. The curated vocabulary and
+aliases are in `backend/app/services/skill_dictionary.py`.
+
+## Demo and deployment plan
+
+The MVP demonstration runs on one machine; it is not currently deployed to
+Vercel or Render. PostgreSQL and Redis run in Docker with named local data
+volumes. The React development server, FastAPI API, and resume worker run on
+the same demo machine. This keeps local resume storage private and lets the API
+and worker share `backend/app/uploads`.
+
+Resume originals are held in that private local directory only while queued
+and are deleted after processing. Authorized organization members can view the
+extracted text and parsed details in the job page; the original PDF/DOCX layout
+is not retained or viewable. Extracted resume text, parsed details, and match
+results remain in PostgreSQL according to the retention policy. The
+sentence-transformer `all-MiniLM-L6-v2` model runs locally in the FastAPI
+process; its model artifact is downloaded on first use and cached on that
+machine. If enabled, OCR runs in the local worker using Tesseract.
 
 Resume workers process each file with a 120-second hard timeout. Start one
 worker in a separate terminal from `backend/`; a Redis lock prevents a second
@@ -101,13 +202,92 @@ worker instance from starting:
 
 The API and worker must run on the same host and share the private local upload
 directory (`backend/app/uploads`). The original PDF/DOCX stays there only while
-queued and is deleted after processing. Production deployments must configure
-durable/authenticated Redis, shared encrypted storage if API and worker are on
-different hosts, an HTTP request-body limit, and worker CPU/memory limits.
+queued and is deleted after processing.
+
+## AI model limits (#11)
+
+The MVP supports English resumes only. Resume parsing and OCR are configured
+for English; Khmer and other languages are not supported or evaluated.
+
+The semantic matching model is `all-MiniLM-L6-v2`. Its cached
+Sentence-Transformers configuration sets a maximum input length of 256
+WordPiece tokens, including special tokens. The matcher encodes the job query
+and resume text chunks separately. Resume text is divided by section and
+groups of up to eight lines, but those groups are not token-count limited; any
+individual query or chunk longer than the model limit is truncated by the
+tokenizer. Long job descriptions or resume sections can therefore lose
+content from semantic matching.
+
+The batch target is at most 100 files and 100 MiB total
+(`RESUME_BATCH_MAX_FILES`, `RESUME_BATCH_MAX_BYTES`), with each file limited to
+5 MiB. The configured upper bounds cannot exceed those values. Uploads are
+rate-limited to 100 files per organization in a rolling minute, queued work is
+capped at 500 resumes per organization, and the worker processes one resume at
+a time. Batch items are persisted and enqueued in chunks of at most 10. These
+are resource bounds, not a guarantee that every 100-file batch finishes within
+a fixed time; enforce a request-body cap at the deployment boundary to include
+multipart overhead.
+
+For a local, indicative measurement, one 771-word synthetic resume (53 lines)
+was scored using the actual scoring function on an Apple M3 Pro with 19 GB
+memory. With the model already cached locally, the first score, including model
+loading, took 2.844 seconds; five warm scores took 0.024–0.025 seconds each.
+The Python process reached a 579 MiB peak resident set size, including Python,
+ML libraries, and the model. This is a single local spot measurement, not a
+deployment sizing guarantee; parsing, queue delay, database work, and
+concurrent requests are not included.
+
+Model weights are cached on disk after first use, but generated text embeddings
+are not persisted. Each scoring run re-encodes the job query and resume chunks;
+the score breakdown is persisted instead. Re-scoring therefore repeats
+embedding inference.
+
+Cloud deployment is future work, not part of the current demo plan. A future
+Vercel frontend would need a separately hosted FastAPI API and worker (Render
+or equivalent), managed PostgreSQL, and authenticated/durable Redis. Because
+the current filesystem is local to one host and is not cloud object storage,
+the API and worker would also need configured shared encrypted persistent
+storage before processing real resumes on separate services. The transformer
+model currently loads in the API process, not in the frontend or worker.
+Until persistent file sharing and deployment are implemented and tested, do
+not deploy real candidate resumes to Vercel/Render; any hosted preview should
+use synthetic/anonymized data or metadata only.
+
+## Organizations and access
+
+Jobs and their candidate data belong to an organization. Existing accounts and
+jobs are migrated into a personal organization for the original recruiter.
+Users can belong to multiple organizations and switch the active organization
+in the app. API requests are scoped to that membership; another organization's
+jobs are returned as not found.
+
+| Role | Permissions |
+|---|---|
+| Owner | Read all organization data; create/edit jobs; manage resumes and scoring; delete jobs; invite, change, and remove members; grant admin membership. |
+| Admin | Same job and resume permissions as owner; manage invitations and non-admin members. Only the owner can grant admin membership. |
+| Recruiter | Read organization data; create/edit jobs; upload, reparse, and delete resumes; run scoring. Cannot delete jobs or manage members. |
+| Viewer | Read jobs, resumes, processing progress, and scoring results; filter and export a selected CSV shortlist. Cannot change data or run scoring. |
+
+Invitations are created by an owner or admin, expire after seven days, and can
+only be accepted by an account with the invited email address. Email delivery
+is not configured: the inviter shares the one-time token manually. Ownership
+transfer is not currently supported, and the owner cannot be removed or
+demoted.
 
 ## Resume privacy and retention
 
-Only the recruiter who owns a job can access or delete its resumes. PDF and DOCX uploads must have a matching extension, MIME type, and document structure; queued files use random storage names and owner-only permissions. Each batch accepts at most 100 files and 100 MiB total, with a 5 MiB per-file cap; each recruiter may have at most 500 queued/processing resumes. Progress is available from the job page, and one failed file does not stop other files. The original is deleted after processing; extracted resume text and parsed candidate details remain in the database until the recruiter deletes them or the retention period expires.
+Only authenticated organization members with access to a job's organization
+can view its resumes. PDF and DOCX uploads must have a matching extension, MIME
+type, and document structure; queued files use random storage names and
+owner-only permissions. Each batch accepts at most 100 files and 100 MiB total,
+with a 5 MiB per-file cap; uploads are limited to 100 files per organization
+per rolling minute and each organization may have at most 500 queued or
+processing resumes. One worker processes one resume at a time and persists
+batch items in chunks of 10. Progress and per-file retry are available from
+the job page, and one failed file does not stop other files. The original is deleted after
+processing; extracted resume text and parsed candidate details remain in the
+database until an authorized recruiter deletes them or the retention period
+expires.
 
 The default retention period is 180 days and can be changed with `RESUME_RETENTION_DAYS`. Run the cleanup command daily from `backend/` (for example, schedule it with cron) so expired resume records, candidate details, scores, and stale upload files are removed:
 
@@ -121,7 +301,7 @@ Example daily cron entry (replace the path with the absolute backend directory):
 0 3 * * * cd /path/to/smart-resume-screener/backend && .venv/bin/python -m app.cleanup_expired_resumes
 ```
 
-Deleting a resume through `DELETE /jobs/{job_id}/resumes/{resume_id}` immediately removes its stored text, parsed details, and score rows. Seed data does not have a built-in password: set `SEED_RECRUITER_PASSWORD` to a unique password of at least 16 UTF-8 bytes before running `python -m app.seed`. Do not use real resumes without permission; use anonymized or synthetic demo data.
+Deleting a resume through `DELETE /jobs/{job_id}/resumes/{resume_id}` immediately removes its stored text, parsed details, and score rows. Owners and admins can delete jobs. Seed data does not have a built-in password: set `SEED_RECRUITER_PASSWORD` to a unique password of at least 16 UTF-8 bytes before running `python -m app.seed`. Do not use real resumes without permission; use anonymized or synthetic demo data.
 
 Install frontend packages in another terminal from the repository root:
 
