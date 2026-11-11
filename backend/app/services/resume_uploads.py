@@ -121,6 +121,7 @@ def _preflight(files: list[UploadFile], job: JobPosting, db: Session, strict: bo
 
     prepared = []
     valid_count = 0
+    seen_filenames: set[str] = set()
     for file, size in zip(files, sizes, strict=True):
         filename, reason = _safe_filename(file)
         if reason is None and size > MAX_FILE_SIZE:
@@ -128,6 +129,8 @@ def _preflight(files: list[UploadFile], job: JobPosting, db: Session, strict: bo
         extension = os.path.splitext(filename or "")[1].lower()
         if reason is None:
             reason = _validate_document(file, extension)
+        if reason is None and filename in seen_filenames:
+            reason = "A file with the same name appears more than once in this batch"
         if reason is None and db.query(Resume.id).filter(
             Resume.job_id == job.id,
             Resume.filename == filename,
@@ -136,6 +139,7 @@ def _preflight(files: list[UploadFile], job: JobPosting, db: Session, strict: bo
             reason = f"A resume named '{filename}' was already uploaded for this job"
         if reason is None:
             valid_count += 1
+            seen_filenames.add(filename)
         elif strict:
             status_code = 413 if reason == "File too large (max 5 MiB)" else 400
             raise HTTPException(status_code, reason)

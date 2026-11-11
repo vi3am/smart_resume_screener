@@ -1,10 +1,15 @@
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier, Lock
 
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy import event
 
 from app.config import settings
+from app.database import SessionLocal, engine
+from app.models.models import Resume, ResumeBatchItem
 from app.services import parser
 from app.services.resume_processing import process_resume
 from app.services.scan_check import SCANNED_MESSAGE, ScannedPdfError
@@ -282,3 +287,180 @@ def test_queue_outage_is_reported_as_per_file_failure(monkeypatch):
     result = response.json()["results"][0]
     assert result["status"] == "failed"
     assert "queue is unavailable" in result["failure_reason"].lower()
+
+
+def test_redis_reservation_failure_is_reported_and_single_upload_returns_503(monkeypatch):
+    item_ids = patch_queue_and_parser(monkeypatch)
+    from app.services import resume_uploads
+
+    def fail_reservation(*_args):
+        raise RedisConnectionError("test Redis is unavailable")
+
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", fail_reservation)
+    job, headers = make_job()
+    batch = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("redis_down.pdf")],
+    )
+    assert batch.status_code == 202, batch.text
+    assert batch.json()["status"] == "failed"
+    assert batch.json()["failed"] == 1
+    assert item_ids == []
+
+    single = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=headers,
+        files={"file": ("single_redis_down.pdf", b"%PDF-1.4\nvalid", "application/pdf")},
+    )
+    assert single.status_code == 503, single.text
+
+
+def test_pending_resume_limit_blocks_additional_uploads(monkeypatch):
+    patch_queue_and_parser(monkeypatch)
+    monkeypatch.setattr(settings, "RESUME_MAX_PENDING_PER_RECRUITER", 1)
+    job, headers = make_job()
+    first = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("first_pending.pdf")],
+    )
+    assert first.status_code == 202, first.text
+    assert first.json()["queued"] == 1
+
+    second = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("over_limit.pdf")],
+    )
+    assert second.status_code == 429, second.text
+    with SessionLocal() as db:
+        pending = db.query(Resume).join(ResumeBatchItem, ResumeBatchItem.resume_id == Resume.id).filter(
+            Resume.job_id == job["id"], Resume.status == "queued"
+        ).count()
+    assert pending == 1
+
+
+def test_duplicate_filenames_in_one_batch_fail_per_file_without_partial_500(monkeypatch):
+    item_ids = patch_queue_and_parser(monkeypatch)
+    job, headers = make_job()
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("same_name.pdf"), pdf("same_name.pdf")],
+    )
+    assert response.status_code == 202, response.text
+    assert [item["status"] for item in response.json()["results"]] == ["queued", "failed"]
+    assert "same name" in response.json()["results"][1]["failure_reason"].lower()
+    assert len(item_ids) == 1
+    finish_queued(item_ids)
+
+
+def test_processing_claim_prevents_concurrent_duplicate_execution(monkeypatch):
+    item_ids = patch_queue_and_parser(monkeypatch)
+    job, headers = make_job()
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("concurrent.pdf")],
+    )
+    assert response.status_code == 202, response.text
+    item_id = item_ids[0]
+    select_barrier = Barrier(2)
+    extract_lock = Lock()
+    extract_calls = 0
+
+    def synchronize_duplicate_claims(_conn, _cursor, statement, _params, _context, _many):
+        if (
+            statement.lstrip().upper().startswith("UPDATE RESUME_BATCH_ITEMS")
+            and "RETURNING RESUME_BATCH_ITEMS.STORAGE_KEY" in statement.upper()
+        ):
+            select_barrier.wait(timeout=10)
+
+    def extract_once(_path):
+        nonlocal extract_calls
+        with extract_lock:
+            extract_calls += 1
+        return CV_TEXT
+
+    monkeypatch.setattr(parser, "extract_text", extract_once)
+    event.listen(engine, "before_cursor_execute", synchronize_duplicate_claims)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(process_resume, item_id) for _ in range(2)]
+            for future in futures:
+                future.result(timeout=15)
+    finally:
+        event.remove(engine, "before_cursor_execute", synchronize_duplicate_claims)
+
+    assert extract_calls == 1
+    with SessionLocal() as db:
+        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).one()
+        assert item.status == "done"
+        assert item.resume.status == "done"
+
+
+def test_processing_failure_cleans_temporary_file_and_updates_status(monkeypatch, tmp_path):
+    item_ids = patch_queue_and_parser(monkeypatch)
+    from app.services import resume_processing, resume_uploads
+
+    monkeypatch.setattr(resume_uploads, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(resume_processing, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(parser, "extract_text", lambda _path: (_ for _ in ()).throw(ValueError("bad synthetic PDF")))
+    job, headers = make_job()
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("failure_cleanup.pdf")],
+    )
+    assert response.status_code == 202, response.text
+    item_id = item_ids[0]
+    assert list(tmp_path.iterdir())
+
+    process_resume(item_id)
+
+    assert list(tmp_path.iterdir()) == []
+    with SessionLocal() as db:
+        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).one()
+        assert item.status == "failed"
+        assert item.resume.status == "failed"
+        assert item.storage_key is None
+
+
+def test_final_database_commit_failure_rolls_back_and_marks_item_failed(monkeypatch, tmp_path):
+    from sqlalchemy import event as orm_event
+    from app.services import resume_processing, resume_uploads
+
+    item_ids = patch_queue_and_parser(monkeypatch)
+    monkeypatch.setattr(resume_uploads, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(resume_processing, "UPLOAD_DIR", tmp_path)
+    job, headers = make_job()
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("transaction_failure.pdf")],
+    )
+    assert response.status_code == 202, response.text
+    item_id = item_ids[0]
+    commit_count = 0
+
+    def fail_second_commit(_session):
+        nonlocal commit_count
+        commit_count += 1
+        if commit_count == 2:
+            raise RuntimeError("synthetic transaction failure")
+
+    orm_event.listen(SessionLocal.class_, "before_commit", fail_second_commit)
+    try:
+        process_resume(item_id)
+    finally:
+        orm_event.remove(SessionLocal.class_, "before_commit", fail_second_commit)
+
+    assert commit_count == 3
+    assert list(tmp_path.iterdir()) == []
+    with SessionLocal() as db:
+        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).one()
+        assert item.status == "failed"
+        assert item.resume.status == "failed"
+        assert item.resume.raw_text is None
+        assert item.resume.parsed_data is None

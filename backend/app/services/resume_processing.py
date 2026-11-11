@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
@@ -43,7 +44,13 @@ def mark_item_failed(item_id: int, reason: str) -> None:
     db = SessionLocal()
     path: Path | None = None
     try:
-        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
+        # Serialize failure callbacks and preserve terminal item states.
+        item = (
+            db.query(ResumeBatchItem)
+            .filter(ResumeBatchItem.id == item_id)
+            .with_for_update()
+            .first()
+        )
         if item is None or item.status in {"done", "failed"}:
             return
         path = _stored_path(item.storage_key)
@@ -74,15 +81,28 @@ def process_resume(item_id: int) -> None:
     db = SessionLocal()
     path: Path | None = None
     try:
-        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
-        if item is None or item.status != "queued":
+        # Atomically claim one queued item. A duplicate delivery can only
+        # transition the row from queued once, even if two workers race.
+        claim = db.execute(
+            update(ResumeBatchItem)
+            .where(
+                ResumeBatchItem.id == item_id,
+                ResumeBatchItem.status == "queued",
+            )
+            .values(status="processing")
+            .returning(ResumeBatchItem.storage_key)
+        ).one_or_none()
+        if claim is None:
             return
-        path = _stored_path(item.storage_key)
+
+        path = _stored_path(claim.storage_key)
+        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
+        if item is None:
+            raise RuntimeError("Claimed resume batch item disappeared")
         if item.resume is None or path is None or not path.is_file():
             _set_failed(db, item, "Queued resume file is unavailable. Upload the file again.")
             return
 
-        item.status = "processing"
         item.resume.status = "processing"
         db.commit()
 
