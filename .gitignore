@@ -54,6 +54,7 @@ frontend/.env.*
 pgdata/
 *.local
 backend/uploads/
+backend/app/uploads/
 backend/media/
 backend/generated/
 
