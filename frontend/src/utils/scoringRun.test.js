@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getStaleRunNotice, hasUnscoredResumes } from "./scoringRun.js";
+import { formatEducationLabel, getStaleRunNotice, hasUnscoredResumes } from "./scoringRun.js";
+
+test("education evidence formatting tolerates older or incomplete API responses", () => {
+  assert.equal(formatEducationLabel("high_school"), "high school");
+  assert.equal(formatEducationLabel(undefined), "not available");
+  assert.equal(formatEducationLabel(null), "not available");
+});
 
 test("a run is stale when more completed resumes exist than it scored", () => {
   const run = { results: [{ resume_id: 1 }, { resume_id: 2 }] };
@@ -24,5 +30,9 @@ test("server-side stale-run responses explain that scoring must be rerun", () =>
     );
   }
   assert.equal(getStaleRunNotice("No scoring run yet for this job"), "");
+  assert.equal(
+    getStaleRunNotice("Scoring method changed. Run scoring again."),
+    "Scoring method changed. Run scoring again to refresh the ranking.",
+  );
   assert.equal(getStaleRunNotice("Job not found"), "");
 });

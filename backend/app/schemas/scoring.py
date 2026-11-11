@@ -15,6 +15,11 @@ class ScoredResumeOut(BaseModel):
     semantic_score: float
     matched_skills: list[str]
     missing_skills: list[str]
+    experience_years: float | None
+    required_experience_years: int
+    education_level: str | None
+    education_in_progress: str | None
+    required_education_level: str
 
 
 class ScoringRunOut(BaseModel):

@@ -8,6 +8,7 @@ from app.services.scoring import (
     DEFAULT_WEIGHTS, education_score, experience_score, match_skills, score_cv,
     semantic_score, skills_score, split_sections,
 )
+from app.services import matcher
 
 
 def fake_embed(texts):
@@ -80,6 +81,9 @@ def test_experience_score():
     assert experience_score(1, 2) == 50.0
     assert experience_score(3, 2) == 100.0
     assert experience_score(0, 0) == 100.0
+    assert experience_score(-1, 2) == 0.0
+    with pytest.raises(ValueError):
+        experience_score(float("nan"), 2)
 
 
 def test_education_score():
@@ -110,6 +114,42 @@ def test_one_relevant_section_is_enough_for_top_k():
     other = "Summary\nloves cooking and travel often\nExperience\nserved customers at the restaurant"
     assert (semantic_score(job, mixed, fake_embed, k=1, lo=0.0, hi=1.0)
             > semantic_score(job, other, fake_embed, k=1, lo=0.0, hi=1.0))
+
+
+class WhitespaceTokenizer:
+    def encode(self, text, add_special_tokens=False):
+        assert add_special_tokens is False
+        return text.split()
+
+    def decode(self, tokens, **_kwargs):
+        return " ".join(tokens)
+
+
+def test_long_job_and_resume_text_are_split_without_token_truncation():
+    tokenizer = WhitespaceTokenizer()
+    embedded_texts = []
+
+    def capture_embed(texts):
+        embedded_texts.extend(texts)
+        return fake_embed(texts)
+
+    long_job = "role " + "requirement " * 12
+    long_resume = "Experience\n" + "background " * 12 + "rareendingskill"
+    semantic_score(
+        long_job,
+        long_resume,
+        capture_embed,
+        k=1,
+        lo=0.0,
+        hi=1.0,
+        tokenizer=tokenizer,
+        max_tokens=5,
+    )
+
+    assert embedded_texts
+    assert all(len(tokenizer.encode(text)) <= 5 for text in embedded_texts)
+    assert "rareendingskill" in " ".join(embedded_texts)
+    assert "requirement" in " ".join(embedded_texts)
 
 
 POSTING = {"title": "Dev", "description": "x", "required_skills": ["Kotlin", "Git"],
@@ -148,6 +188,41 @@ def test_default_scoring_formula_is_normalized_and_components_are_percentages():
         + 0.30 * result.semantic
     )
     assert result.overall == round(expected, 2)
+
+
+def test_missing_experience_and_education_are_scored_as_zero_when_required():
+    result = score_cv(
+        POSTING,
+        "A resume with no dated work history or education section.",
+        fields={
+            "years_experience": None,
+            "education_level": None,
+            "education_in_progress": None,
+        },
+        embed=fake_embed,
+    )
+    assert result.experience == 0.0
+    assert result.education == 0.0
+    assert all(0 <= value <= 100 for value in (
+        result.skills, result.experience, result.education, result.semantic, result.overall
+    ))
+
+
+def test_identical_inputs_produce_identical_scores():
+    first = score_cv(POSTING, "I know Kotlin", fields=FIELDS, embed=fake_embed)
+    second = score_cv(POSTING, "I know Kotlin", fields=FIELDS, embed=fake_embed)
+    assert first.as_dict() == second.as_dict()
+
+
+def test_legacy_semantic_score_stays_within_percentage_bounds(monkeypatch):
+    class OppositeEmbedder:
+        def encode(self, texts):
+            second = [-1.0, 0.0] if texts[1] == "opposite" else [1.0, 0.0]
+            return np.asarray([[1.0, 0.0], second])
+
+    monkeypatch.setattr(matcher, "get_model", lambda: OppositeEmbedder())
+    assert matcher.score_resume("job", "opposite") == 0.0
+    assert matcher.score_resume("job", "same") == 100.0
 
 
 def test_preferred_skills_are_not_mistaken_for_required_skills():

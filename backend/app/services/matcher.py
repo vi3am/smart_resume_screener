@@ -15,4 +15,4 @@ def score_resume(job_description: str, resume_text: str) -> float:
     model = get_model()
     embeddings = model.encode([job_description, resume_text])
     similarity = cosine_similarity([embeddings[0]], [embeddings[1]])[0][0]
-    return round(float(similarity) * 100, 2)
+    return round(min(100.0, max(0.0, float(similarity) * 100)), 2)

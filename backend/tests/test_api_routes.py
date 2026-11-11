@@ -231,11 +231,8 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
     for item_id in queued_ids:
         process_resume(item_id)
 
-    score_call = {"count": 0}
-
     def fake_score_cv(*_args, **_kwargs):
-        score_call["count"] += 1
-        overall = 0.9 if score_call["count"] % 2 == 1 else 0.6
+        overall = 90.0
         return SimpleNamespace(
             skills=overall,
             experience=overall,
@@ -252,10 +249,10 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
     assert created.status_code == 201, created.text
     payload = created.json()
     assert payload["job_id"] == job["id"]
-    assert payload["method"] == "hybrid_v1"
+    assert payload["method"] == "hybrid_v2"
     assert len(payload["results"]) == 2
     assert [result["rank"] for result in payload["results"]] == [1, 2]
-    assert [result["overall_score"] for result in payload["results"]] == [0.9, 0.6]
+    assert [result["overall_score"] for result in payload["results"]] == [90.0, 90.0]
     assert {
         "skills_score",
         "experience_score",
@@ -263,11 +260,46 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
         "semantic_score",
         "matched_skills",
         "missing_skills",
+        "experience_years",
+        "required_experience_years",
+        "education_level",
+        "education_in_progress",
+        "required_education_level",
     } <= payload["results"][0].keys()
+    assert payload["results"][0]["experience_years"] == 5
+    assert payload["results"][0]["required_experience_years"] == 3
+    assert payload["results"][0]["required_education_level"] == "bachelor"
 
     latest = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=owner_headers)
     assert latest.status_code == 200, latest.text
     assert latest.json()["id"] == payload["id"]
+
+    repeated = client.post(f"/jobs/{job['id']}/scoring-runs/", headers=owner_headers)
+    assert repeated.status_code == 201, repeated.text
+    assert repeated.json()["id"] != payload["id"]
+    assert repeated.json()["weights"] == payload["weights"]
+    assert [
+        (row["resume_id"], row["overall_score"], row["skills_score"], row["semantic_score"])
+        for row in repeated.json()["results"]
+    ] == [
+        (row["resume_id"], row["overall_score"], row["skills_score"], row["semantic_score"])
+        for row in payload["results"]
+    ]
+
+    from app.database import SessionLocal
+    from app.models.models import ScoringRun
+
+    with SessionLocal() as db:
+        stored_run = db.query(ScoringRun).filter(ScoringRun.id == repeated.json()["id"]).one()
+        stored_run.method = "hybrid_v1"
+        db.commit()
+    old_method = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=owner_headers)
+    assert old_method.status_code == 404
+    assert old_method.json()["detail"] == "Scoring method changed. Run scoring again."
+    with SessionLocal() as db:
+        stored_run = db.query(ScoringRun).filter(ScoringRun.id == repeated.json()["id"]).one()
+        stored_run.method = "hybrid_v2"
+        db.commit()
 
     first_resume_id = payload["results"][0]["resume_id"]
     skills_update = client.put(

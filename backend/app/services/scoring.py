@@ -76,9 +76,13 @@ def match_skill_names(required: Sequence[str], extracted: Sequence[str]) -> tupl
 
 # --------------------------------------------------------- experience, education
 def experience_score(years: float, min_years: int) -> float:
+    if not np.isfinite(years):
+        raise ValueError("years of experience must be finite")
+    if min_years < 0:
+        raise ValueError("minimum years of experience cannot be negative")
     if min_years <= 0:
         return 100.0
-    return round(100 * min(1.0, years / min_years), 2)
+    return round(100 * min(1.0, max(0.0, years / min_years)), 2)
 
 
 def education_score(completed: str | None, in_progress: str | None, min_level: str) -> float:
@@ -118,15 +122,59 @@ def split_sections(text: str, max_lines: int = 8, min_chars: int = 20) -> list[s
     return chunks
 
 
-def semantic_score(job_query: str, cv_text: str, embed: Embedder,
+def _token_chunks(texts: Sequence[str], tokenizer, max_tokens: int) -> list[str]:
+    """Split text into tokenizer-sized pieces without letting the model truncate it."""
+    if max_tokens <= 0:
+        raise ValueError("max_tokens must be positive")
+    chunks: list[str] = []
+    for text in texts:
+        try:
+            token_ids = tokenizer.encode(text, add_special_tokens=False, verbose=False)
+        except TypeError:
+            token_ids = tokenizer.encode(text, add_special_tokens=False)
+        for start in range(0, len(token_ids), max_tokens):
+            chunk = tokenizer.decode(
+                token_ids[start : start + max_tokens],
+                skip_special_tokens=True,
+                clean_up_tokenization_spaces=True,
+            ).strip()
+            if chunk:
+                chunks.append(chunk)
+    return chunks
+
+
+def semantic_score(job_query: str, cv_text: str, embed: Embedder | None,
                 k: int = SEMANTIC_TOP_K, lo: float = SEMANTIC_LO,
-                hi: float = SEMANTIC_HI) -> float:
-    chunks = split_sections(cv_text)
-    if not chunks:
+                hi: float = SEMANTIC_HI, *, tokenizer=None,
+                max_tokens: int | None = None) -> float:
+    if embed is None or embed is default_embed:
+        from app.services.matcher import get_model
+
+        model = get_model()
+        embed = lambda texts: model.encode(
+            texts, normalize_embeddings=True, show_progress_bar=False
+        )
+        tokenizer = model.tokenizer
+        max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
+
+    resume_chunks = split_sections(cv_text)
+    if tokenizer is not None and max_tokens is not None:
+        query_chunks = _token_chunks([job_query], tokenizer, max_tokens)
+        resume_chunks = _token_chunks(resume_chunks, tokenizer, max_tokens)
+    else:
+        query_chunks = [job_query] if job_query.strip() else []
+
+    if not query_chunks or not resume_chunks:
         return 0.0
-    vecs = np.asarray(embed([job_query] + chunks), dtype=float)
+    vecs = np.asarray(embed(query_chunks + resume_chunks), dtype=float)
+    if vecs.ndim != 2 or vecs.shape[0] != len(query_chunks) + len(resume_chunks):
+        raise ValueError("embedding model returned an invalid vector shape")
+    if not np.isfinite(vecs).all():
+        raise ValueError("embedding model returned non-finite values")
     vecs = vecs / np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12)
-    sims = np.sort(vecs[1:] @ vecs[0])[::-1][:k]
+    query_vector = vecs[:len(query_chunks)].mean(axis=0)
+    query_vector /= max(float(np.linalg.norm(query_vector)), 1e-12)
+    sims = np.sort(vecs[len(query_chunks):] @ query_vector)[::-1][:max(1, k)]
     cos = float(sims.mean())
     return round(100 * min(1.0, max(0.0, (cos - lo) / (hi - lo))), 2)
 
@@ -172,7 +220,7 @@ def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
     }
     job_query = (f"{posting['title']}. {posting['description']} "
                 f"Required skills: {', '.join(required)}")
-    parts["semantic"] = semantic_score(job_query, cv_text, embed or default_embed)
+    parts["semantic"] = semantic_score(job_query, cv_text, embed)
 
     overall = sum(weights[k] * parts[k] for k in parts) / sum(weights.values())
     return ScoreResult(**parts, overall=round(overall, 2),

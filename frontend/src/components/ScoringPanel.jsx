@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import client from "../api/client";
 import { getErrorMessage } from "../api/errorMessage";
 import { filterScoredCandidates, shortlistToCsv } from "../utils/candidateResults";
-import { getStaleRunNotice, hasUnscoredResumes } from "../utils/scoringRun";
+import { formatEducationLabel, getStaleRunNotice, hasUnscoredResumes } from "../utils/scoringRun";
 import { clearScoringStale, isScoringStale } from "../utils/scoringState";
 
 function ScoreBar({ label, value }) {
@@ -62,6 +62,7 @@ export default function ScoringPanel({
   const [search, setSearch] = useState("");
   const [minimumScore, setMinimumScore] = useState("0");
   const [selectedResumeIds, setSelectedResumeIds] = useState(() => new Set());
+  const [expandedResumeIds, setExpandedResumeIds] = useState(() => new Set());
   const stale = scoringStale || uploadVersion > scoredUploadVersion || hasUnscoredResumes(run, completedResumeCount);
 
   useEffect(() => {
@@ -119,6 +120,15 @@ export default function ScoringPanel({
     });
   };
 
+  const toggleDetails = (resumeId) => {
+    setExpandedResumeIds((current) => {
+      const next = new Set(current);
+      if (next.has(resumeId)) next.delete(resumeId);
+      else next.add(resumeId);
+      return next;
+    });
+  };
+
   const exportShortlist = () => {
     const blob = new Blob(["\uFEFF", shortlistToCsv(shortlist)], {
       type: "text/csv;charset=utf-8",
@@ -132,7 +142,7 @@ export default function ScoringPanel({
   };
 
   return (
-    <section className="panel scoring-panel">
+    <section className="panel scoring-panel" id="scoring-results">
       <div className="scoring-heading">
         <div>
           <p className="eyebrow">MATCH ANALYSIS</p><h2>Scoring results</h2>
@@ -169,7 +179,7 @@ export default function ScoringPanel({
       )}
 
       {run && (
-        <div className="mt-5">
+        <div className="scoring-content">
           <dl className="run-metadata">
             <div><dt>Run ID</dt><dd>{run.id}</dd></div>
             <div><dt>Created</dt><dd>{new Date(run.created_at).toLocaleString()}</dd></div>
@@ -244,40 +254,97 @@ export default function ScoringPanel({
                         <th scope="col">Shortlist</th>
                         <th scope="col">Rank</th>
                         <th scope="col">Candidate</th>
-                        <th scope="col">Overall</th>
-                        <th scope="col">Required skills ({(Number(run.weights?.skills || 0) * 100).toFixed(0)}%)</th>
-                        <th scope="col">Minimum experience ({(Number(run.weights?.experience || 0) * 100).toFixed(0)}%)</th>
-                        <th scope="col">Education ({(Number(run.weights?.education || 0) * 100).toFixed(0)}%)</th>
-                        <th scope="col">Semantic similarity ({(Number(run.weights?.semantic || 0) * 100).toFixed(0)}%)</th>
-                        <th scope="col">Matched skills</th>
-                        <th scope="col">Missing skills</th>
+                        <th scope="col">Match score</th>
+                        <th scope="col">Review</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleResults.map((result) => (
-                        <tr key={result.resume_id}>
-                          <td>
-                            <input
-                              type="checkbox"
-                              aria-label={`Add ${result.candidate_name || result.filename} to shortlist`}
-                              checked={selectedResumeIds.has(result.resume_id)}
-                              onChange={(event) => toggleShortlist(result.resume_id, event.target.checked)}
-                            />
-                          </td>
-                          <td><span className="rank-number">{result.rank}</span></td>
-                          <td className="result-candidate">
-                            <div>{result.candidate_name || result.filename}</div>
-                            <span>{result.filename}</span>
-                          </td>
-                          <td><strong className="overall-score">{Number(result.overall_score).toFixed(1)}<small>/100</small></strong></td>
-                          <td><ScoreBar label="Required skills" value={result.skills_score} /></td>
-                          <td><ScoreBar label="Minimum experience" value={result.experience_score} /></td>
-                          <td><ScoreBar label="Education" value={result.education_score} /></td>
-                          <td><ScoreBar label="Semantic similarity" value={result.semantic_score} /></td>
-                          <td><SkillChips skills={result.matched_skills} matched /></td>
-                          <td><SkillChips skills={result.missing_skills} matched={false} /></td>
-                        </tr>
-                      ))}
+                      {visibleResults.map((result) => {
+                        const expanded = expandedResumeIds.has(result.resume_id);
+                        const score = Number(result.overall_score) || 0;
+                        const weightedParts = [
+                          ["skills", result.skills_score],
+                          ["experience", result.experience_score],
+                          ["education", result.education_score],
+                          ["semantic", result.semantic_score],
+                        ];
+                        const calculation = weightedParts.map(([name, value]) => (
+                          `${(Number(run.weights?.[name] || 0) * 100).toFixed(0)}% × ${Number(value).toFixed(2)}`
+                        ));
+                        const requiredExperience = Number.isFinite(result.required_experience_years)
+                          ? `${result.required_experience_years} required`
+                          : "the requirement was not provided by the API";
+                        const experienceEvidence = result.experience_years == null
+                          ? `No experience duration was extracted; the score uses 0 years against ${requiredExperience}.`
+                          : `${result.experience_years} extracted years against ${requiredExperience}.`;
+                        const educationEvidence = [
+                          result.education_level && `Completed: ${formatEducationLabel(result.education_level)}`,
+                          result.education_in_progress && `In progress: ${formatEducationLabel(result.education_in_progress)}`,
+                        ].filter(Boolean).join("; ") || "No education level was extracted.";
+                        return (
+                          <Fragment key={result.resume_id}>
+                            <tr className={expanded ? "result-row is-expanded" : "result-row"}>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Add ${result.candidate_name || result.filename} to shortlist`}
+                                  checked={selectedResumeIds.has(result.resume_id)}
+                                  onChange={(event) => toggleShortlist(result.resume_id, event.target.checked)}
+                                />
+                              </td>
+                              <td><span className="rank-number">{String(result.rank).padStart(2, "0")}</span></td>
+                              <td className="result-candidate">
+                                <div>{result.candidate_name || "Name not detected"}</div>
+                                <span>{result.filename}</span>
+                              </td>
+                              <td>
+                                <div className="match-score-cell">
+                                  <strong className="overall-score">{score.toFixed(1)}<small>/100</small></strong>
+                                  <span className={`match-quality${score >= 75 ? " quality-strong" : score >= 50 ? " quality-review" : " quality-low"}`}>
+                                    {score >= 75 ? "Higher match" : score >= 50 ? "Review" : "Lower match"}
+                                  </span>
+                                </div>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="details-toggle"
+                                  aria-expanded={expanded}
+                                  onClick={() => toggleDetails(result.resume_id)}
+                                >
+                                  {expanded ? "Hide breakdown" : "View breakdown"}
+                                  <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+                                </button>
+                              </td>
+                            </tr>
+                            {expanded && (
+                              <tr className="result-detail-row">
+                                <td colSpan="5">
+                                  <div className="result-detail-panel">
+                                    <div className="result-component-grid">
+                                      <ScoreBar label={`Required skills · ${(Number(run.weights?.skills || 0) * 100).toFixed(0)}%`} value={result.skills_score} />
+                                      <ScoreBar label={`Minimum experience · ${(Number(run.weights?.experience || 0) * 100).toFixed(0)}%`} value={result.experience_score} />
+                                      <ScoreBar label={`Education · ${(Number(run.weights?.education || 0) * 100).toFixed(0)}%`} value={result.education_score} />
+                                      <ScoreBar label={`Semantic similarity · ${(Number(run.weights?.semantic || 0) * 100).toFixed(0)}%`} value={result.semantic_score} />
+                                    </div>
+                                    <div className="result-skill-columns">
+                                      <div><strong>Matched required skills</strong><SkillChips skills={result.matched_skills} matched /></div>
+                                      <div><strong>Missing required skills</strong><SkillChips skills={result.missing_skills} matched={false} /></div>
+                                    </div>
+                                    <div className="result-score-explanation">
+                                      <p><strong>Required skills:</strong> the score is the percentage of unique required skills matched by normalized skill names and aliases. With no required skills, this component defaults to 100%.</p>
+                                      <p><strong>Experience:</strong> {experienceEvidence} A zero requirement receives 100%; otherwise the score is capped at 100% of the requirement.</p>
+                                      <p><strong>Education:</strong> {educationEvidence} Requirement: {formatEducationLabel(result.required_education_level)}. A completed level at or above the requirement scores 100%; an in-progress requirement receives at least 70%; lower levels scale by education level.</p>
+                                      <p><strong>Semantic similarity:</strong> the average of the best available three resume section chunks is compared with the job text and mapped from cosine similarity 0.05–0.60 onto 0–100. Long text is split at the model token limit. It measures text similarity, not competence.</p>
+                                      <p><strong>Overall calculation:</strong> {calculation.join(" + ")} = {score.toFixed(2)} / 100.</p>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

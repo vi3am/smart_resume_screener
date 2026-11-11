@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.models.models import JobPosting, Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoredResumeOut, ScoringRunOut
+from app.services.fields import education_levels, years_of_experience
 from app.services.scoring import DEFAULT_WEIGHTS, score_cv
 
-METHOD = "hybrid_v1"
+METHOD = "hybrid_v2"
 FIELD_KEYS = ("years_experience", "education_level", "education_in_progress")
 
 
@@ -29,6 +30,18 @@ def _parsed(resume: Resume) -> dict:
         return {}
 
 
+def _resume_scoring_fields(resume: Resume, as_of: date) -> dict:
+    parsed = _parsed(resume)
+    if "years_experience" in parsed:
+        return {key: parsed.get(key) for key in FIELD_KEYS}
+    completed, in_progress = education_levels(resume.raw_text or "")
+    return {
+        "years_experience": years_of_experience(resume.raw_text or "", as_of),
+        "education_level": completed,
+        "education_in_progress": in_progress,
+    }
+
+
 def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRun:
     posting = posting_dict(job)
     run = ScoringRun(
@@ -39,12 +52,12 @@ def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRu
     )
     db.add(run)
     db.flush()  # gives the run its id
+    as_of = run.created_at.date()
     for resume in resumes:
         parsed = _parsed(resume)
-        # CVs parsed before the field extraction existed have no fields; score_cv computes them then.
-        fields = {k: parsed.get(k) for k in FIELD_KEYS} if "years_experience" in parsed else None
+        fields = _resume_scoring_fields(resume, as_of)
         r = score_cv(posting, resume.raw_text or "", fields=fields,
-                     weights=DEFAULT_WEIGHTS, as_of=date.today(),
+                     weights=DEFAULT_WEIGHTS, as_of=as_of,
                      extracted_skills=(
                          parsed.get("skills")
                          if isinstance(parsed.get("skills"), list)
@@ -63,6 +76,7 @@ def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRu
 
 
 def run_out(db: Session, run: ScoringRun) -> ScoringRunOut:
+    job = db.query(JobPosting).filter(JobPosting.id == run.job_id).one()
     rows = (
         db.query(ScoringResult, Resume)
         .join(Resume, Resume.id == ScoringResult.resume_id)
@@ -78,8 +92,20 @@ def run_out(db: Session, run: ScoringRun) -> ScoringRunOut:
             experience_score=sr.experience_score, education_score=sr.education_score,
             semantic_score=sr.semantic_score,
             matched_skills=list(sr.matched_skills or []), missing_skills=list(sr.missing_skills or []),
+            **_score_evidence(res, job, run.created_at.date()),
         )
         for i, (sr, res) in enumerate(rows, start=1)
     ]
     return ScoringRunOut(id=run.id, job_id=run.job_id, method=run.method,
                         weights=run.weights, created_at=run.created_at, results=results)
+
+
+def _score_evidence(resume: Resume, job: JobPosting, as_of: date) -> dict:
+    fields = _resume_scoring_fields(resume, as_of)
+    return {
+        "experience_years": fields.get("years_experience"),
+        "required_experience_years": job.min_years_experience,
+        "education_level": fields.get("education_level"),
+        "education_in_progress": fields.get("education_in_progress"),
+        "required_education_level": job.min_education_level,
+    }

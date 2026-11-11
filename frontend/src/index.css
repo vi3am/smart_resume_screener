@@ -392,6 +392,9 @@ body { color: var(--ink); background: #f6f7f3; }
 .result-skill { padding: 4px 6px; border-radius: 5px; font-size: 8px; }
 .result-skill.matched { color: #3e714d; background: #edf5ec; }
 .result-skill.missing { color: #737f76; background: #f0f2ef; }
+.result-score-explanation { display: grid; gap: 6px; margin-top: 14px; color: #66736a; font-size: 12px; line-height: 1.55; }
+.result-score-explanation p { margin: 0; }
+.result-score-explanation strong { color: #34483b; }
 .none-label { color: #9aa39c; font-size: 9px; }
 .auth-story { background: radial-gradient(ellipse at 82% 18%, #3d7458 0, transparent 42%), linear-gradient(145deg, #244e3d, #173d30); }
 .auth-story::after { border-color: #ffffff12; box-shadow: 0 0 0 50px #ffffff07, 0 0 0 100px #ffffff04; }

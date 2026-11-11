@@ -12,7 +12,7 @@ from app.core.organization_access import (
 from app.database import get_db
 from app.models.models import Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoringRunOut
-from app.services.scoring_runs import create_run, run_out
+from app.services.scoring_runs import METHOD, create_run, run_out
 
 router = APIRouter(prefix="/jobs/{job_id}/scoring-runs", tags=["scoring"])
 
@@ -37,6 +37,8 @@ def latest_scoring_run(job_id: int, db: Session = Depends(get_db),
             .order_by(ScoringRun.id.desc()).first())
     if not run:
         raise HTTPException(404, "No scoring run yet for this job")
+    if run.method != METHOD:
+        raise HTTPException(404, "Scoring method changed. Run scoring again.")
     if job.updated_at and run.created_at < job.updated_at:
         raise HTTPException(404, "Job requirements changed. Run scoring again.")
     latest_resume_update = db.query(func.max(Resume.updated_at)).filter(
