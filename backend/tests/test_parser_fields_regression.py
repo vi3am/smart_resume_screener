@@ -1,7 +1,9 @@
+import pytest
 from docx import Document
 
 from app.services.fields import education_levels
 from app.services.parser import extract_text, parse_resume
+from app.services.scan_check import UNREADABLE_RESUME_MESSAGE, UnreadableResumeError
 
 
 def test_docx_upload_extracts_skills_from_tables(tmp_path):
@@ -17,6 +19,15 @@ def test_docx_upload_extracts_skills_from_tables(tmp_path):
     parsed = parse_resume(extract_text(str(path)))
 
     assert parsed["skills"] == ["Kubernetes", "Stakeholder Management"]
+
+
+def test_empty_docx_fails_as_unreadable(tmp_path):
+    path = tmp_path / "empty.docx"
+    Document().save(path)
+
+    with pytest.raises(UnreadableResumeError) as error:
+        extract_text(str(path))
+    assert str(error.value) == UNREADABLE_RESUME_MESSAGE
 
 
 def test_parser_extracts_column_skills_and_education_from_cv():
@@ -36,7 +47,7 @@ def test_parser_extracts_column_skills_and_education_from_cv():
         "Wireframe Creation",
         "Front End Coding",
         "Backend Tech",
-        "Problem-Solving",
+        "Problem Solving",
         "Computer Literacy",
         "Project Management Tools",
         "Strong Communication",
@@ -115,6 +126,15 @@ def test_parser_does_not_read_year_range_as_phone_number():
     )
 
     assert parsed["phone"] == "+1 (202) 555-0142"
+
+
+def test_missing_contact_and_skills_remain_empty_without_failing_parse():
+    parsed = parse_resume("Experience\nWorked on general office projects.")
+
+    assert parsed["name"] is None
+    assert parsed["email"] is None
+    assert parsed["phone"] is None
+    assert parsed["skills"] == []
 
 
 def test_education_recognizes_common_abbreviated_degrees_and_progress():

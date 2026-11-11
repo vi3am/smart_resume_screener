@@ -8,6 +8,7 @@ ResumeStatus = Literal["queued", "processing", "done", "failed"]
 
 
 class ResumeBatchItemOut(BaseModel):
+    item_id: int
     filename: str
     status: ResumeStatus
     resume_id: int | None = None

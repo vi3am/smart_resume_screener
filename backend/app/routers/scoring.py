@@ -1,28 +1,26 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.organization_access import (
+    JOB_WRITE_ROLES,
+    READ_ROLES,
+    OrganizationAccess,
+    get_job_in_organization,
+    require_organization_roles,
+)
 from app.database import get_db
-from app.models.models import JobPosting, Resume, ScoringRun, User
+from app.models.models import Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoringRunOut
 from app.services.scoring_runs import create_run, run_out
 
 router = APIRouter(prefix="/jobs/{job_id}/scoring-runs", tags=["scoring"])
 
 
-def _owned_job(db: Session, job_id: int, user: User) -> JobPosting:
-    job = db.query(JobPosting).filter(
-        JobPosting.id == job_id, JobPosting.recruiter_id == user.id
-    ).first()
-    if not job:
-        raise HTTPException(404, "Job not found")
-    return job
-
-
 @router.post("/", response_model=ScoringRunOut, status_code=201)
 def create_scoring_run(job_id: int, db: Session = Depends(get_db),
-                    current_user: User = Depends(get_current_user)):
-    job = _owned_job(db, job_id, current_user)
+                    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES))):
+    job = get_job_in_organization(db, job_id, access)
     resumes = (db.query(Resume)
             .filter(Resume.job_id == job_id, Resume.status == "done")
             .order_by(Resume.id).all())
@@ -33,12 +31,29 @@ def create_scoring_run(job_id: int, db: Session = Depends(get_db),
 
 @router.get("/latest", response_model=ScoringRunOut)
 def latest_scoring_run(job_id: int, db: Session = Depends(get_db),
-            current_user: User = Depends(get_current_user)):
-    job = _owned_job(db, job_id, current_user)
+            access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES))):
+    job = get_job_in_organization(db, job_id, access)
     run = (db.query(ScoringRun).filter(ScoringRun.job_id == job_id)
             .order_by(ScoringRun.id.desc()).first())
     if not run:
         raise HTTPException(404, "No scoring run yet for this job")
     if job.updated_at and run.created_at < job.updated_at:
         raise HTTPException(404, "Job requirements changed. Run scoring again.")
+    latest_resume_update = db.query(func.max(Resume.updated_at)).filter(
+        Resume.job_id == job_id,
+        Resume.status == "done",
+    ).scalar()
+    if latest_resume_update and run.created_at < latest_resume_update:
+        raise HTTPException(404, "Resume skills or content changed. Run scoring again.")
+    current_resume_count = db.query(Resume).filter(
+        Resume.job_id == job_id,
+        Resume.status == "done",
+    ).count()
+    if current_resume_count != run.resume_count:
+        raise HTTPException(404, "Resume list changed. Run scoring again.")
+    scored_resume_count = db.query(ScoringResult).filter(
+        ScoringResult.scoring_run_id == run.id,
+    ).count()
+    if current_resume_count != scored_resume_count:
+        raise HTTPException(404, "Resume list changed. Run scoring again.")
     return run_out(db, run)

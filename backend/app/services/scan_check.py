@@ -7,10 +7,23 @@ SCANNED_MESSAGE = (
     "This scanned PDF did not yield enough readable English text after OCR. "
     "Upload a clearer, text-based PDF or a DOCX."
 )
+OCR_DISABLED_MESSAGE = (
+    "Scanned or image-only PDFs are not supported unless optional OCR is enabled. "
+    "Upload a text-based PDF or a DOCX."
+)
 
 
 class ScannedPdfError(ValueError):
     """Raised when a PDF has pages but (almost) no extractable text."""
+
+
+class UnreadableResumeError(ValueError):
+    """Raised when a supported document contains no extractable resume text."""
+
+
+UNREADABLE_RESUME_MESSAGE = (
+    "No readable text was found. Upload a readable PDF or DOCX file."
+)
 
 
 def is_scanned(page_texts: list[str]) -> bool:

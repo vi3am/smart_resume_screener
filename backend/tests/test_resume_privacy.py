@@ -62,6 +62,7 @@ def test_upload_checks_mime_and_removes_temporary_file(monkeypatch, tmp_path):
     )
     queued_ids = []
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     extracted_paths = []
 
     def fake_extract(path):
@@ -112,6 +113,7 @@ def test_resume_delete_is_owner_scoped_and_removes_related_scores(monkeypatch):
 
     queued_ids = []
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(parser, "extract_text", lambda _: "A candidate with Python experience. " * 4)
     monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Test Candidate"})
     upload = client.post(
@@ -198,6 +200,7 @@ def test_retention_deletes_expired_resume_and_its_scoring_data(monkeypatch):
     job_id = create_job(headers)
     queued_ids = []
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(parser, "extract_text", lambda _: "A candidate with Python experience. " * 4)
     monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Expired Candidate"})
     upload = client.post(

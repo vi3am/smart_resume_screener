@@ -1,5 +1,8 @@
 from app.models.models import (
     JobPosting,
+    Organization,
+    OrganizationInvitation,
+    OrganizationMembership,
     RefreshToken,
     Resume,
     ResumeBatch,
@@ -7,4 +10,14 @@ from app.models.models import (
     User,
 )
 
-__all__ = ["User", "JobPosting", "Resume", "ResumeBatch", "ResumeBatchItem", "RefreshToken"]
+__all__ = [
+    "User",
+    "Organization",
+    "OrganizationMembership",
+    "OrganizationInvitation",
+    "JobPosting",
+    "Resume",
+    "ResumeBatch",
+    "ResumeBatchItem",
+    "RefreshToken",
+]

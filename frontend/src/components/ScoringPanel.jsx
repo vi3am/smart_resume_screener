@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import client from "../api/client";
 import { getErrorMessage } from "../api/errorMessage";
 import { filterScoredCandidates, shortlistToCsv } from "../utils/candidateResults";
-import { hasUnscoredResumes } from "../utils/scoringRun";
+import { getStaleRunNotice, hasUnscoredResumes } from "../utils/scoringRun";
 import { clearScoringStale, isScoringStale } from "../utils/scoringState";
 
 function ScoreBar({ label, value }) {
@@ -39,7 +39,19 @@ function SkillChips({ skills, matched }) {
   );
 }
 
-export default function ScoringPanel({ jobId, uploadVersion, completedResumeCount }) {
+const componentLabels = {
+  skills: "Required skills",
+  experience: "Minimum experience",
+  education: "Education",
+  semantic: "Semantic similarity",
+};
+
+export default function ScoringPanel({
+  jobId,
+  uploadVersion,
+  completedResumeCount,
+  canRunScoring = true,
+}) {
   const [run, setRun] = useState(null);
   const [loadingRun, setLoadingRun] = useState(true);
   const [running, setRunning] = useState(false);
@@ -63,9 +75,7 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
         if (requestError.response?.status === 404) {
           setRun(null);
           const detail = requestError.response.data?.detail;
-          setRunNotice(
-            detail === "Job requirements changed. Run scoring again." ? detail : "",
-          );
+          setRunNotice(getStaleRunNotice(detail));
           return;
         }
         setError(getErrorMessage(requestError, "Could not load the latest scoring run."));
@@ -95,6 +105,9 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
   };
 
   const visibleResults = filterScoredCandidates(run?.results || [], search, minimumScore);
+  const formula = Object.entries(run?.weights || {}).map(([name, weight]) => (
+    `${(Number(weight) * 100).toFixed(0)}% ${componentLabels[name] || name.toLowerCase()}`
+  ));
   const shortlist = (run?.results || []).filter((result) => selectedResumeIds.has(result.resume_id));
 
   const toggleShortlist = (resumeId, checked) => {
@@ -123,16 +136,16 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
       <div className="scoring-heading">
         <div>
           <p className="eyebrow">MATCH ANALYSIS</p><h2>Scoring results</h2>
-          <p>Compare each processed resume against this role.</p>
+          <p>{canRunScoring ? "Compare each processed resume against this role." : "You can review and export results; a recruiter must run scoring."} Match scores support shortlisting only; they are not conclusions about overall ability or substitutes for the recruiter’s final decision.</p>
         </div>
-        <button
+        {canRunScoring && <button
           type="button"
           onClick={runScoring}
           disabled={loadingRun || running}
           className="button button-primary"
         >
           {running ? "Scoring..." : run ? "Re-run scoring" : "Run scoring"}
-        </button>
+        </button>}
       </div>
 
       {loadingRun && <p className="scoring-message" role="status">Loading the latest scoring run…</p>}
@@ -145,7 +158,7 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
       {runNotice && <p className="alert alert-warning" role="status">{runNotice}</p>}
       {stale && (
         <p className="alert alert-warning" role="status">
-          Candidate data changed. Run scoring again to refresh the ranking.
+          Candidate data changed. {canRunScoring ? "Run scoring again to refresh the ranking." : "Ask a recruiter to refresh the ranking."}
         </p>
       )}
 
@@ -164,11 +177,28 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
               <dt>Weights used</dt>
               <dd className="run-weights">
                 {Object.entries(run.weights || {}).map(([name, value]) => (
-                  <span key={name}>{name}: {value}</span>
+                  <span key={name}>
+                    {componentLabels[name] || name}
+                    : {(Number(value) * 100).toFixed(0)}%
+                  </span>
                 ))}
               </dd>
             </div>
           </dl>
+          <div className="scoring-formula" aria-label="Scoring formula">
+            <strong>How the score is calculated</strong>
+            <p>
+              Overall = {formula.join(" + ")}. Each component is scored from 0 to 100;
+              the run records the weights used.
+            </p>
+            <p>
+              Required skills are the explicit must-haves listed for the job. Preferred
+              skills are not a separate structured field or scored component in this
+              version; wording in the job description can affect semantic similarity.
+              Experience compares extracted years with the job minimum, and education
+              compares the detected level with the job requirement.
+            </p>
+          </div>
 
           {run.results.length === 0 ? (
             <p className="scoring-empty">This run has no candidate results.</p>
@@ -215,10 +245,10 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
                         <th scope="col">Rank</th>
                         <th scope="col">Candidate</th>
                         <th scope="col">Overall</th>
-                        <th scope="col">Skills</th>
-                        <th scope="col">Experience</th>
-                        <th scope="col">Education</th>
-                        <th scope="col">Semantic</th>
+                        <th scope="col">Required skills ({(Number(run.weights?.skills || 0) * 100).toFixed(0)}%)</th>
+                        <th scope="col">Minimum experience ({(Number(run.weights?.experience || 0) * 100).toFixed(0)}%)</th>
+                        <th scope="col">Education ({(Number(run.weights?.education || 0) * 100).toFixed(0)}%)</th>
+                        <th scope="col">Semantic similarity ({(Number(run.weights?.semantic || 0) * 100).toFixed(0)}%)</th>
                         <th scope="col">Matched skills</th>
                         <th scope="col">Missing skills</th>
                       </tr>
@@ -240,10 +270,10 @@ export default function ScoringPanel({ jobId, uploadVersion, completedResumeCoun
                             <span>{result.filename}</span>
                           </td>
                           <td><strong className="overall-score">{Number(result.overall_score).toFixed(1)}<small>/100</small></strong></td>
-                          <td><ScoreBar label="Skills" value={result.skills_score} /></td>
-                          <td><ScoreBar label="Experience" value={result.experience_score} /></td>
+                          <td><ScoreBar label="Required skills" value={result.skills_score} /></td>
+                          <td><ScoreBar label="Minimum experience" value={result.experience_score} /></td>
                           <td><ScoreBar label="Education" value={result.education_score} /></td>
-                          <td><ScoreBar label="Semantic" value={result.semantic_score} /></td>
+                          <td><ScoreBar label="Semantic similarity" value={result.semantic_score} /></td>
                           <td><SkillChips skills={result.matched_skills} matched /></td>
                           <td><SkillChips skills={result.missing_skills} matched={false} /></td>
                         </tr>

@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.config import settings
-from app.routers import resume_batch as resume_batch_routes
 from app.services import parser
 from app.services.resume_processing import process_resume
 from app.services.scan_check import SCANNED_MESSAGE, ScannedPdfError
@@ -36,6 +35,7 @@ def patch_queue_and_parser(monkeypatch, extract=None):
     from app.services import resume_uploads
 
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", item_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(parser, "extract_text", extract or (lambda _: CV_TEXT))
     monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Alex Example"})
     return item_ids
@@ -85,6 +85,89 @@ def test_batch_rejects_more_than_configured_file_limit(monkeypatch):
     )
     assert response.status_code == 400
     assert f"at most {file_limit}" in response.json()["detail"]
+
+
+def test_batch_accepts_the_100_file_target(monkeypatch):
+    item_ids = patch_queue_and_parser(monkeypatch)
+    monkeypatch.setattr(settings, "RESUME_BATCH_MAX_FILES", 100)
+    monkeypatch.setattr(settings, "RESUME_BATCH_MAX_BYTES", 100 * 1024 * 1024)
+    job, headers = make_job()
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf(f"cv_{i}.pdf") for i in range(100)],
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["total"] == 100
+    assert len(item_ids) == 100
+    finish_queued(item_ids)
+    progress = client.get(
+        f"/jobs/{job['id']}/resumes/batches/{response.json()['batch_id']}",
+        headers=headers,
+    )
+    assert progress.status_code == 200
+    assert progress.json()["done"] == 100
+    assert progress.json()["failed"] == 0
+
+
+def test_batch_rate_limit_failure_is_persisted_per_file(monkeypatch):
+    patch_queue_and_parser(monkeypatch)
+    from app.services import resume_uploads
+
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: False)
+    job, headers = make_job()
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("rate_limited.pdf")],
+    )
+    assert response.status_code == 202, response.text
+    result = response.json()["results"][0]
+    assert result["status"] == "failed"
+    assert "rate limit" in result["failure_reason"].lower()
+
+
+def test_failed_batch_item_can_be_retried(monkeypatch):
+    def extract(path):
+        if b"scanned" in Path(path).read_bytes():
+            raise ScannedPdfError(SCANNED_MESSAGE)
+        return CV_TEXT
+
+    item_ids = patch_queue_and_parser(monkeypatch, extract=extract)
+    job, headers = make_job()
+    initial = client.post(
+        f"/jobs/{job['id']}/resumes/batch",
+        headers=headers,
+        files=[pdf("retry.pdf", b"%PDF-1.4\nscanned")],
+    )
+    assert initial.status_code == 202, initial.text
+    item = initial.json()["results"][0]
+    history = client.get(
+        f"/jobs/{job['id']}/resumes/batches",
+        headers=headers,
+    )
+    assert history.status_code == 200
+    assert history.json()[0]["batch_id"] == initial.json()["batch_id"]
+    process_resume(item_ids[0])
+
+    retried = client.post(
+        f"/jobs/{job['id']}/resumes/batches/{initial.json()['batch_id']}"
+        f"/items/{item['item_id']}/retry",
+        headers=headers,
+        files={"file": ("retry.pdf", b"%PDF-1.4\nreadable", "application/pdf")},
+    )
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["queued"] == 1
+    assert retried.json()["results"][0]["status"] == "queued"
+
+    process_resume(item_ids[1])
+    completed = client.get(
+        f"/jobs/{job['id']}/resumes/batches/{initial.json()['batch_id']}",
+        headers=headers,
+    )
+    assert completed.status_code == 200
+    assert completed.json()["done"] == 1
+    assert completed.json()["failed"] == 0
 
 
 def test_batch_rejects_total_payload_over_limit(monkeypatch):
@@ -163,11 +246,23 @@ def test_batch_progress_is_owner_scoped(monkeypatch):
         headers=other_headers,
     )
     assert denied.status_code == 404
+    denied_retry = client.post(
+        f"/jobs/{job['id']}/resumes/batches/{response.json()['batch_id']}"
+        f"/items/{response.json()['results'][0]['item_id']}/retry",
+        headers=other_headers,
+        files={"file": ("a.pdf", b"%PDF-1.4\nreplacement", "application/pdf")},
+    )
+    assert denied_retry.status_code == 404
     missing = client.get(
         f"/jobs/{other_job['id']}/resumes/batches/{response.json()['batch_id']}",
         headers=headers,
     )
     assert missing.status_code == 404
+    missing_history = client.get(
+        f"/jobs/{other_job['id']}/resumes/batches",
+        headers=headers,
+    )
+    assert missing_history.status_code == 404
 
 
 def test_queue_outage_is_reported_as_per_file_failure(monkeypatch):

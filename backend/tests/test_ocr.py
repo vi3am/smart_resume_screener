@@ -6,7 +6,7 @@ import pytesseract
 
 from app.config import settings
 from app.services import ocr, parser
-from app.services.scan_check import ScannedPdfError
+from app.services.scan_check import OCR_DISABLED_MESSAGE, ScannedPdfError
 
 
 OCR_TEXT = (
@@ -138,3 +138,27 @@ def test_text_based_pdf_does_not_run_ocr(monkeypatch):
     )
 
     assert parser.extract_text("resume.pdf").startswith("A text-based resume")
+
+
+def test_scanned_pdf_is_rejected_when_optional_ocr_is_disabled(tmp_path, monkeypatch):
+    path = tmp_path / "scanned.pdf"
+    path.write_bytes(image_pdf())
+    monkeypatch.setattr(parser.settings, "RESUME_OCR_ENABLED", False)
+    monkeypatch.setattr(
+        parser,
+        "extract_scanned_pdf",
+        lambda *_: pytest.fail("OCR must remain disabled unless explicitly enabled"),
+    )
+
+    with pytest.raises(ScannedPdfError) as error:
+        parser.extract_text(str(path))
+    assert str(error.value) == OCR_DISABLED_MESSAGE
+
+
+def test_scanned_pdf_uses_ocr_when_explicitly_enabled(tmp_path, monkeypatch):
+    path = tmp_path / "scanned.pdf"
+    path.write_bytes(image_pdf())
+    monkeypatch.setattr(parser.settings, "RESUME_OCR_ENABLED", True)
+    monkeypatch.setattr(parser, "extract_scanned_pdf", lambda _: OCR_TEXT)
+
+    assert parser.extract_text(str(path)) == OCR_TEXT

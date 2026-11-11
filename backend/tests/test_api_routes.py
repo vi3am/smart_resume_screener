@@ -102,6 +102,7 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
 
     queued_ids = []
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(parser, "extract_text", lambda _: "Alice Example has 4 years of Python and SQL experience")
     monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Alice Example", "years_experience": 4})
     monkeypatch.setattr(resume_routes, "score_resume", lambda *_args, **_kwargs: 0.92)
@@ -123,6 +124,13 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
     assert listing.status_code == 200, listing.text
     assert any(item["id"] == resume_id for item in listing.json())
 
+    resume_text = client.get(
+        f"/jobs/{job['id']}/resumes/{resume_id}/text",
+        headers=owner_headers,
+    )
+    assert resume_text.status_code == 200, resume_text.text
+    assert "Alice Example has 4 years" in resume_text.json()["text"]
+
     denied = client.post(
         f"/jobs/{job['id']}/resumes/",
         headers=other_headers,
@@ -130,10 +138,26 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
     )
     assert denied.status_code == 404, denied.text
 
+    forbidden_skills_update = client.put(
+        f"/jobs/{job['id']}/resumes/{resume_id}/skills",
+        headers=other_headers,
+        json={"skills": ["Python"]},
+    )
+    assert forbidden_skills_update.status_code == 404
+    skills_update = client.put(
+        f"/jobs/{job['id']}/resumes/{resume_id}/skills",
+        headers=owner_headers,
+        json={"skills": [" js ", "JavaScript", "Kotlin"]},
+    )
+    assert skills_update.status_code == 200, skills_update.text
+    assert skills_update.json()["parsed_data"]["skills"] == ["JavaScript", "Kotlin"]
+    assert skills_update.json()["parsed_data"]["skills_reviewed"] is True
+
     monkeypatch.setattr(resume_routes, "parse_resume", lambda _: {"name": "Alice Updated", "years_experience": 6})
     reparsed = client.post(f"/jobs/{job['id']}/resumes/{resume_id}/reparse", headers=owner_headers)
     assert reparsed.status_code == 200, reparsed.text
     assert reparsed.json()["status"] == "done"
+    assert reparsed.json()["parsed_data"]["skills_reviewed"] is False
 
     rankings = client.get(f"/jobs/{job['id']}/resumes/rankings", headers=owner_headers)
     assert rankings.status_code == 200, rankings.text
@@ -144,6 +168,21 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
     assert result[0]["overall_score"] == 0.92
 
 
+def test_single_resume_upload_returns_rate_limit_status(monkeypatch):
+    headers = auth_headers(f"resume_rate_limit_{uuid.uuid4().hex}@example.com")
+    job = create_job(headers, title="Rate Limited Role")
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: False)
+
+    response = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=headers,
+        files={"file": ("rate_limited.pdf", b"%PDF-1.4\ncontent", "application/pdf")},
+    )
+
+    assert response.status_code == 429
+    assert "rate limit" in response.json()["detail"].lower()
+
+
 def test_scoring_routes_create_and_fetch_latest(monkeypatch):
     owner_email = f"scoring_owner_{uuid.uuid4().hex}@example.com"
     owner_headers = auth_headers(owner_email)
@@ -151,6 +190,7 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
 
     queued_ids = []
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(parser, "extract_text", lambda _: "Python, SQL, docker, microservices")
     monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Bob Candidate", "years_experience": 5})
     upload = client.post(
@@ -205,6 +245,42 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
     latest = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=owner_headers)
     assert latest.status_code == 200, latest.text
     assert latest.json()["id"] == payload["id"]
+
+    first_resume_id = payload["results"][0]["resume_id"]
+    skills_update = client.put(
+        f"/jobs/{job['id']}/resumes/{first_resume_id}/skills",
+        headers=owner_headers,
+        json={"skills": ["Python"]},
+    )
+    assert skills_update.status_code == 200, skills_update.text
+    stale_resume_skills = client.get(
+        f"/jobs/{job['id']}/scoring-runs/latest",
+        headers=owner_headers,
+    )
+    assert stale_resume_skills.status_code == 404
+    assert "Resume skills or content changed" in stale_resume_skills.json()["detail"]
+
+    rescored = client.post(f"/jobs/{job['id']}/scoring-runs/", headers=owner_headers)
+    assert rescored.status_code == 201, rescored.text
+    latest_after_rescore = client.get(
+        f"/jobs/{job['id']}/scoring-runs/latest",
+        headers=owner_headers,
+    )
+    assert latest_after_rescore.status_code == 200, latest_after_rescore.text
+    assert latest_after_rescore.json()["id"] == rescored.json()["id"]
+
+    deleted_resume_id = latest_after_rescore.json()["results"][0]["resume_id"]
+    deleted = client.delete(
+        f"/jobs/{job['id']}/resumes/{deleted_resume_id}",
+        headers=owner_headers,
+    )
+    assert deleted.status_code == 200, deleted.text
+    stale_after_delete = client.get(
+        f"/jobs/{job['id']}/scoring-runs/latest",
+        headers=owner_headers,
+    )
+    assert stale_after_delete.status_code == 404
+    assert stale_after_delete.json()["detail"] == "Resume list changed. Run scoring again."
 
     updated_job = client.put(
         f"/jobs/{job['id']}",

@@ -10,6 +10,7 @@ import {
   MAX_RESUME_UPLOAD_FILES,
 } from "../utils/uploadLimits";
 import { markScoringStale } from "../utils/scoringState";
+import { useOrganization } from "../context/OrganizationContext";
 
 const educationLabel = (value) => ({ high_school: "High school", associate: "Associate", bachelor: "Bachelor’s", master: "Master’s", phd: "PhD" }[value] || value || "Not detected");
 const jobFormValues = (value) => ({
@@ -28,16 +29,88 @@ const educationSummary = (parsed) => {
   return parsed.education_level ? `${completed} · ${progressLabel}` : progressLabel;
 };
 
-function ResumeCard({ resume }) {
+function ResumeCard({
+  resume,
+  canWrite,
+  savingSkills,
+  actionsDisabled,
+  onSaveSkills,
+  resumeText,
+  loadingResumeText,
+  onViewResumeText,
+}) {
   const parsed = resume.parsed_data || {};
+  const parsedSkills = Array.isArray(parsed.skills) ? parsed.skills : [];
+  const skillsText = parsedSkills.join("\n");
+  const [editingSkills, setEditingSkills] = useState(false);
+  const [skillsDraft, setSkillsDraft] = useState("");
+  const [showResumeText, setShowResumeText] = useState(false);
+
+  const saveSkills = async () => {
+    const saved = await onSaveSkills(
+      resume,
+      skillsDraft.split("\n").map((skill) => skill.trim()).filter(Boolean),
+    );
+    if (saved) setEditingSkills(false);
+  };
+
   return (
     <article className="candidate-card">
       <div className="candidate-avatar">{(parsed.name || resume.filename || "?").slice(0, 1).toUpperCase()}</div>
       <div className="candidate-main">
-        <div className="candidate-heading"><div><h3>{parsed.name || resume.filename}</h3><p>{resume.filename}</p></div></div>
-        {(parsed.email || parsed.phone) && <div className="candidate-contact">{parsed.email && <span>✉ {parsed.email}</span>}{parsed.phone && <span>⌕ {parsed.phone}</span>}</div>}
+        <div className="candidate-heading"><div><h3>{parsed.name || "Name not detected"}</h3><p>{resume.filename}</p></div></div>
+        <div className="candidate-contact">
+          <span>{parsed.email ? `✉ ${parsed.email}` : "Email not detected"}</span>
+          <span>{parsed.phone ? `⌕ ${parsed.phone}` : "Phone not detected"}</span>
+        </div>
         <div className="candidate-facts"><span>{parsed.years_experience != null ? `${parsed.years_experience} yrs experience` : "Experience not detected"}</span><span>{educationSummary(parsed)}</span></div>
-        {Array.isArray(parsed.skills) && parsed.skills.length > 0 && <div className="skill-list">{parsed.skills.slice(0, 6).map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}{parsed.skills.length > 6 && <span className="skill-more">+{parsed.skills.length - 6}</span>}</div>}
+        {resume.status === "done" && (
+          <div className="resume-text-review">
+            <button
+              type="button"
+              className="button button-secondary button-small"
+              onClick={async () => {
+                if (resumeText) {
+                  setShowResumeText((visible) => !visible);
+                  return;
+                }
+                if (await onViewResumeText(resume)) setShowResumeText(true);
+              }}
+              disabled={loadingResumeText}
+              aria-expanded={Boolean(resumeText && showResumeText)}
+            >
+              {loadingResumeText
+                ? "Loading resume text…"
+                : showResumeText ? "Hide extracted CV text" : "View extracted CV text"}
+            </button>
+            <p className="candidate-contact">The uploaded original is deleted after processing; this is the text extracted from it.</p>
+            {resumeText && showResumeText && (
+              <pre className="resume-extracted-text" aria-label={`Extracted text from ${resume.filename}`}>{resumeText}</pre>
+            )}
+          </div>
+        )}
+        <div className="resume-skill-review">
+          <div className="resume-skill-heading">
+            <strong>Extracted skills</strong>
+            {parsed.skills_reviewed && <span className="skill-review-status">Recruiter reviewed</span>}
+          </div>
+          {parsedSkills.length > 0
+            ? <div className="skill-list">{parsedSkills.slice(0, 6).map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}{parsedSkills.length > 6 && <span className="skill-more">+{parsedSkills.length - 6}</span>}</div>
+            : <p className="candidate-contact">{parsed.skills_reviewed ? "No skills listed after review" : "No skills detected"}</p>}
+          {canWrite && resume.status === "done" && (
+            editingSkills
+              ? <div className="resume-skill-editor">
+                <label className="field-label">One skill per line
+                  <textarea rows={4} maxLength={4096} value={skillsDraft} onChange={(event) => setSkillsDraft(event.target.value)} />
+                </label>
+                <div className="resume-skill-edit-actions">
+                  <button type="button" className="button button-secondary button-small" onClick={() => { setSkillsDraft(skillsText); setEditingSkills(false); }} disabled={actionsDisabled}>Cancel</button>
+                  <button type="button" className="button button-primary button-small" onClick={saveSkills} disabled={actionsDisabled}>{savingSkills ? "Saving…" : "Save skills"}</button>
+                </div>
+              </div>
+              : <button type="button" className="button button-secondary button-small" onClick={() => { setSkillsDraft(skillsText); setEditingSkills(true); }} disabled={actionsDisabled}>Review/edit skills</button>
+          )}
+        </div>
         {resume.failure_reason && <p className="candidate-failure">{resume.failure_reason}</p>}
       </div>
       <span className={`status-pill status-${resume.status}`}>{resume.status === "done" ? "Ready" : resume.status === "failed" ? "Needs attention" : "Processing"}</span>
@@ -47,6 +120,13 @@ function ResumeCard({ resume }) {
 
 export default function JobDetailPage() {
   const { jobId } = useParams();
+  return <JobDetailContent key={jobId} jobId={jobId} />;
+}
+
+function JobDetailContent({ jobId }) {
+  const { activeOrganization } = useOrganization();
+  const canWrite = ["owner", "admin", "recruiter"].includes(activeOrganization?.role);
+  const canDeleteJob = ["owner", "admin"].includes(activeOrganization?.role);
   const fileInput = useRef(null);
   const [job, setJob] = useState(null);
   const [resumes, setResumes] = useState([]);
@@ -54,13 +134,16 @@ export default function JobDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadProgress, setUploadProgress] = useState("");
-  const [uploadBatch, setUploadBatch] = useState(null);
+  const [uploadBatches, setUploadBatches] = useState([]);
+  const [batchHistoryError, setBatchHistoryError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editingJob, setEditingJob] = useState(false);
   const [savingJob, setSavingJob] = useState(false);
   const [jobForm, setJobForm] = useState(null);
   const [resumeActionId, setResumeActionId] = useState(null);
+  const [resumeTextById, setResumeTextById] = useState({});
+  const [loadingResumeTextId, setLoadingResumeTextId] = useState(null);
   const [deletingJob, setDeletingJob] = useState(false);
   const navigate = useNavigate();
 
@@ -78,6 +161,31 @@ export default function JobDetailPage() {
         if (active) setError(typeof detail === "string" ? detail : "Could not load this role.");
       })
       .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [jobId]);
+
+  useEffect(() => {
+    let active = true;
+    client.get(`/jobs/${jobId}/resumes/batches`)
+      .then(({ data }) => {
+        if (active) {
+          setUploadBatches((current) => {
+            const merged = [
+              ...data,
+              ...current.filter((batch) => !data.some((item) => item.batch_id === batch.batch_id)),
+            ];
+            return merged
+              .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+              .slice(0, 10);
+          });
+          setBatchHistoryError("");
+        }
+      })
+      .catch((requestError) => {
+        if (active) {
+          setBatchHistoryError(getErrorMessage(requestError, "Could not load previous resume batches."));
+        }
+      });
     return () => { active = false; };
   }, [jobId]);
 
@@ -134,7 +242,7 @@ export default function JobDetailPage() {
     try {
       const response = await client.post(`/jobs/${jobId}/resumes/batch`, body);
       const batch = response.data;
-      setUploadBatch(batch);
+      setUploadBatches((current) => [batch, ...current.filter((item) => item.batch_id !== batch.batch_id)].slice(0, 10));
       setSelectedFiles((current) => current.filter(({ file }) => !filesToUpload.includes(file)));
       if (batch.queued + batch.processing + batch.done > 0) {
         markScoringStale(jobId);
@@ -199,6 +307,39 @@ export default function JobDetailPage() {
     }
   };
 
+  const saveResumeSkills = async (resume, skills) => {
+    setError("");
+    setNotice("");
+    setResumeActionId(resume.id);
+    try {
+      const { data: updated } = await client.put(`/jobs/${jobId}/resumes/${resume.id}/skills`, { skills });
+      setResumes((current) => current.map((item) => item.id === resume.id ? updated : item));
+      markScoringStale(jobId);
+      setNotice(`Skills for ${resume.filename} were saved. Run scoring again to refresh the ranking.`);
+      return true;
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, `Could not save skills for ${resume.filename}.`));
+      return false;
+    } finally {
+      setResumeActionId(null);
+    }
+  };
+
+  const viewResumeText = async (resume) => {
+    setError("");
+    setLoadingResumeTextId(resume.id);
+    try {
+      const { data } = await client.get(`/jobs/${jobId}/resumes/${resume.id}/text`);
+      setResumeTextById((current) => ({ ...current, [resume.id]: data.text }));
+      return true;
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, `Could not load extracted text for ${resume.filename}.`));
+      return false;
+    } finally {
+      setLoadingResumeTextId(null);
+    }
+  };
+
   const deleteResume = async (resume) => {
     if (!window.confirm(`Permanently delete ${resume.filename} and its extracted data?`)) return;
     setError("");
@@ -239,7 +380,7 @@ export default function JobDetailPage() {
     <AppShell>
       <Link to="/" className="back-link">← All roles</Link>
       <section className="job-hero">
-        <div className="job-hero-content"><div className="job-title-line"><span className="role-icon large">{job.title.slice(0, 1).toUpperCase()}</span><div><p className="eyebrow">OPEN ROLE <span className="green-dot" /> ACTIVE</p><h1>{job.title}</h1></div><button
+        <div className="job-hero-content"><div className="job-title-line"><span className="role-icon large">{job.title.slice(0, 1).toUpperCase()}</span><div><p className="eyebrow">OPEN ROLE <span className="green-dot" /> ACTIVE</p><h1>{job.title}</h1></div>{canWrite && <button
           type="button"
           className="button button-secondary job-edit-button"
           onClick={() => {
@@ -248,7 +389,7 @@ export default function JobDetailPage() {
           }}
         >
           Edit role
-        </button></div><p className="job-description">{job.description}</p><div className="job-requirements"><span>◷ {job.min_years_experience}+ years</span><span>⌂ {educationLabel(job.min_education_level)}</span>{job.required_skills?.length > 0 && <span>✳ {job.required_skills.length} required skills</span>}</div>{job.required_skills?.length > 0 && <div className="skill-list job-skills">{job.required_skills.map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}</div>}</div>
+        </button>}</div><p className="job-description">{job.description}</p><div className="job-requirements"><span>◷ {job.min_years_experience}+ years</span><span>⌂ {educationLabel(job.min_education_level)}</span>{job.required_skills?.length > 0 && <span>✳ {job.required_skills.length} required skills</span>}</div>{job.required_skills?.length > 0 && <div className="skill-list job-skills">{job.required_skills.map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}</div>}</div>
         <div className="job-stats"><div><strong>{resumes.length}</strong><span>Resumes</span></div><div><strong>{completed}</strong><span>Ready to review</span></div></div>
       </section>
 
@@ -270,13 +411,15 @@ export default function JobDetailPage() {
       {notice && <div className="alert alert-success" role="status">{notice}<button className="alert-close" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
 
       <section className="candidate-section">
-        <div className="section-heading candidate-section-heading"><div><p className="eyebrow">CANDIDATE PIPELINE</p><h2>Resumes</h2><p>Upload up to 100 PDF or DOCX files per batch, 5 MiB each (100 MiB total).</p></div><div className="candidate-actions"><input ref={fileInput} className="visually-hidden" type="file" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={addFiles} disabled={uploading} /><button className="button button-secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>＋ Choose resumes</button><button className="button button-primary" onClick={uploadSelected} disabled={uploading || !selectedFiles.some(({ selected }) => selected)}>{uploading ? <><span className="spinner small light-spinner" /> Uploading…</> : <>↑ Upload selected{selectedFiles.some(({ selected }) => selected) ? ` (${selectedFiles.filter(({ selected }) => selected).length})` : ""}</>}</button><Link className="button button-secondary" to={`/jobs/${jobId}/results`}>View ranking <span aria-hidden="true">→</span></Link><button type="button" className="button button-danger" onClick={deleteJob} disabled={deletingJob}>{deletingJob ? "Deleting…" : "Delete role"}</button></div></div>
+        <div className="section-heading candidate-section-heading"><div><p className="eyebrow">CANDIDATE PIPELINE</p><h2>Resumes</h2><p>{canWrite ? "Upload English text-based PDF or DOCX; scanned PDFs require optional OCR enabled on the worker. Up to 100 files per batch, 5 MiB each (100 MiB total)." : "You have read-only access to this candidate pipeline."}</p></div><div className="candidate-actions">{canWrite && <><input ref={fileInput} className="visually-hidden" type="file" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={addFiles} disabled={uploading} /><button className="button button-secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>＋ Choose resumes</button><button className="button button-primary" onClick={uploadSelected} disabled={uploading || !selectedFiles.some(({ selected }) => selected)}>{uploading ? <><span className="spinner small light-spinner" /> Uploading…</> : <>↑ Upload selected{selectedFiles.some(({ selected }) => selected) ? ` (${selectedFiles.filter(({ selected }) => selected).length})` : ""}</>}</button></>}<Link className="button button-secondary" to={`/jobs/${jobId}/results`}>View ranking <span aria-hidden="true">→</span></Link>{canDeleteJob && <button type="button" className="button button-danger" onClick={deleteJob} disabled={deletingJob}>{deletingJob ? "Deleting…" : "Delete role"}</button>}</div></div>
         {selectedFiles.length > 0 && <div className="upload-queue" aria-label="Files selected for upload"><div className="upload-queue-heading"><strong>{selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"} ready</strong><label><input type="checkbox" checked={allFilesSelected} onChange={(event) => setSelectedFiles((current) => current.map((item) => ({ ...item, selected: event.target.checked })))} disabled={uploading} /> Select all</label></div>{selectedFiles.map(({ file, selected }) => <label className="upload-file-row" key={`${file.name}:${file.size}:${file.lastModified}`}><input type="checkbox" checked={selected} onChange={(event) => toggleFile(file, event.target.checked)} disabled={uploading} /><span className="upload-file-name">{file.name}</span><span className="upload-file-size">{(file.size / (1024 * 1024)).toFixed(2)} MB</span></label>)}{uploadProgress && <p className="upload-progress" role="status">{uploadProgress}</p>}</div>}
         {uploadProgress && <p className="upload-progress" role="status">{uploadProgress}</p>}
-        {uploadBatch && <ResumeBatchProgress
-          key={uploadBatch.batch_id}
+        {batchHistoryError && <p className="alert alert-error" role="alert">{batchHistoryError}</p>}
+        {uploadBatches.map((batch) => <ResumeBatchProgress
+          key={batch.batch_id}
           jobId={jobId}
-          initialBatch={uploadBatch}
+          initialBatch={batch}
+          canRetry={canWrite}
           onComplete={async () => {
             markScoringStale(jobId);
             try {
@@ -286,14 +429,23 @@ export default function JobDetailPage() {
               setError("Resume processing finished, but the resume list could not be refreshed.");
             }
           }}
-        />}
-        <div className="ranking-note"><span>ⓘ</span><span>Matches compare resume text with the job description. Use them as a review aid alongside your requirements and judgment.</span></div>
-        {resumes.length === 0 ? <div className="empty-state resume-empty"><div className="upload-illustration">↑</div><h3>No resumes yet</h3><p>Add up to 100 PDF or DOCX files per batch, each no larger than 5 MiB. We’ll extract candidate details for your review.</p><button className="button button-primary" onClick={() => fileInput.current?.click()}>Choose resumes <span aria-hidden="true">→</span></button></div> : (
+        />)}
+        <div className="ranking-note"><span>ⓘ</span><span>This system supports shortlisting using consistent, predefined criteria; it does not make hiring decisions. You make the final decision. A match score compares available resume information with this role and is not a conclusion about the candidate’s overall ability. This system has not been evaluated for fairness.</span></div>
+        {resumes.length === 0 ? <div className="empty-state resume-empty"><div className="upload-illustration">↑</div><h3>No resumes yet</h3><p>{canWrite ? "Add up to 100 English text-based PDF or DOCX files per batch, each no larger than 5 MiB. Scanned PDFs require optional OCR enabled on the worker." : "No resumes have been added to this role yet."}</p>{canWrite && <button className="button button-primary" onClick={() => fileInput.current?.click()}>Choose resumes <span aria-hidden="true">→</span></button>}</div> : (
           <div className="candidate-list">{resumes.map((resume) => (
             <div className="candidate-card-wrap" key={resume.id}>
-              <ResumeCard resume={resume} />
+              <ResumeCard
+                resume={resume}
+                canWrite={canWrite}
+                savingSkills={resumeActionId === resume.id}
+                actionsDisabled={resumeActionId !== null}
+                onSaveSkills={saveResumeSkills}
+                resumeText={resumeTextById[resume.id]}
+                loadingResumeText={loadingResumeTextId === resume.id}
+                onViewResumeText={viewResumeText}
+              />
               <div className="candidate-card-actions">
-                {resume.status === "done" && (
+                {canWrite && resume.status === "done" && (
                   <button
                     type="button"
                     className="button button-secondary button-small"
@@ -303,14 +455,14 @@ export default function JobDetailPage() {
                     {resumeActionId === resume.id ? "Working…" : "Reparse"}
                   </button>
                 )}
-                <button
+                {canWrite && <button
                   type="button"
                   className="button button-danger button-small"
                   onClick={() => deleteResume(resume)}
                   disabled={resumeActionId !== null}
                 >
                   {resumeActionId === resume.id ? "Working…" : "Delete"}
-                </button>
+                </button>}
               </div>
             </div>
           ))}</div>

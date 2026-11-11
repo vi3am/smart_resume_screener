@@ -32,6 +32,19 @@ def test_skill_aliases():
     assert matched == ["PostgreSQL", "JavaScript"]
 
 
+def test_scoring_uses_reviewed_skills_instead_of_raw_text_for_skill_component():
+    result = score_cv(
+        {**POSTING, "required_skills": ["Python", "JavaScript"]},
+        "Experience\nUsed Python professionally.",
+        fields=FIELDS,
+        embed=fake_embed,
+        extracted_skills=["JS"],
+    )
+    assert result.skills == 50.0
+    assert result.matched_skills == ["JavaScript"]
+    assert result.missing_skills == ["Python"]
+
+
 def test_skill_matching_is_case_insensitive_and_does_not_match_substrings():
     matched, missing = match_skills(
         ["Python", "Git", "Java"],
@@ -46,12 +59,12 @@ def test_skill_match_needs_whole_words():
     assert missing == ["Git"]
 
 
-def test_word_variants_match():
+def test_unlisted_word_variants_do_not_count_as_dictionary_matches():
     matched, _ = match_skills(
         ["Graphic Design", "Marketing", "Scheduling"],
         "Senior Graphics Designer and marketer; schedules meetings",
     )
-    assert matched == ["Graphic Design", "Marketing", "Scheduling"]
+    assert matched == []
 
 
 def test_variants_do_not_overmatch():
@@ -128,8 +141,46 @@ def test_default_scoring_formula_is_normalized_and_components_are_percentages():
         result.semantic,
         result.overall,
     ))
+    expected = (
+        0.40 * result.skills
+        + 0.20 * result.experience
+        + 0.10 * result.education
+        + 0.30 * result.semantic
+    )
+    assert result.overall == round(expected, 2)
+
+
+def test_preferred_skills_are_not_mistaken_for_required_skills():
+    posting = {
+        **POSTING,
+        "required_skills": ["Kotlin", "Git"],
+        "preferred_skills": ["Rust"],
+    }
+
+    result = score_cv(posting, "I know Kotlin", fields=FIELDS, embed=fake_embed)
+
+    assert result.skills == 50.0
+    assert result.matched_skills == ["Kotlin"]
+    assert result.missing_skills == ["Git"]
 
 
 def test_bad_weights_are_rejected():
     with pytest.raises(ValueError):
         score_cv(POSTING, "x", fields=FIELDS, embed=fake_embed, weights={"skills": 1.0})
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [
+        {"skills": 0.5, "experience": 0.5, "education": 0.0, "semantic": 0.1},
+        {"skills": float("nan"), "experience": 0.2, "education": 0.1, "semantic": 0.3},
+    ],
+)
+def test_weights_must_be_finite_and_sum_to_100_percent(weights):
+    with pytest.raises(ValueError):
+        score_cv(POSTING, "x", fields=FIELDS, embed=fake_embed, weights=weights)
+
+
+def test_empty_weight_configuration_is_rejected():
+    with pytest.raises(ValueError):
+        score_cv(POSTING, "x", fields=FIELDS, embed=fake_embed, weights={})

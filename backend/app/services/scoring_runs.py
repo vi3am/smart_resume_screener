@@ -31,7 +31,12 @@ def _parsed(resume: Resume) -> dict:
 
 def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRun:
     posting = posting_dict(job)
-    run = ScoringRun(job_id=job.id, method=METHOD, weights=dict(DEFAULT_WEIGHTS))
+    run = ScoringRun(
+        job_id=job.id,
+        method=METHOD,
+        weights=dict(DEFAULT_WEIGHTS),
+        resume_count=len(resumes),
+    )
     db.add(run)
     db.flush()  # gives the run its id
     for resume in resumes:
@@ -39,7 +44,12 @@ def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRu
         # CVs parsed before the field extraction existed have no fields; score_cv computes them then.
         fields = {k: parsed.get(k) for k in FIELD_KEYS} if "years_experience" in parsed else None
         r = score_cv(posting, resume.raw_text or "", fields=fields,
-                     weights=DEFAULT_WEIGHTS, as_of=date.today())
+                     weights=DEFAULT_WEIGHTS, as_of=date.today(),
+                     extracted_skills=(
+                         parsed.get("skills")
+                         if isinstance(parsed.get("skills"), list)
+                         else None
+                     ))
         db.add(ScoringResult(
             scoring_run_id=run.id, resume_id=resume.id,
             skills_score=r.skills, experience_score=r.experience,

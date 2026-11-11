@@ -1,50 +1,74 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.models import JobPosting, User, Resume
+from app.models.models import JobPosting, Resume
 from app.schemas.job import JobCreate, JobOut
-from app.core.deps import get_current_user
+from app.core.organization_access import (
+    JOB_DELETE_ROLES,
+    JOB_WRITE_ROLES,
+    READ_ROLES,
+    OrganizationAccess,
+    get_job_in_organization,
+    require_organization_roles,
+)
 
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 @router.post("/", response_model=JobOut)
-def create_job(job: JobCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    new_job = JobPosting(**job.dict(), recruiter_id=current_user.id)
+def create_job(
+    job: JobCreate,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    new_job = JobPosting(
+        **job.model_dump(),
+        organization_id=access.organization_id,
+        recruiter_id=access.user.id,
+    )
     db.add(new_job)
     db.commit()
     db.refresh(new_job)
     return new_job
 
 @router.get("/", response_model=list[JobOut])
-def list_jobs(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return db.query(JobPosting).filter(JobPosting.recruiter_id == current_user.id).all()
+def list_jobs(
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
+):
+    return db.query(JobPosting).filter(
+        JobPosting.organization_id == access.organization_id
+    ).order_by(JobPosting.id.desc()).all()
 
 @router.get("/{job_id}", response_model=JobOut)
-def get_job(job_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    job = db.query(JobPosting).filter(JobPosting.id == job_id, JobPosting.recruiter_id == current_user.id).first()
-    if not job:
-        raise HTTPException(404, "Job not found")
-    return job
+def get_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
+):
+    return get_job_in_organization(db, job_id, access)
 
 @router.put("/{job_id}", response_model=JobOut)
-def update_job(job_id: int, updates: JobCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    job = db.query(JobPosting).filter(JobPosting.id == job_id, JobPosting.recruiter_id == current_user.id).first()
-    if not job:
-        raise HTTPException(404, "Job not found")
-    for key, value in updates.dict().items():
+def update_job(
+    job_id: int,
+    updates: JobCreate,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    job = get_job_in_organization(db, job_id, access)
+    for key, value in updates.model_dump().items():
         setattr(job, key, value)
     db.commit()
     db.refresh(job)
     return job
 
 @router.delete("/{job_id}")
-def delete_job(job_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    job = db.query(JobPosting).filter(
-        JobPosting.id == job_id, JobPosting.recruiter_id == current_user.id
-    ).first()
-    if not job:
-        raise HTTPException(404, "Job not found")
+def delete_job(
+    job_id: int,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_DELETE_ROLES)),
+):
+    job = get_job_in_organization(db, job_id, access)
 
     resume_count = db.query(Resume).filter(Resume.job_id == job_id).count()
     if resume_count > 0:

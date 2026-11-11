@@ -32,6 +32,7 @@ class JobCreate(BaseModel):
 
 class JobOut(BaseModel):
     id: int
+    organization_id: int
     title: str
     description: str
     required_skills: list[str]

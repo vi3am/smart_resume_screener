@@ -1,13 +1,20 @@
 import json
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, UploadFile, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.models import JobPosting, MatchScore, Resume, ResumeBatchItem, User
-from app.schemas.resume import ResumeOut
+from app.models.models import MatchScore, Resume, ResumeBatchItem
+from app.schemas.resume import ResumeOut, ResumeSkillsUpdate, ResumeTextOut
 from app.services.parser import parse_resume
-from app.core.deps import get_current_user
+from app.core.organization_access import (
+    JOB_WRITE_ROLES,
+    READ_ROLES,
+    OrganizationAccess,
+    get_job_in_organization,
+    require_organization_roles,
+)
 from app.schemas.match import RankedCandidate
 from app.services.matcher import score_resume
 from app.services.resume_retention import delete_resume_data
@@ -15,15 +22,6 @@ from app.services.resume_processing import cancel_queued_resume
 from app.services.resume_uploads import MAX_FILE_SIZE, UPLOAD_DIR, submit_resume_batch
 
 router = APIRouter(prefix="/jobs/{job_id}/resumes", tags=["resumes"])
-
-
-def _owned_job(db: Session, job_id: int, recruiter_id: int) -> JobPosting:
-    job = db.query(JobPosting).filter(
-        JobPosting.id == job_id, JobPosting.recruiter_id == recruiter_id
-    ).first()
-    if not job:
-        raise HTTPException(404, "Job not found")
-    return job
 
 
 def _candidate_name(parsed_data: str | None) -> str | None:
@@ -44,9 +42,9 @@ def upload_resume(
     job_id: int,
     file: UploadFile,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
-    job = _owned_job(db, job_id, current_user.id)
+    job = get_job_in_organization(db, job_id, access)
     batch = submit_resume_batch([file], job, db, strict=True)
     item = db.query(ResumeBatchItem).filter(
         ResumeBatchItem.batch_id == batch.id,
@@ -61,9 +59,9 @@ def delete_resume(
     job_id: int,
     resume_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
-    _owned_job(db, job_id, current_user.id)
+    get_job_in_organization(db, job_id, access)
     resume = db.query(Resume).filter(
         Resume.id == resume_id,
         Resume.job_id == job_id,
@@ -81,10 +79,33 @@ def delete_resume(
 def list_resumes(
     job_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
-    _owned_job(db, job_id, current_user.id)
+    get_job_in_organization(db, job_id, access)
     return db.query(Resume).filter(Resume.job_id == job_id).all()
+
+
+@router.get("/{resume_id}/text", response_model=ResumeTextOut)
+def get_resume_text(
+    job_id: int,
+    resume_id: int,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
+):
+    get_job_in_organization(db, job_id, access)
+    resume = db.query(Resume).filter(
+        Resume.id == resume_id,
+        Resume.job_id == job_id,
+    ).first()
+    if resume is None:
+        raise HTTPException(404, "Resume not found")
+    if resume.status != "done" or resume.raw_text is None:
+        raise HTTPException(409, "Resume text is not available until processing finishes")
+    return ResumeTextOut(
+        resume_id=resume.id,
+        filename=resume.filename,
+        text=resume.raw_text,
+    )
 
 
 @router.post("/{resume_id}/reparse", response_model=ResumeOut)
@@ -92,9 +113,9 @@ def reparse_resume(
     job_id: int,
     resume_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
-    _owned_job(db, job_id, current_user.id)
+    get_job_in_organization(db, job_id, access)
 
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.job_id == job_id).first()
     if not resume:
@@ -107,6 +128,36 @@ def reparse_resume(
     db.commit()
     db.refresh(resume)
 
+    return ResumeOut.model_validate(resume)
+
+
+@router.put("/{resume_id}/skills", response_model=ResumeOut)
+def update_resume_skills(
+    job_id: int,
+    resume_id: int,
+    payload: ResumeSkillsUpdate,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    get_job_in_organization(db, job_id, access)
+    resume = db.query(Resume).filter(Resume.id == resume_id, Resume.job_id == job_id).first()
+    if resume is None:
+        raise HTTPException(404, "Resume not found")
+    if resume.status != "done":
+        raise HTTPException(409, "Skills can only be reviewed after resume processing finishes")
+    try:
+        parsed = json.loads(resume.parsed_data) if resume.parsed_data else None
+    except (TypeError, ValueError):
+        parsed = None
+    if not isinstance(parsed, dict):
+        raise HTTPException(409, "This resume has no parsed data to update")
+
+    parsed["skills"] = payload.skills
+    parsed["skills_reviewed"] = True
+    resume.parsed_data = json.dumps(parsed)
+    resume.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(resume)
     return ResumeOut.model_validate(resume)
 
 
@@ -125,9 +176,9 @@ def rank_resumes(
     limit: int = 20,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
-    job = _owned_job(db, job_id, current_user.id)
+    job = get_job_in_organization(db, job_id, access)
 
     resumes = db.query(Resume).filter(
         Resume.job_id == job_id, Resume.status == "done"

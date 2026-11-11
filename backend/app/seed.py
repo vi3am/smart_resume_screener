@@ -9,7 +9,18 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.config import settings
-from app.models.models import User, JobPosting, Resume, MatchScore, RefreshToken, ScoringRun, ScoringResult
+from app.models.models import (
+    User,
+    Organization,
+    OrganizationInvitation,
+    OrganizationMembership,
+    JobPosting,
+    Resume,
+    MatchScore,
+    RefreshToken,
+    ScoringRun,
+    ScoringResult,
+)
 from app.core.security import hash_password
 
 
@@ -31,6 +42,9 @@ def reset_data(db: Session) -> None:
     db.query(RefreshToken).delete()
     db.query(Resume).delete()
     db.query(JobPosting).delete()
+    db.query(OrganizationMembership).delete()
+    db.query(OrganizationInvitation).delete()
+    db.query(Organization).delete()
     db.query(User).delete()
     db.commit()
 
@@ -53,7 +67,22 @@ def seed(db: Session, recruiter_password: str) -> None:
     db.commit()
     db.refresh(recruiter)
 
+    organization = Organization(
+        name="Demo Recruiter's workspace",
+        created_by=recruiter.id,
+    )
+    db.add(organization)
+    db.flush()
+    db.add(OrganizationMembership(
+        organization_id=organization.id,
+        user_id=recruiter.id,
+        role="owner",
+    ))
+    db.commit()
+    db.refresh(organization)
+
     job = JobPosting(
+        organization_id=organization.id,
         recruiter_id=recruiter.id,
         title="Mobile App Developer",
         description=(

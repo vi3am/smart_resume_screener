@@ -1,25 +1,21 @@
 """Asynchronous resume batch submission and progress polling."""
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.organization_access import (
+    JOB_WRITE_ROLES,
+    READ_ROLES,
+    OrganizationAccess,
+    get_job_in_organization,
+    require_organization_roles,
+)
 from app.database import get_db
-from app.models.models import JobPosting, ResumeBatch, ResumeBatchItem, User
+from app.models.models import ResumeBatch, ResumeBatchItem
 from app.schemas.resume_batch import ResumeBatchItemOut, ResumeBatchOut
-from app.services.resume_uploads import submit_resume_batch
+from app.services.resume_uploads import retry_resume_batch_item, submit_resume_batch
 
 router = APIRouter(prefix="/jobs/{job_id}/resumes", tags=["resumes"])
-
-
-def _owned_job(db: Session, job_id: int, recruiter_id: int) -> JobPosting:
-    job = db.query(JobPosting).filter(
-        JobPosting.id == job_id,
-        JobPosting.recruiter_id == recruiter_id,
-    ).first()
-    if job is None:
-        raise HTTPException(404, "Job not found")
-    return job
 
 
 def _batch_out(db: Session, batch: ResumeBatch) -> ResumeBatchOut:
@@ -47,6 +43,7 @@ def _batch_out(db: Session, batch: ResumeBatch) -> ResumeBatchOut:
         **counts,
         results=[
             ResumeBatchItemOut(
+                item_id=item.id,
                 filename=item.filename,
                 status=item.status,
                 resume_id=item.resume_id,
@@ -62,11 +59,55 @@ def upload_batch(
     job_id: int,
     files: list[UploadFile] | None = File(default=None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
-    job = _owned_job(db, job_id, current_user.id)
+    job = get_job_in_organization(db, job_id, access)
     batch = submit_resume_batch(files or [], job, db)
     return _batch_out(db, batch)
+
+
+@router.post("/batches/{batch_id}/items/{item_id}/retry", response_model=ResumeBatchOut)
+def retry_batch_item(
+    job_id: int,
+    batch_id: str,
+    item_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    job = get_job_in_organization(db, job_id, access)
+    batch = db.query(ResumeBatch).filter(
+        ResumeBatch.id == batch_id,
+        ResumeBatch.job_id == job_id,
+    ).first()
+    if batch is None:
+        raise HTTPException(404, "Resume batch not found")
+    item = db.query(ResumeBatchItem).filter(
+        ResumeBatchItem.id == item_id,
+        ResumeBatchItem.batch_id == batch.id,
+    ).first()
+    if item is None:
+        raise HTTPException(404, "Resume batch item not found")
+    retry_resume_batch_item(file, item, job, db)
+    return _batch_out(db, batch)
+
+
+@router.get("/batches", response_model=list[ResumeBatchOut])
+def list_resume_batches(
+    job_id: int,
+    limit: int = Query(default=10, ge=1, le=20),
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
+):
+    get_job_in_organization(db, job_id, access)
+    batches = (
+        db.query(ResumeBatch)
+        .filter(ResumeBatch.job_id == job_id)
+        .order_by(ResumeBatch.created_at.desc(), ResumeBatch.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return [_batch_out(db, batch) for batch in batches]
 
 
 @router.get("/batches/{batch_id}", response_model=ResumeBatchOut)
@@ -74,9 +115,9 @@ def get_batch_progress(
     job_id: int,
     batch_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
-    _owned_job(db, job_id, current_user.id)
+    get_job_in_organization(db, job_id, access)
     batch = db.query(ResumeBatch).filter(
         ResumeBatch.id == batch_id,
         ResumeBatch.job_id == job_id,

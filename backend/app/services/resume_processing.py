@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
 from app.models.models import Resume, ResumeBatchItem
-from app.services.scan_check import ScannedPdfError
+from app.services.scan_check import ScannedPdfError, UnreadableResumeError
 
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
@@ -99,6 +99,11 @@ def process_resume(item_id: int) -> None:
         item.storage_key = None
         db.commit()
     except ScannedPdfError as exc:
+        db.rollback()
+        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
+        if item is not None and item.status not in {"done", "failed"}:
+            _set_failed(db, item, str(exc))
+    except UnreadableResumeError as exc:
         db.rollback()
         item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
         if item is not None and item.status not in {"done", "failed"}:

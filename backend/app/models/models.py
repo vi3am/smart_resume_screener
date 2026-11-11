@@ -36,9 +36,73 @@ class RefreshToken(Base):
     user = relationship("User", back_populates="refresh_tokens")
 
 
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(160), nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    memberships = relationship(
+        "OrganizationMembership",
+        back_populates="organization",
+        cascade="all, delete-orphan",
+    )
+
+
+class OrganizationMembership(Base):
+    __tablename__ = "organization_memberships"
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    organization = relationship("Organization", back_populates="memberships")
+    user = relationship("User")
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "user_id", name="uq_org_membership_org_user"),
+        CheckConstraint(
+            "role IN ('owner', 'admin', 'recruiter', 'viewer')",
+            name="ck_org_membership_role",
+        ),
+    )
+
+
+class OrganizationInvitation(Base):
+    __tablename__ = "organization_invitations"
+
+    id = Column(String(36), primary_key=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    email = Column(String(320), nullable=False)
+    role = Column(String(16), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    invited_by = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    accepted_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('admin', 'recruiter', 'viewer')",
+            name="ck_org_invitation_role",
+        ),
+    )
+
+
 class JobPosting(Base):
     __tablename__ = "job_postings"
     id = Column(Integer, primary_key=True, index=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     recruiter_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
@@ -49,6 +113,7 @@ class JobPosting(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())   
 
     recruiter = relationship("User", back_populates="job_postings")
+    organization = relationship("Organization")
     resumes = relationship("Resume", back_populates="job")
     
     __table_args__ = (
@@ -71,6 +136,7 @@ class Resume(Base):
     status = Column(String, nullable=False,server_default="processing")
     failure_reason = Column(Text,nullable=True)
     uploaded_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     job = relationship("JobPosting", back_populates="resumes")
     score = relationship("MatchScore", back_populates="resume", uselist=False)
@@ -141,6 +207,7 @@ class ScoringRun(Base):
     job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False, index=True)
     method = Column(String, nullable=False)
     weights = Column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    resume_count = Column(Integer, nullable=False, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

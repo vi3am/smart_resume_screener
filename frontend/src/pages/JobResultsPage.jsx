@@ -5,6 +5,7 @@ import ScoringPanel from "../components/ScoringPanel";
 import UploadPanel from "../components/UploadPanel";
 import client from "../api/client";
 import { getErrorMessage } from "../api/errorMessage";
+import { useOrganization } from "../context/OrganizationContext";
 
 const educationLabel = {
   high_school: "High school",
@@ -20,6 +21,8 @@ export default function JobResultsPage() {
 }
 
 function JobResultsContent({ jobId }) {
+  const { activeOrganization } = useOrganization();
+  const canWrite = ["owner", "admin", "recruiter"].includes(activeOrganization?.role);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -81,7 +84,7 @@ function JobResultsContent({ jobId }) {
       </header>
 
       <div className="results-stack">
-        <UploadPanel
+        {canWrite && <UploadPanel
           jobId={jobId}
           onUploadSuccess={() => setUploadVersion((version) => version + 1)}
           onProcessingComplete={() => {
@@ -89,11 +92,12 @@ function JobResultsContent({ jobId }) {
               setError(getErrorMessage(requestError, "Could not refresh completed resume count."));
             });
           }}
-        />
+        />}
         <ScoringPanel
           jobId={jobId}
           uploadVersion={uploadVersion}
           completedResumeCount={completedResumeCount}
+          canRunScoring={canWrite}
         />
       </div>
     </AppShell>

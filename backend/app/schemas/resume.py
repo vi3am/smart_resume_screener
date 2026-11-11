@@ -1,7 +1,8 @@
 import json
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.services.skill_dictionary import normalize_skill_list
 
 
 class ParsedResumeData(BaseModel):
@@ -10,9 +11,39 @@ class ParsedResumeData(BaseModel):
     email: str | None = None
     phone: str | None = None
     skills: list[str] | None = None
+    skills_reviewed: bool = False
     years_experience: float | None = None
     education_level: str | None = None
     education_in_progress: str | None = None
+
+
+class ResumeSkillsUpdate(BaseModel):
+    skills: list[str] = Field(max_length=50)
+
+    @field_validator("skills", mode="before")
+    @classmethod
+    def clean_skills(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        if len(value) > 50:
+            raise ValueError("A maximum of 50 skills can be saved")
+        cleaned = []
+        for skill in value:
+            if not isinstance(skill, str):
+                raise ValueError("Each skill must be text")
+            skill = skill.strip()
+            if not skill:
+                raise ValueError("Skills cannot be blank")
+            if len(skill) > 80:
+                raise ValueError("Each skill must be 80 characters or fewer")
+            cleaned.append(skill)
+        return normalize_skill_list(cleaned)
+
+
+class ResumeTextOut(BaseModel):
+    resume_id: int
+    filename: str
+    text: str
 
 
 class ResumeOut(BaseModel):

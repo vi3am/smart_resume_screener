@@ -137,6 +137,10 @@ h1, h2, h3, p { margin-top: 0; }
 .upload-result { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 12px; }
 .upload-result-failed { color: #8a3f39; background: #fff0ed; border-color: #f5d8d3; }
 .upload-result-filename { font-weight: 600; overflow-wrap: anywhere; }
+.upload-result-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.upload-result-retry input { max-width: 100%; font-size: 11px; }
+.upload-result-retry button { padding: 5px 9px; color: white; background: #526e5d; border: 0; border-radius: 6px; cursor: pointer; }
+.upload-result-retry button:disabled { opacity: 0.55; cursor: not-allowed; }
 .upload-queue-heading, .upload-file-row { display: flex; align-items: center; gap: 10px; }
 .upload-queue-heading { justify-content: space-between; padding-bottom: 8px; color: #52645a; font-size: 10px; }
 .upload-queue-heading label { display: inline-flex; align-items: center; gap: 6px; color: #65766b; font-weight: 600; cursor: pointer; }
@@ -158,6 +162,15 @@ h1, h2, h3, p { margin-top: 0; }
 .button-danger { color: #8a3f39; background: #fff7f5; border: 1px solid #f0d7d2; }
 .button-danger:hover:not(:disabled) { color: #742f2a; background: #ffefeb; border-color: #e7c2bb; }
 .candidate-card { display: flex; align-items: flex-start; gap: 13px; padding: 17px 18px; background: white; border: 1px solid var(--line); border-radius: 10px; }
+.resume-skill-review { display: grid; gap: 8px; margin-top: 12px; }
+.resume-skill-heading { display: flex; align-items: center; gap: 9px; color: #52665a; font-size: 10px; }
+.skill-review-status { color: #47745b; font-size: 9px; }
+.resume-skill-editor { display: grid; gap: 9px; max-width: 430px; }
+.resume-skill-editor textarea { width: 100%; resize: vertical; }
+.resume-skill-edit-actions { display: flex; justify-content: flex-end; gap: 7px; }
+.resume-text-review { display: grid; justify-items: start; gap: 8px; margin-top: 12px; }
+.resume-text-review > p { margin: 0; }
+.resume-extracted-text { width: 100%; max-height: 360px; overflow: auto; padding: 14px; color: #34473b; background: #f7f9f6; border: 1px solid #e4ebe4; border-radius: 8px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .candidate-avatar { width: 38px; height: 38px; display: grid; flex: 0 0 auto; place-items: center; color: #567560; background: #edf4ef; border-radius: 50%; font-family: Manrope, sans-serif; font-size: 13px; font-weight: 700; }
 .candidate-main { min-width: 0; flex: 1; }
 .candidate-failure { margin: 8px 0 0; color: #8a3f39; font-size: 10px; line-height: 1.5; }
@@ -350,6 +363,9 @@ body { color: var(--ink); background: #f6f7f3; }
 .run-metadata dt { margin-bottom: 6px; color: #849087; font-size: 8px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
 .run-metadata dd { margin: 0; color: #345541; font-size: 10px; font-weight: 600; }
 .run-weights { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.scoring-formula { padding: 12px 15px; color: #52645a; background: #fbfcfa; border: 1px solid #edf0ec; border-radius: 9px; font-size: 10px; line-height: 1.6; }
+.scoring-formula strong { color: #345541; }
+.scoring-formula p { margin: 5px 0 0; }
 .candidate-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 20px 0 12px; }
 .candidate-filters > label { display: grid; gap: 6px; color: #718078; font-size: 9px; font-weight: 700; }
 .candidate-filters input, .candidate-filters select { min-width: 190px; padding: 9px 11px; color: #344b3b; background: #fff; border: 1px solid #dfe6df; border-radius: 8px; font: inherit; }
@@ -568,6 +584,8 @@ body { color: var(--ink); background: #f5f7f4; }
 .run-metadata { background: #f5f8f5; border-color: #e4ebe5; }
 .run-metadata dt { color: #64746a; font-size: 10px; }
 .run-metadata dd { color: #315c40; font-size: 12px; }
+.scoring-formula { color: #455d4d; font-size: 12px; }
+.scoring-formula strong { color: #294d38; }
 .candidate-filters > label { color: #455d4d; font-size: 12px; }
 .candidate-filters input, .candidate-filters select { min-height: 42px; color: #263b2e; font-size: 13px; }
 .shortlist-actions { color: #465c4d; font-size: 12px; }
@@ -590,6 +608,20 @@ body { color: var(--ink); background: #f5f7f4; }
 .auth-subtitle { color: #5f7066; font-size: 13px; }
 .auth-switch { color: #5f7066; font-size: 12px; }
 .auth-legal { color: #69796f; font-size: 11px; }
+.organization-switcher { max-width: 190px; min-height: 34px; padding: 0 9px; color: #465c4d; background: white; border: 1px solid var(--line); border-radius: 7px; font-size: 11px; }
+.role-badge { padding: 5px 8px; color: #426650; background: #edf4ee; border-radius: 20px; font-size: 9px; font-weight: 700; text-transform: capitalize; }
+.organization-panel { margin-bottom: 18px; }
+.organization-inline-form { display: flex; align-items: flex-end; gap: 12px; margin: 18px 0; }
+.organization-inline-form .field-label { flex: 1; }
+.organization-member-list { margin-top: 12px; }
+.organization-member { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid #edf0ed; }
+.organization-member > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.organization-member strong { overflow-wrap: anywhere; color: #31483a; font-size: 12px; }
+.organization-member span { color: #829087; font-size: 10px; }
+.organization-member-actions { display: flex; align-items: center; gap: 8px; }
+.organization-member-actions select { min-height: 34px; padding: 0 8px; color: #465c4d; background: white; border: 1px solid var(--line); border-radius: 7px; font-size: 10px; text-transform: capitalize; }
+.invite-token-field { margin: 14px 0; }
+.invite-token-field textarea { font-family: monospace; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .topbar-inner { padding: 0 26px; }
@@ -602,6 +634,7 @@ body { color: var(--ink); background: #f5f7f4; }
   .topbar-inner { padding: 0 17px; }
   .top-nav { margin-left: 22px; }
   .workspace-label, .workspace-avatar, .topbar-divider { display: none; }
+  .organization-switcher { max-width: 120px; }
   .page-content { padding: 29px 17px 42px; }
   .app-footer { gap: 12px; padding: 0 17px 18px; font-size: 10px; }
   .welcome-row { align-items: flex-start; flex-direction: column; gap: 17px; margin-bottom: 23px; }
@@ -617,6 +650,9 @@ body { color: var(--ink); background: #f5f7f4; }
   .form-grid { grid-template-columns: 1fr; }
   .field-span { grid-column: auto; }
   .panel { padding: 19px; }
+  .organization-inline-form { align-items: stretch; flex-direction: column; }
+  .organization-member { align-items: flex-start; }
+  .organization-member-actions { align-items: flex-end; flex-direction: column; }
   .job-hero { padding: 20px 17px; }
   .job-title-line { align-items: flex-start; flex-wrap: wrap; }
   .job-title-line > div { min-width: 0; }

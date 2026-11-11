@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import client from "../api/client";
 import { getErrorMessage } from "../api/errorMessage";
 import ResumeBatchProgress from "./ResumeBatchProgress";
@@ -12,10 +12,32 @@ import { markScoringStale } from "../utils/scoringState";
 export default function UploadPanel({ jobId, onUploadSuccess, onProcessingComplete }) {
   const fileInput = useRef(null);
   const [selectedFiles, setSelectedFiles] = useState([]);
-  const [batch, setBatch] = useState(null);
+  const [batches, setBatches] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploaded, setUploaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    client.get(`/jobs/${jobId}/resumes/batches`)
+      .then(({ data }) => {
+        if (active) {
+          setBatches((current) => {
+            const merged = [
+              ...data,
+              ...current.filter((batch) => !data.some((item) => item.batch_id === batch.batch_id)),
+            ];
+            return merged
+              .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+              .slice(0, 10);
+          });
+        }
+      })
+      .catch((requestError) => {
+        if (active) setError(getErrorMessage(requestError, "Could not load previous resume batches."));
+      });
+    return () => { active = false; };
+  }, [jobId]);
 
   const selectFiles = (event) => {
     const files = Array.from(event.target.files || []);
@@ -51,7 +73,7 @@ export default function UploadPanel({ jobId, onUploadSuccess, onProcessingComple
 
     try {
       const { data } = await client.post(`/jobs/${jobId}/resumes/batch`, formData);
-      setBatch(data);
+      setBatches((current) => [data, ...current.filter((batch) => batch.batch_id !== data.batch_id)].slice(0, 10));
       setSelectedFiles([]);
       if (data.queued + data.processing + data.done > 0) {
         markScoringStale(jobId);
@@ -68,7 +90,7 @@ export default function UploadPanel({ jobId, onUploadSuccess, onProcessingComple
     <section className="panel upload-panel">
       <p className="eyebrow">BUILD YOUR SHORTLIST</p><h2>Upload resumes</h2>
       <p className="panel-lede">
-        Choose up to {MAX_RESUME_UPLOAD_FILES} PDF or DOCX files per batch, 5 MiB each (100 MiB total).
+        Choose English text-based PDF or DOCX files (scanned PDFs require optional worker OCR), up to {MAX_RESUME_UPLOAD_FILES} per batch, 5 MiB each (100 MiB total).
       </p>
 
       <label htmlFor="resume-files" className="field-label">Resume files</label>
@@ -108,15 +130,16 @@ export default function UploadPanel({ jobId, onUploadSuccess, onProcessingComple
           Resume processing finished. Run scoring again to include the new resumes.
         </p>
       )}
-      {batch && <ResumeBatchProgress
+      {batches.map((batch) => <ResumeBatchProgress
         key={batch.batch_id}
         jobId={jobId}
         initialBatch={batch}
+        canRetry
         onComplete={(completedBatch) => {
           setUploaded(completedBatch.done > 0);
           onProcessingComplete?.();
         }}
-      />}
+      />)}
     </section>
   );
 }

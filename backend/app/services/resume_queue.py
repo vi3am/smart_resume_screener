@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from redis import Redis
 from rq import Queue
@@ -21,6 +22,41 @@ def get_resume_queue(connection: Redis | None = None) -> Queue:
         connection=connection or get_redis_connection(),
         default_timeout=settings.RESUME_PROCESSING_TIMEOUT_SECONDS,
     )
+
+
+def reserve_resume_uploads(organization_id: int, file_count: int) -> bool:
+    """Reserve rolling one-minute upload capacity atomically across API workers."""
+    if file_count <= 0:
+        return True
+
+    connection = get_redis_connection()
+    reservation_id = uuid.uuid4().hex
+    script = """
+        local key = KEYS[1]
+        local server_time = redis.call('TIME')
+        local now_ms = tonumber(server_time[1]) * 1000 + math.floor(tonumber(server_time[2]) / 1000)
+        local cutoff = now_ms - 60000
+        local count = tonumber(ARGV[1])
+        local maximum = tonumber(ARGV[2])
+        redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
+        local current = redis.call('ZCARD', key)
+        if current + count > maximum then
+            return 0
+        end
+        for i = 1, count do
+            redis.call('ZADD', key, now_ms, ARGV[3] .. ':' .. i)
+        end
+        redis.call('EXPIRE', key, 120)
+        return 1
+    """
+    return bool(connection.eval(
+        script,
+        1,
+        f"resume-upload-rate:{organization_id}",
+        file_count,
+        settings.RESUME_MAX_UPLOAD_FILES_PER_MINUTE,
+        reservation_id,
+    ))
 
 
 def enqueue_resume_item(item_id: int) -> None:

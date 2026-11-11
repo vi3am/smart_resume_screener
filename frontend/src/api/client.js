@@ -27,6 +27,8 @@ export function refreshAccessToken() {
 client.interceptors.request.use((config) => {
     const token = localStorage.getItem("token");
     if (token) config.headers.Authorization = `Bearer ${token}`;
+    const organizationId = localStorage.getItem("activeOrganizationId");
+    if (organizationId) config.headers["X-Organization-ID"] = organizationId;
     return config;
 });
 

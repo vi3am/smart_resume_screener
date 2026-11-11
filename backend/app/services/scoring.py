@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
+from math import isclose
 
 import numpy as np
 
@@ -14,6 +15,7 @@ from app.services.fields import (
     _EDU_HEADINGS, _EXP_HEADINGS, _OTHER_HEADINGS, _norm_heading,
     education_levels, years_of_experience,
 )
+from app.services.skill_dictionary import canonical_skill, extract_skills, normalize_skill_list
 
 Embedder = Callable[[list[str]], Sequence[Sequence[float]]]
 
@@ -21,19 +23,6 @@ DEFAULT_WEIGHTS = {"skills": 0.4, "experience": 0.2, "education": 0.1, "semantic
 IN_PROGRESS_CREDIT = 70.0
 SEMANTIC_LO, SEMANTIC_HI, SEMANTIC_TOP_K = 0.05, 0.60, 3
 _HEADINGS = _EXP_HEADINGS | _EDU_HEADINGS | _OTHER_HEADINGS
-
-# General-knowledge synonyms only. Do not add entries by reading test-posting CVs.
-_ALIASES = {
-    "javascript": ["js"],
-    "postgresql": ["postgres"],
-    "rest api": ["restful api", "restful apis"],
-    "adobe photoshop": ["photoshop"],
-    "adobe illustrator": ["illustrator"],
-    "microsoft office": ["ms office", "microsoft word", "microsoft excel", "ms word", "ms excel"],
-}
-
-_SUFFIXES = ("ing", "ers", "er", "ions", "ion", "ed", "es")
-
 
 @dataclass
 class ScoreResult:
@@ -61,50 +50,28 @@ def _norm(text: str) -> str:
     return " " + re.sub(r"\s+", " ", s).strip() + " "
 
 
-def _root(token: str) -> str:
-    """Cheap, explainable word root: design / designer / designing -> design."""
-    if not token.isalpha() or len(token) < 4:
-        return token
-    for suffix in _SUFFIXES:
-        if token.endswith(suffix) and len(token) - len(suffix) >= 4:
-            token = token[: -len(suffix)]
-            break
-    else:
-        if token.endswith("s") and not token.endswith("ss"):
-            token = token[:-1]
-    if len(token) > 4 and token.endswith("e"):
-        token = token[:-1]
-    return token
-
-
-def _roots(text: str) -> list[str]:
-    return [_root(t) for t in _norm(text).split()]
-
-
-def _contains(haystack: list[str], needle: list[str]) -> bool:
-    n = len(needle)
-    return n > 0 and any(haystack[i:i + n] == needle for i in range(len(haystack) - n + 1))
-
-
 def match_skills(required: Sequence[str], cv_text: str) -> tuple[list[str], list[str]]:
-    cv_roots = _roots(cv_text)
-    matched: list[str] = []
-    missing: list[str] = []
-    seen: set[str] = set()
-    for skill in required:
-        key = skill.strip().lower()
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        forms = [skill] + _ALIASES.get(key, [])
-        found = any(_contains(cv_roots, _roots(form)) for form in forms)
-        (matched if found else missing).append(skill.strip())
-    return matched, missing
+    return match_skill_names(required, extract_skills(cv_text))
 
 
 def skills_score(matched: Sequence[str], missing: Sequence[str]) -> float:
     total = len(matched) + len(missing)
     return 100.0 if total == 0 else round(100 * len(matched) / total, 2)
+
+
+def match_skill_names(required: Sequence[str], extracted: Sequence[str]) -> tuple[list[str], list[str]]:
+    extracted_keys = {canonical_skill(skill).casefold() for skill in extracted}
+    matched: list[str] = []
+    missing: list[str] = []
+    seen: set[str] = set()
+    for skill in required:
+        normalized = canonical_skill(skill.strip())
+        key = normalized.casefold()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        (matched if key in extracted_keys else missing).append(skill.strip())
+    return matched, missing
 
 
 # --------------------------------------------------------- experience, education
@@ -168,14 +135,17 @@ def semantic_score(job_query: str, cv_text: str, embed: Embedder,
 def _check_weights(weights: dict[str, float]) -> None:
     if set(weights) != set(DEFAULT_WEIGHTS):
         raise ValueError(f"weights must have exactly these keys: {sorted(DEFAULT_WEIGHTS)}")
-    if any(w < 0 for w in weights.values()) or sum(weights.values()) <= 0:
-        raise ValueError("weights must be non-negative and not all zero")
+    if any(not np.isfinite(w) or w < 0 for w in weights.values()):
+        raise ValueError("weights must be finite and non-negative")
+    if not isclose(sum(weights.values()), 1.0, rel_tol=0.0, abs_tol=1e-9):
+        raise ValueError("weights must sum to 1.0 (100%)")
 
 
 def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
             weights: dict[str, float] | None = None, embed: Embedder | None = None,
-            as_of: date | None = None) -> ScoreResult:
-    weights = weights or DEFAULT_WEIGHTS
+            as_of: date | None = None,
+            extracted_skills: Sequence[str] | None = None) -> ScoreResult:
+    weights = DEFAULT_WEIGHTS if weights is None else weights
     _check_weights(weights)
     if fields is None:
         completed, in_progress = education_levels(cv_text)
@@ -186,7 +156,12 @@ def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
         }
 
     required = list(posting.get("required_skills") or [])
-    matched, missing = match_skills(required, cv_text)
+    candidate_skills = (
+        extract_skills(cv_text)
+        if extracted_skills is None
+        else normalize_skill_list(extracted_skills)
+    )
+    matched, missing = match_skill_names(required, candidate_skills)
     parts = {
         "skills": skills_score(matched, missing),
         "experience": experience_score(fields.get("years_experience") or 0.0,

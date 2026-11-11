@@ -8,7 +8,7 @@ export default defineConfig({
   server: {
     allowedHosts: [
       "nonbailable-unmechanized-celia.ngrok-free.dev",
-      "https://smart-resume-screener-f6ixxex6g-vi3ams-projects.vercel.app/"
+      "smart-resume-screener-f6ixxex6g-vi3ams-projects.vercel.app",
     ],
     proxy: {
       "/api": {

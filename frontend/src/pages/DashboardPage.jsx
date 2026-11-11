@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { LuSparkles } from "react-icons/lu";
 import AppShell from "../components/AppShell";
 import client from "../api/client";
+import { useOrganization } from "../context/OrganizationContext";
 
 const initialJob = { title: "", description: "", skills: "", min_years_experience: 0, min_education_level: "high_school" };
 
@@ -50,6 +51,8 @@ function JobForm({ onCancel, onCreated }) {
 }
 
 export default function DashboardPage() {
+  const { activeOrganization } = useOrganization();
+  const canCreateJobs = ["owner", "admin", "recruiter"].includes(activeOrganization?.role);
   const [jobs, setJobs] = useState([]);
   const [pipelineCounts, setPipelineCounts] = useState({});
   const [loading, setLoading] = useState(true);
@@ -96,7 +99,7 @@ export default function DashboardPage() {
     <AppShell>
       <section className="welcome-row">
         <div><p className="eyebrow">RECRUITER WORKSPACE</p><h1>Your hiring, all in one place.</h1><p className="page-lede">Manage roles and keep candidate reviews moving.</p></div>
-        <button className="button button-primary create-button" onClick={() => setShowForm((shown) => !shown)}><span className="plus">＋</span> Create a role</button>
+        {canCreateJobs && <button className="button button-primary create-button" onClick={() => setShowForm((shown) => !shown)}><span className="plus">＋</span> Create a role</button>}
       </section>
       {!loading && jobs.length > 0 && <section className="workspace-overview" aria-label="Workspace overview">
         <div><span className="overview-icon">▦</span><span><strong>{jobs.length}</strong><small>Open roles</small></span></div>
@@ -108,7 +111,7 @@ export default function DashboardPage() {
       <section className="roles-section">
         <div className="section-heading"><div><h2>Open roles</h2><p>Your job postings and candidate pipelines</p></div><span className="count-pill">{jobs.length} {jobs.length === 1 ? "role" : "roles"}</span></div>
         {loading ? <div className="loading-card"><span className="spinner" />Loading your workspace…</div> : jobs.length === 0 ? (
-          <div className="empty-state"><div className="empty-illustration"><span>▤</span><i>✦</i></div><h3>Your first shortlist starts with a role</h3><p>Create a job posting to upload resumes and compare candidates against what matters.</p><button className="button button-primary" onClick={() => setShowForm(true)}>Create your first role <span aria-hidden="true">→</span></button></div>
+          <div className="empty-state"><div className="empty-illustration"><span>▤</span><i>✦</i></div><h3>{canCreateJobs ? "Your first shortlist starts with a role" : "No roles in this organization yet"}</h3><p>{canCreateJobs ? "Create a job posting to upload resumes and compare candidates against what matters." : "Ask an organization owner, admin, or recruiter to create a role."}</p>{canCreateJobs && <button className="button button-primary" onClick={() => setShowForm(true)}>Create your first role <span aria-hidden="true">→</span></button>}</div>
         ) : (
           <div className="role-grid">{jobs.map((job) => {
             const counts = pipelineCounts[job.id];
@@ -122,7 +125,7 @@ export default function DashboardPage() {
           })}</div>
         )}
       </section>
-      <section className="tip-banner"><div className="tip-mark"><LuSparkles aria-hidden="true" /></div><div><strong>Keep review criteria clear.</strong><p>Candidate matching is a review aid. Use it alongside your requirements and professional judgment.</p></div></section>
+      <section className="tip-banner"><div className="tip-mark"><LuSparkles aria-hidden="true" /></div><div><strong>Shortlisting support, not a hiring decision.</strong><p>Matching uses consistent, predefined criteria. You make the final hiring decision; a score is not a conclusion about a candidate’s overall ability. The system has not been evaluated for fairness.</p></div></section>
     </AppShell>
   );
 }

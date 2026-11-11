@@ -19,9 +19,17 @@ import spacy
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
-from app.services.scan_check import is_scanned
+from app.config import settings
+from app.services.scan_check import (
+    OCR_DISABLED_MESSAGE,
+    UNREADABLE_RESUME_MESSAGE,
+    ScannedPdfError,
+    UnreadableResumeError,
+    is_scanned,
+)
 from app.services.fields import education_levels, years_of_experience
 from app.services.ocr import extract_scanned_pdf
+from app.services.skill_dictionary import SKILL_TERMS, extract_skills
 
 nlp = spacy.load("en_core_web_sm")
 
@@ -31,26 +39,6 @@ nlp = spacy.load("en_core_web_sm")
 
 EMAIL_PATTERN = r"[\w.+-]+@[\w-]+\.[\w.-]+"
 PHONE_PATTERN = r"\+?\d[\d \t().-]{7,}\d"
-
-# ---------------------------------------------------------------------------
-# Skill keywords
-# ---------------------------------------------------------------------------
-
-COMMON_SKILLS = [
-    # Technical
-    "python", "java", "javascript", "react", "node.js", "sql", "postgresql",
-    "docker", "aws", "machine learning", "data analysis", "html", "css",
-    "fastapi", "django", "flask", "git", "excel", "power bi", "tableau",
-    "matplotlib", "pandas", "numpy", "scikit-learn", "tensorflow", "pytorch",
-    # Creative / media
-    "photography", "videography", "voice-over", "video editing",
-    "photo editing", "graphic design", "adobe photoshop", "adobe premiere",
-    "illustrator", "after effects",
-    # Soft skills
-    "teamwork", "time management", "communication", "leadership",
-    "problem solving", "critical thinking", "project management",
-    "customer service", "public speaking",
-]
 
 # Tech/tool/framework terms that keep getting mistaken for person names.
 # Living list — expect to keep extending this as new resumes surface new terms.
@@ -119,84 +107,6 @@ JOB_TITLE_PHRASES = ("executive", "manager", "specialist", "analyst", "consultan
 # Text extraction
 # ---------------------------------------------------------------------------
 
-_SKILLS_HEADING_RE = re.compile(
-    r"^(?:(?:technical|professional|key|core|soft|hard|computer|language)\s+)?skills?"
-    r"(?:\s*(?:&|and)\s*expertise)?"
-    r"(?:\s*[:\-–—]\s*(.*))?$",
-    re.IGNORECASE,
-)
-_SKILL_SENTENCE_WORDS = {
-    "a", "an", "and", "are", "across", "as", "by", "for", "from", "in",
-    "into", "is", "it", "of", "on", "or", "that", "the", "their", "through",
-    "to", "was", "were", "which", "with", "within",
-}
-_SKILL_SENTENCE_STARTS = {
-    "conducted", "created", "developed", "ensured", "established", "generated",
-    "increased", "launched", "maintaining", "managed", "operating", "provided",
-    "reduced", "scaled", "spearheaded", "successfully", "supporting",
-}
-_PLACEHOLDER_SKILL_WORDS = {
-    "aliquam", "adipiscing", "bibendum", "consectetur", "dolor", "elit",
-    "feugiat", "ipsum", "lacus", "lorem", "morbi", "nunc", "porta",
-    "scelerisque", "tempor", "turpis", "ultrices", "venenatis",
-}
-
-
-def _is_section_heading(line: str) -> bool:
-    heading = re.sub(r"[:\-–—]+$", "", line.strip()).strip().lower()
-    return (
-        heading in RESUME_SECTION_LABELS
-        or any(heading.startswith(f"{label} ") for label in RESUME_SECTION_LABELS)
-    )
-
-
-def _split_skill_items(line: str) -> list[str]:
-    line = re.sub(r"^\s*(?:[-*•▪◦]|\d+[.)])\s*", "", line).strip()
-    if not line:
-        return []
-    line = re.sub(r"^[^:]{1,30}:\s*", "", line)
-    return [
-        item.strip()
-        for item in re.split(r"\s*[,;|\t•▪◦]+\s*", line)
-        if item.strip()
-    ]
-
-
-def _is_plausible_skill(item: str) -> bool:
-    if len(item) > 48 or item.endswith((".", "!", "?")):
-        return False
-    words = re.findall(r"[a-z0-9+#.]+", item.casefold())
-    if not words or len(words) > 5 or any(any(char.isdigit() for char in word) for word in words):
-        return False
-    word_set = set(words)
-    if word_set & _PLACEHOLDER_SKILL_WORDS or word_set & _SKILL_SENTENCE_WORDS:
-        return False
-    return words[0] not in _SKILL_SENTENCE_STARTS
-
-
-def extract_skills_section(text: str) -> list[str]:
-    """Return listed skills, including terms outside the built-in vocabulary."""
-    lines = text.splitlines()
-    skills_lines = []
-    capturing = False
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            if capturing:
-                break  # blank line ends the section
-            continue
-        heading = _SKILLS_HEADING_RE.match(stripped)
-        if heading:
-            capturing = True
-            if heading.group(1):
-                skills_lines.extend(_split_skill_items(heading.group(1)))
-            continue
-        if capturing:
-            if _is_section_heading(stripped):
-                break  # hit the next section
-            skills_lines.extend(_split_skill_items(stripped))
-    return [item for item in skills_lines if _is_plausible_skill(item)][:30]
-
 
 def _extract_phones(text: str) -> list[str]:
     return [
@@ -210,6 +120,8 @@ def extract_text(file_path: str) -> str:
         with pdfplumber.open(file_path) as pdf:
             pages = [page.extract_text() or "" for page in pdf.pages]
         if is_scanned(pages):
+            if not settings.RESUME_OCR_ENABLED:
+                raise ScannedPdfError(OCR_DISABLED_MESSAGE)
             return extract_scanned_pdf(file_path)
         return "\n".join(pages)
     elif file_path.endswith(".docx"):
@@ -221,7 +133,10 @@ def extract_text(file_path: str) -> str:
             elif block.tag == qn("w:tbl"):
                 table = Table(block, d)
                 lines.extend("\t".join(cell.text for cell in row.cells) for row in table.rows)
-        return "\n".join(lines)
+        text = "\n".join(lines).strip()
+        if not text:
+            raise UnreadableResumeError(UNREADABLE_RESUME_MESSAGE)
+        return text
     raise ValueError(f"Unsupported file type: {file_path}")
 
 
@@ -323,7 +238,7 @@ def looks_like_real_name(candidate: str) -> bool:
     if len(candidate.split()) > 5:
         return False
 
-    if candidate.lower() in COMMON_SKILLS:
+    if candidate.casefold() in SKILL_TERMS:
         return False
 
     if candidate.lower() in TECH_TERMS:
@@ -376,25 +291,7 @@ def parse_resume(text: str) -> dict:
     emails = re.findall(EMAIL_PATTERN, text)
     phones = _extract_phones(text)
 
-    found_skills = extract_skills_section(text)
-    section_skill_terms = [skill.casefold() for skill in found_skills]
-    known_skills = {skill.casefold() for skill in found_skills}
-    common_skill_matches = []
-    for skill in COMMON_SKILLS:
-        common_skill_matches.extend(
-            (match.start(), match.group())
-            for match in re.finditer(rf"(?<!\w){re.escape(skill)}(?!\w)", text, re.IGNORECASE)
-        )
-    for _, skill in sorted(common_skill_matches):
-        skill_key = skill.casefold()
-        if any(
-            re.search(rf"(?<!\w){re.escape(skill_key)}(?!\w)", listed_skill)
-            for listed_skill in section_skill_terms
-        ):
-            continue
-        if skill_key not in known_skills:
-            found_skills.append(skill)
-            known_skills.add(skill_key)
+    found_skills = extract_skills(text)
 
     # Priority 1: resume convention — the name is often in the first few
     # header lines, not necessarily the very first non-empty line. This
@@ -428,6 +325,7 @@ def parse_resume(text: str) -> dict:
         "email": emails[0] if emails else None,
         "phone": phones[0].strip() if phones else None,
         "skills": found_skills,
+        "skills_reviewed": False,
         "years_experience": years_of_experience(text),
         "education_level": completed,
         "education_in_progress": in_progress,

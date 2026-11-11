@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.database import get_db
-from app.models.models import RefreshToken, User
+from app.models.models import (
+    Organization,
+    OrganizationMembership,
+    RefreshToken,
+    User,
+)
 from app.schemas.auth import LogoutResponse, Token, UserCreate, UserLogin
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -73,6 +78,20 @@ def register(user: UserCreate, response: Response, db: Session = Depends(get_db)
     )
     db.add(new_user)
     try:
+        db.flush()
+        organization_name = (
+            f"{user.full_name.strip()}'s workspace"
+            if user.full_name and user.full_name.strip()
+            else f"{user.email.split('@', 1)[0]}'s workspace"
+        )
+        organization = Organization(name=organization_name, created_by=new_user.id)
+        db.add(organization)
+        db.flush()
+        db.add(OrganizationMembership(
+            organization_id=organization.id,
+            user_id=new_user.id,
+            role="owner",
+        ))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
