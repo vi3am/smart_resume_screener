@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-009 — TypeScript application developer
+
+EXPERIENCE
+Software developer, three years. Built client-side features for a customer portal using TypeScript and Angular. Integrated REST endpoints, used Git pull requests, and wrote Jasmine tests. Maintained accessibility labels and responsive layouts.
+
+TECHNOLOGIES
+TypeScript, JavaScript, Angular, HTML, SCSS, REST APIs, Git, Jasmine, accessibility.
+
+EDUCATION
+Bachelor of Computer Science.
+
+SIDE PROJECT
+One small React tutorial completed; no production React work. Has not worked with server-side databases.
+
+SUMMARY
+Frontend engineer comfortable transferring concepts between component frameworks. Interested in learning React.

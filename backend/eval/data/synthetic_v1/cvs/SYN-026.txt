@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-026 — Deep learning researcher
+
+EDUCATION
+Master's student in Computational Science; bachelor's degree completed.
+
+PROJECTS
+Trained image classifiers in PyTorch, implemented data augmentation, compared validation curves, and presented research posters. Reproduced a published experiment for coursework. Code is available in personal Git repositories.
+
+SKILLS
+Python, PyTorch, deep learning, linear algebra, experiment tracking, Jupyter, Git.
+
+EXPERIENCE
+No industry role. Statistical testing and data quality workflows are less developed than model architecture work. No scikit-learn listed.
+
+FORMAT
+Long academic CV with projects ahead of experience; publication section contains fictional course reports only.

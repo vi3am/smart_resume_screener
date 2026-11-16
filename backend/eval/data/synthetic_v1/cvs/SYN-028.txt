@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-028 — Quantitative analyst
+
+SUMMARY
+Quantitative analyst with four years building statistical forecasts for inventory planning.
+
+SKILLS
+Python, statistics, time-series analysis, pandas, SQL, data cleaning, model evaluation, report writing.
+
+EXPERIENCE
+Compared forecast baselines, measured error on rolling holdout periods, investigated missing data, and explained uncertainty to planning managers. Python and SQL are used weekly. No deep learning framework or model deployment work.
+
+EDUCATION
+Master's degree in Applied Statistics.
+
+PROJECT
+Internal report compares seasonal baseline and regression forecast; assumptions and exclusions are documented.

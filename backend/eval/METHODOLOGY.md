@@ -114,3 +114,50 @@ evidence will it proceed. The test-run log blocks repeat final runs unless
 `--again` is supplied; a repeated test run must be disclosed as test-set reuse,
 not used as fresh confirmation. The `--output` option allows checking a dev
 report without replacing the checked-in `eval/results/*_latest.json` artifact.
+
+## Versioned synthetic review set
+
+The legacy `eval/data/synthetic_v1/labels.csv` and its prior review status are
+preserved as historical records. Fresh decisions go to the separate
+`labels_owner_review_v2.csv`; the fresh-review command does not open the legacy
+labels or status files. Its first run presents all 150 job/profile pairs.
+After an interruption, rerun the same command: it resumes pending pairs and
+skips decisions already saved to the v2 file.
+
+```sh
+cd backend
+python -m eval.review_synthetic --dataset synthetic_v1 --fresh --reviewer "project owner"
+```
+
+At each prompt, enter `1` or `0` using `data/synthetic_v1/RUBRIC.md`, followed
+by a short reason citing evidence in that job and resume. Enter `q` at either
+prompt to stop; every accepted decision is saved immediately. The tool shows
+the full job requirements and resume. It does not display old labels, old
+rationales, scores, or rankings, and it does not generate the decision or
+rationale.
+
+To review only one job, add `--job synthetic_job_01`. A deliberate
+reconsideration requires `--reconsider`, `--job`, and `--resume-id`, for
+example:
+
+```sh
+python -m eval.review_synthetic --dataset synthetic_v1 --reconsider --job synthetic_job_01 --resume-id SYN-001 --reviewer "project owner"
+```
+
+The current v2 row is replaced only after a new valid label and rationale are
+entered; the superseded v2 decision is first preserved in
+`labels_owner_review_v2_history.csv`. This history is not displayed during the
+reconsideration.
+
+Validate the v2 review output and its separate attestation file with:
+
+```sh
+python -m eval.validate --data-dir eval/data/synthetic_v1 --review-file labels_owner_review_v2.csv --review-status-file review_status_owner_review_v2.json
+```
+
+Structural readiness, row-level review completion, owner attestations, and
+evaluation readiness are reported separately. The workflow never sets owner
+attestations. Only after the owner confirms the candidate set was reviewed and
+labels were entered without consulting scores may those claims be attested in
+`review_status_owner_review_v2.json`. No ranking evaluation should be run
+before that check and separate approval.

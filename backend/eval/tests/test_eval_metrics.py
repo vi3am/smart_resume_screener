@@ -50,3 +50,15 @@ def test_random_baseline_uses_only_candidates_in_the_ranking():
 def test_random_baseline_rejects_non_positive_k():
     with pytest.raises(ValueError, match="k must be positive"):
         expected_random_metrics(["a"], {"a"}, k=0)
+
+
+def test_empty_and_incomplete_rankings_have_defined_metrics():
+    assert precision_at_k([], {"a"}, k=3) == 0.0
+    assert reciprocal_rank([], {"a"}) == 0.0
+    assert mean_reciprocal_rank({}, {}) == 0.0
+    assert expected_random_metrics([], {"a"}, k=3) == (0.0, 0.0)
+
+
+def test_relevance_is_binary_membership_and_unknown_ids_are_ignored():
+    assert precision_at_k(["a", "unknown", "b"], {"a", "b", "outside"}, k=3) == 2 / 3
+    assert reciprocal_rank(["unknown", "b"], {"b", "outside"}) == 0.5

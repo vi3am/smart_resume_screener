@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-013 — Operations data analyst
+
+SUMMARY
+Data analyst with two years preparing service-operation reports for non-technical managers.
+
+SKILLS
+SQL, Python, pandas, data cleaning, descriptive statistics, Power BI, chart design, written communication.
+
+EXPERIENCE
+Analyst, two years. Joined monthly service exports, corrected inconsistent category values, checked totals against source reports, and presented trend dashboards. Used SQL for extracts and Python notebooks for repeatable cleaning. Documented exclusions and known gaps.
+
+EDUCATION
+Bachelor's degree in Applied Mathematics.
+
+PROJECT
+Compared seasonal call volume with staffing levels; described correlation without claiming causation.

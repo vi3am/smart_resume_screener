@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-020 — Desktop support with network exposure
+
+PROFILE
+IT support assistant, 14 months, supporting a campus computer lab.
+
+TASKS
+Reimaged Windows PCs, replaced keyboards and memory, checked wired connectivity, reset accounts, and guided students through office applications. Entered incidents into a shared ticket queue.
+
+SKILLS
+Windows, hardware support, customer service, basic networking, Microsoft Office, troubleshooting. No Active Directory administration or formal network certification.
+
+EDUCATION
+Associate diploma in Information Technology, completed.
+
+FORMAT NOTE
+Experience dates are shown as month/year ranges in a two-column layout.

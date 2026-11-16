@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-003 — Java application engineer
+
+PROFILE
+Application developer with three years maintaining internal business software. Most work has been in Java and Microsoft SQL Server. Looking to move toward Python services.
+
+EMPLOYMENT
+Application developer, three years. Delivered REST resources using Spring, wrote SQL Server procedures, handled production defects, and participated in code review. Used Git daily and wrote JUnit tests. Linux experience is limited to reading service logs.
+
+SKILLS
+Java, Spring, REST API design, SQL Server, Git, JUnit, requirements analysis. Completed an introductory Python course; no Python framework or PostgreSQL project yet.
+
+EDUCATION
+Bachelor's degree in Information Systems.
+
+PROJECT
+Small command-line Python exercise that reads a CSV and reports totals.

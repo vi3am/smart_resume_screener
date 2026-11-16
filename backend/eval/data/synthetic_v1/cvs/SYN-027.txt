@@ -1,0 +1,13 @@
+SYNTHETIC PROFILE SYN-027 — Data engineer
+
+EXPERIENCE
+Data engineer, three years. Built Python ingestion jobs, maintained SQL transformations, checked data contracts, and scheduled batch workflows. Added unit tests and Git-based reviews. Most model work was handed to analytics colleagues.
+
+SKILLS
+Python, SQL, PostgreSQL, data pipelines, data preparation, Git, Docker, Linux, automated testing.
+
+EDUCATION
+Bachelor's degree in Software Engineering.
+
+INTEREST
+Completed an introductory machine learning course. Has not trained or evaluated a predictive model beyond tutorials.

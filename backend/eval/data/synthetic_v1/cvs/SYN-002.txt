@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-002 — Backend hobbyist, limited tenure
+
+ABOUT
+Recent computing graduate. Strong evidence of Python and SQL practice in coursework, but no full-time software role and no year-long placement.
+
+PROJECTS
+Built a FastAPI service for tracking community garden plots. Implemented CRUD routes, PostgreSQL persistence, basic input checks, Git branches, and a handful of pytest tests. The service was deployed for a class demonstration only.
+
+SKILLS
+Python, FastAPI, PostgreSQL, SQL, Git, pytest, HTML, basic Linux. Familiar with REST concepts. Has not used Redis or Docker beyond following a tutorial.
+
+EDUCATION
+Bachelor of Information Technology, completed this year.
+
+EXPERIENCE
+Part-time computer lab assistant; installed course software and helped classmates troubleshoot login and printer issues. No commercial backend duties.

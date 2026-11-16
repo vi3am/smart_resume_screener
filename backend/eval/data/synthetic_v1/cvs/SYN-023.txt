@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-023 — Security operations trainee
+
+EDUCATION
+Associate diploma in Cybersecurity. Coursework included operating systems, basic networking, and safe account practices.
+
+PRACTICUM
+Four-month supervised placement. Reviewed endpoint alerts, documented suspicious behavior, reset compromised test accounts, and escalated incidents using a queue. Limited direct printer or office software support.
+
+SKILLS
+Windows, basic networking, ticket documentation, cybersecurity fundamentals, customer communication, command-line basics.
+
+EXPERIENCE
+No independent responsibility for a production IT help desk. No scripting beyond classroom exercises.
+
+LAYOUT
+Skills are shown in a compact two-column table in the original synthetic text structure.

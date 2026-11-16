@@ -1,0 +1,13 @@
+SYNTHETIC PROFILE SYN-019 — IT help desk technician
+
+EXPERIENCE
+Service desk technician, two years. Resolved account, printer, Microsoft 365, and Windows laptop incidents for a 200-person office. Logged steps and outcomes in a ticketing system, escalated network faults, and explained fixes to users.
+
+SKILLS
+Windows, Microsoft Office, customer support, troubleshooting, ticketing, basic TCP/IP, workstation setup, account administration.
+
+EDUCATION
+High school certificate and an introductory IT support course.
+
+PROJECT
+Helped document a new laptop setup checklist. No server administration or programming work described.

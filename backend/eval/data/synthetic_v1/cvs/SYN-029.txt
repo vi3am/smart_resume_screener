@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-029 — AI product researcher
+
+EXPERIENCE
+Product researcher, five years. Studied user needs for software features, ran interviews, summarized feedback, and coordinated pilot evaluations. Has not implemented machine-learning systems.
+
+SKILLS
+Research design, qualitative analysis, survey writing, product discovery, communication, spreadsheets.
+
+EDUCATION
+Bachelor's degree in Psychology.
+
+COURSEWORK
+Completed an online introduction to artificial intelligence. No Python, statistics, data preparation, or model evaluation evidence is provided.
+
+NOTE
+“Model” in prior work means a customer journey diagram, not a trained predictive model.

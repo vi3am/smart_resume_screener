@@ -1,0 +1,13 @@
+SYNTHETIC PROFILE SYN-021 — Systems administrator
+
+EMPLOYMENT
+Systems administrator, six years. Managed Linux servers, automated account provisioning, monitored storage, and supported internal web services. Rotated on incident response and maintained technical runbooks.
+
+SKILLS
+Linux, Bash, networking, server monitoring, access management, virtualization, incident troubleshooting. Windows desktop support and customer-facing ticket triage are occasional duties, not primary work. Little Microsoft Office support.
+
+EDUCATION
+Bachelor's degree in Network Engineering.
+
+CERTIFICATION
+Linux administration certificate.

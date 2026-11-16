@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-018 — Customer researcher
+
+SUMMARY
+Customer insights researcher with five years conducting interviews and preparing qualitative research reports.
+
+EXPERIENCE
+Designed interview guides, coded open-ended responses, summarized themes, and presented recommendations. Occasionally used spreadsheet pivots for counts. No relational database queries or statistical modeling described.
+
+SKILLS
+Interview research, thematic analysis, report writing, facilitation, spreadsheets, stakeholder communication.
+
+EDUCATION
+Bachelor's degree in Sociology.
+
+LAYOUT
+Short one-page resume with no technical skills section and no dates on education.

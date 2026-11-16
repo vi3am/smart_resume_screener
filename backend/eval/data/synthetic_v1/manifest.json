@@ -1,0 +1,33 @@
+{
+  "dataset_version": "synthetic-it-roles-v1",
+  "job_ids": [
+    "synthetic_job_01", "synthetic_job_02", "synthetic_job_03",
+    "synthetic_job_04", "synthetic_job_05"
+  ],
+  "profile_ids": [
+    "SYN-001", "SYN-002", "SYN-003", "SYN-004", "SYN-005", "SYN-006",
+    "SYN-007", "SYN-008", "SYN-009", "SYN-010", "SYN-011", "SYN-012",
+    "SYN-013", "SYN-014", "SYN-015", "SYN-016", "SYN-017", "SYN-018",
+    "SYN-019", "SYN-020", "SYN-021", "SYN-022", "SYN-023", "SYN-024",
+    "SYN-025", "SYN-026", "SYN-027", "SYN-028", "SYN-029", "SYN-030"
+  ],
+  "source": "Original fictional job descriptions and fictional resume profiles authored for this project; no real candidate records were used.",
+  "generated_by": "Project evaluation dataset preparation, 2026-11-12",
+  "labeling": {
+    "method": "Pending blind human review using data/RUBRIC.md",
+    "reviewer_role": "Project owner",
+    "final_labels_generated_by_agent": false
+  },
+  "historical_test_jobs_excluded": ["p3"],
+  "split_locked_before_tuning": true,
+  "edge_cases": [
+    "strong skills but limited experience",
+    "experience with missing required skills",
+    "adjacent or misleading terminology",
+    "project experience without formal employment",
+    "missing education, skills, or experience dates",
+    "skill aliases including JS/JavaScript and Postgres/PostgreSQL",
+    "irrelevant and partially relevant profiles",
+    "short, long, bullet, tabular, and compact layouts"
+  ]
+}

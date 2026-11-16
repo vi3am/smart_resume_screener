@@ -4,6 +4,8 @@
   python -m eval.run --final    the test posting: logged, and refused if it was already evaluated
 """
 import argparse
+import hashlib
+from importlib.metadata import PackageNotFoundError, version
 import json
 import subprocess
 from datetime import datetime, timezone
@@ -11,8 +13,20 @@ from pathlib import Path
 
 from app.services.scoring import DEFAULT_WEIGHTS
 from eval.components import compute
-from eval.config import AS_OF
-from eval.dataset import evaluation_readiness_reasons, load, validate
+from eval.config import (
+    AS_OF,
+    DATASET_VERSION,
+    EVALUATOR_VERSION,
+    SCORING_METHOD_VERSION,
+)
+from eval.dataset import (
+    DATA_DIR,
+    evaluation_readiness_reasons,
+    load,
+    resolve_review_files,
+    validate,
+)
+from eval.fingerprint import dataset_fingerprint as shared_dataset_fingerprint
 from eval.metrics import expected_random_metrics, precision_at_k, rank_by_score, reciprocal_rank
 
 RESULTS = Path(__file__).parent / "results"
@@ -28,9 +42,16 @@ def combine(comps, weights):
 
 def ablations():
     out = {}
+    for name, w in ablation_configs().items():
+        out[name] = lambda c, w=w: combine(c, w)
+    return out
+
+
+def ablation_configs():
+    out = {}
     for drop in DEFAULT_WEIGHTS:
         w = {k: (0.0 if k == drop else v) for k, v in DEFAULT_WEIGHTS.items()}
-        out[f"hybrid_without_{drop}"] = lambda c, w=w: combine(c, w)
+        out[f"hybrid_without_{drop}"] = w
     return out
 
 
@@ -38,6 +59,37 @@ def git_commit():
     try:
         return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
     except Exception:
+        return "unknown"
+
+
+def sha256_files(paths):
+    """Hash named input files in a stable order without exposing their contents."""
+    digest = hashlib.sha256()
+    for path in sorted(paths, key=lambda item: str(item)):
+        digest.update(str(path.name).encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def dataset_fingerprint(data_dir, review_file=None, review_status_file=None):
+    review_file, review_status_file = resolve_review_files(
+        data_dir, review_file, review_status_file
+    )
+    return shared_dataset_fingerprint(data_dir, review_file, review_status_file)
+
+
+def scorer_fingerprint():
+    from app.services import scoring
+
+    return hashlib.sha256(Path(scoring.__file__).read_bytes()).hexdigest()
+
+
+def package_version(name):
+    try:
+        return version(name)
+    except PackageNotFoundError:
         return "unknown"
 
 
@@ -50,9 +102,28 @@ def main() -> int:
         type=Path,
         help="write the JSON report here instead of replacing the default latest report",
     )
+    ap.add_argument(
+        "--data-dir",
+        type=Path,
+        default=DATA_DIR,
+        help="evaluation dataset directory (defaults to the legacy dataset)",
+    )
+    ap.add_argument(
+        "--review-file",
+        help="review CSV filename inside the dataset directory (synthetic datasets default to owner-review v2)",
+    )
+    ap.add_argument(
+        "--review-status-file",
+        help="review-status JSON filename inside the dataset directory",
+    )
     args = ap.parse_args()
 
-    ds = load()
+    data_dir = args.data_dir.resolve()
+    try:
+        ds = load(data_dir, args.review_file, args.review_status_file)
+    except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        print(f"Could not load selected evaluation inputs: {exc}")
+        return 1
     errors, _ = validate(ds)
     if errors:
         print("Dataset is not valid:", *errors[:5], sep="\n  ")
@@ -69,10 +140,19 @@ def main() -> int:
         print("Resolve and document these limitations, then rerun the final evaluation.")
         return 1
 
-    if args.final and TEST_LOG.exists() and TEST_LOG.read_text(encoding="utf-8").strip() and not args.again:
-        print("The test posting was already evaluated (eval/results/test_runs.log).")
+    test_log = TEST_LOG if data_dir == DATA_DIR.resolve() else data_dir / "test_runs.log"
+    has_previous_test_run = (
+        args.final and test_log.exists() and bool(test_log.read_text(encoding="utf-8").strip())
+    )
+    if has_previous_test_run and not args.again:
+        print(f"This dataset's test split was already evaluated ({test_log}).")
         print("A repeat counts as tuning on the test set. Use --again only if you will report it.")
         return 1
+    if args.final and args.again:
+        print(
+            "WARNING: --again authorizes another final test run; "
+            "it will be logged and must be reported as test-set reuse."
+        )
 
     comps = compute(ds, pids)
     methods = {
@@ -134,14 +214,63 @@ def main() -> int:
         mrr = sum(per[pid]["rr"] for pid in pids) / len(pids)
         print(f"{name:<26}{cells}{mean_p3:9.2f}{mean_p5:9.2f}{mrr:7.2f}")
 
-    output_path = args.output or RESULTS / f"{split}_latest.json"
+    if args.output:
+        output_path = args.output
+    elif data_dir == DATA_DIR.resolve():
+        output_path = RESULTS / f"{split}_latest.json"
+    else:
+        output_path = data_dir / "results" / f"{split}_latest.json"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "split": split, "commit": git_commit(), "as_of": str(AS_OF), "weights": DEFAULT_WEIGHTS,
+        "split": split,
+        "commit": git_commit(),
+        "dataset": {
+            "directory": str(data_dir),
+            "version": json.loads((data_dir / "manifest.json").read_text(encoding="utf-8")).get(
+                "dataset_version", DATASET_VERSION
+            ) if (data_dir / "manifest.json").exists() else DATASET_VERSION,
+            "review_file": ds.review_file,
+            "review_status_file": ds.review_status_file,
+            "sha256": shared_dataset_fingerprint(
+                data_dir, ds.review_file, ds.review_status_file
+            ),
+            "postings": sorted(ds.postings),
+            "resume_ids": sorted(ds.cvs),
+        },
+        "evaluator": {
+            "version": EVALUATOR_VERSION,
+            "source_sha256": sha256_files([Path(__file__), Path(__file__).parent / "metrics.py"]),
+            "random_seed": None,
+            "random_baseline": "exact expectation; no sampling",
+        },
+        "scoring_method": {
+            "version": SCORING_METHOD_VERSION,
+            "source_sha256": scorer_fingerprint(),
+            "semantic_model": "sentence-transformers/all-MiniLM-L6-v2",
+            "sentence_transformers_version": package_version("sentence-transformers"),
+        },
+        "experiment": {
+            "split": split,
+            "job_ids": list(pids),
+            "job_level_split": True,
+            "weights": DEFAULT_WEIGHTS,
+            "ablations": ablation_configs(),
+            "metrics": ["precision@3", "precision@5", "reciprocal_rank", "mean_reciprocal_rank"],
+            "as_of": str(AS_OF),
+        },
+        "as_of": str(AS_OF), "weights": DEFAULT_WEIGHTS,
         "evaluation_status": evaluation_status,
         "readiness_reasons": readiness_reasons,
         "postings": {pid: {"title": ds.postings[pid]["title"], "n_relevant": len(ds.relevant(pid))} for pid in pids},
         "results": results,
+        "macro_average": {
+            name: {
+                "p@3": sum(row["p@3"] for row in per.values()) / len(per),
+                "p@5": sum(row["p@5"] for row in per.values()) / len(per),
+                "mrr": sum(row["rr"] for row in per.values()) / len(per),
+            }
+            for name, per in results.items()
+        },
         "top_k": top_k,
     }
     output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -149,11 +278,11 @@ def main() -> int:
     if args.final:
         hybrid = results["hybrid"]
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        with open(TEST_LOG, "a", encoding="utf-8") as fh:
+        with open(test_log, "a", encoding="utf-8") as fh:
             fh.write(f"{stamp}\t{git_commit()}\t{json.dumps(DEFAULT_WEIGHTS)}\t"
                     f"hybrid P@5={sum(v['p@5'] for v in hybrid.values()) / len(hybrid):.3f} "
                     f"MRR={sum(v['rr'] for v in hybrid.values()) / len(hybrid):.3f}\n")
-        print("\nLogged to eval/results/test_runs.log")
+        print(f"\nLogged to {test_log}")
     return 0
 
 

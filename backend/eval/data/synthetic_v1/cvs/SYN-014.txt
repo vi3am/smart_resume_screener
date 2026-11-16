@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-014 — Machine learning student, analytics focus
+
+EDUCATION
+Final-year bachelor's student in Data Science. Expected to graduate next year.
+
+PROJECTS
+Analyzed an open transport dataset using Python, pandas, SQL, and Jupyter. Cleaned missing values, summarized distributions, used basic confidence intervals, and presented charts with written caveats. No formal analyst employment.
+
+SKILLS
+Python, pandas, SQL, statistics, data preparation, Matplotlib, Jupyter, presentation.
+
+EXPERIENCE
+Part-time teaching assistant for introductory programming. Has not owned a recurring business dashboard or Power BI report.
+
+FORMAT
+Compact section headings; dates for projects are not listed.

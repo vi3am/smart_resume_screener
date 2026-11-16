@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-010 — Content coordinator
+
+PROFILE
+Three years coordinating web content and product announcements for a retail organization.
+
+EXPERIENCE
+Prepared page copy, maintained a CMS, checked links, and coordinated approvals. Used simple HTML snippets and spreadsheet exports. No JavaScript application work, React components, or API integrations.
+
+SKILLS
+Content management, proofreading, scheduling, spreadsheet reporting, basic HTML, stakeholder communication.
+
+EDUCATION
+Bachelor's degree in Communications.
+
+PROJECT
+Helped select a new CMS theme by comparing visual mockups. No development artifacts were owned.

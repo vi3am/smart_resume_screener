@@ -1,0 +1,19 @@
+SYNTHETIC PROFILE SYN-008 — UI designer transitioning to development
+
+SUMMARY
+Visual designer with four years creating web and print assets. Recently started learning frontend coding; professional programming experience is not shown.
+
+SKILLS
+Figma, design systems, typography, Photoshop, Illustrator, HTML basics, CSS basics, JavaScript fundamentals.
+
+PROJECTS
+Converted a personal portfolio mockup into static HTML and CSS. A tutorial exercise uses React components, but no API integration or tests are described.
+
+EDUCATION
+Bachelor of Visual Communication.
+
+EXPERIENCE
+Graphic designer, four years. Prepared design files and collaborated with marketing teams. No software engineering role.
+
+FORMAT
+Two-column resume export; some dates are omitted from the project section.

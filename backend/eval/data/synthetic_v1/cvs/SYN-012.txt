@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-012 — Mobile application developer
+
+EMPLOYMENT
+Mobile developer, four years. Built Android applications with Kotlin, consumed JSON services, maintained offline storage, and released updates through app stores.
+
+SKILLS
+Kotlin, Android, Java, mobile UI, JSON, REST client integration, Git, unit tests.
+
+EDUCATION
+Bachelor of Information Technology.
+
+WEB EXPOSURE
+Completed a short React and JavaScript course. Has not delivered browser-based HTML/CSS interfaces professionally.
+
+SUMMARY
+Strong application development background centered on native mobile products.

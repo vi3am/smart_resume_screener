@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-016 — Research statistician
+
+PROFILE
+Research assistant with three years analyzing survey and laboratory datasets.
+
+METHODS
+Applied regression, hypothesis tests, sampling checks, and reproducible analysis in R. Cleaned data, described missingness, and prepared figures for research reports.
+
+TOOLS
+R, statistics, data cleaning, ggplot, spreadsheets, research communication. SQL knowledge is introductory; no Python or pandas use is described. Has not created operational dashboards.
+
+EDUCATION
+Master's degree in Social Research Methods.
+
+PROJECT
+Co-authored an internal methods note explaining limits of a small observational sample.

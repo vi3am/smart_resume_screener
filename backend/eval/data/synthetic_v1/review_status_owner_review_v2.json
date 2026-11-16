@@ -1,0 +1,8 @@
+{
+  "candidate_set_reviewed": true,
+  "label_blinding_confirmed": true,
+  "split_provenance_confirmed": true,
+  "reviewer_count": 1,
+  "review_completion_confirmed": true,
+  "notes": "Owner confirms the candidate set was reviewed and labels were assigned without consulting model scores."
+}

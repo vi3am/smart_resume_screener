@@ -6,6 +6,7 @@ from itertools import product
 from pathlib import Path
 
 from app.core.education import EDUCATION_LEVELS
+from eval.fingerprint import dataset_fingerprint
 from eval.pii import find_pii
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -30,6 +31,9 @@ class Dataset:
     duplicate_labels: list[tuple[str, str]] = field(default_factory=list)
     draft_labels: set[tuple[str, str]] = field(default_factory=set)
     ai_reviewed_labels: set[tuple[str, str]] = field(default_factory=set)
+    review_file: str = "labels.csv"
+    review_status_file: str = "review_status.json"
+    historical_test_jobs_excluded: set[str] = field(default_factory=set)
 
     def relevant(self, posting_id: str) -> set[str]:
         return {cv for (pid, cv), y in self.labels.items() if pid == posting_id and y == "1"}
@@ -74,7 +78,54 @@ def evaluation_readiness_reasons(ds: Dataset) -> list[str]:
     return reasons
 
 
-def load(data_dir: Path = DATA_DIR) -> Dataset:
+LEGACY_REVIEW_FILE = "labels.csv"
+LEGACY_REVIEW_STATUS_FILE = "review_status.json"
+FRESH_REVIEW_FILE = "labels_owner_review_v2.csv"
+FRESH_REVIEW_STATUS_FILE = "review_status_owner_review_v2.json"
+
+
+def resolve_review_files(
+    data_dir: Path,
+    review_file: str | None = None,
+    review_status_file: str | None = None,
+) -> tuple[str, str]:
+    """Select review inputs explicitly, defaulting synthetic manifests to v2."""
+    data_dir = Path(data_dir)
+    manifest_path = data_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    dataset_version = manifest.get("dataset_version", "")
+    is_synthetic = isinstance(dataset_version, str) and dataset_version.startswith("synthetic-")
+
+    default_review = FRESH_REVIEW_FILE if is_synthetic else LEGACY_REVIEW_FILE
+    selected_review = review_file or default_review
+    default_status = (
+        FRESH_REVIEW_STATUS_FILE
+        if selected_review == FRESH_REVIEW_FILE
+        else LEGACY_REVIEW_STATUS_FILE
+    )
+    selected_status = review_status_file or default_status
+
+    for selected in (selected_review, selected_status):
+        if Path(selected).name != selected or selected in {"", ".", ".."}:
+            raise ValueError("review input options must be filenames inside the dataset directory")
+    if is_synthetic and review_file is None and selected_review != FRESH_REVIEW_FILE:
+        raise ValueError("synthetic datasets must use the fresh v2 review file by default")
+    if not (data_dir / selected_review).is_file():
+        raise FileNotFoundError(f"selected review file is missing: {selected_review}")
+    if not (data_dir / selected_status).is_file():
+        raise FileNotFoundError(f"selected review-status file is missing: {selected_status}")
+    return selected_review, selected_status
+
+
+def load(
+    data_dir: Path = DATA_DIR,
+    review_file: str | None = None,
+    review_status_file: str | None = None,
+) -> Dataset:
+    data_dir = Path(data_dir)
+    review_file, review_status_file = resolve_review_files(
+        data_dir, review_file, review_status_file
+    )
     postings_list = json.loads((data_dir / "postings.json").read_text(encoding="utf-8"))
     postings = {p["id"]: p for p in postings_list}
     if len(postings) != len(postings_list):
@@ -87,7 +138,7 @@ def load(data_dir: Path = DATA_DIR) -> Dataset:
     duplicates: list[tuple[str, str]] = []
     draft_labels: set[tuple[str, str]] = set()
     ai_reviewed_labels: set[tuple[str, str]] = set()
-    with open(data_dir / "labels.csv", newline="", encoding="utf-8") as fh:
+    with open(data_dir / review_file, newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             key = (row["posting_id"].strip(), row["cv_id"].strip())
             if key in labels:
@@ -101,12 +152,9 @@ def load(data_dir: Path = DATA_DIR) -> Dataset:
                 ai_reviewed_labels.add(key)
 
     split = json.loads((data_dir / "split.json").read_text(encoding="utf-8"))
-    review_status_path = data_dir / "review_status.json"
-    review_status = (
-        json.loads(review_status_path.read_text(encoding="utf-8"))
-        if review_status_path.exists()
-        else {}
-    )
+    review_status = json.loads((data_dir / review_status_file).read_text(encoding="utf-8"))
+    manifest_path = data_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     return Dataset(
         postings,
         cvs,
@@ -117,6 +165,9 @@ def load(data_dir: Path = DATA_DIR) -> Dataset:
         duplicates,
         draft_labels,
         ai_reviewed_labels,
+        review_file,
+        review_status_file,
+        set(manifest.get("historical_test_jobs_excluded", [])),
     )
 
 
@@ -220,5 +271,13 @@ def validate(ds: Dataset) -> tuple[list[str], list[str]]:
         errors.append("a posting is in both dev and test")
     if set(dev) | set(test) != set(ds.postings):
         errors.append("split must cover exactly the postings in postings.json")
+    if len(dev) != len(set(dev)) or len(test) != len(set(test)):
+        errors.append("split contains duplicate posting IDs")
+    historical_in_test = set(test) & ds.historical_test_jobs_excluded
+    if historical_in_test:
+        errors.append(
+            "test split includes historically excluded jobs: "
+            + ", ".join(sorted(historical_in_test))
+        )
 
     return errors, warnings

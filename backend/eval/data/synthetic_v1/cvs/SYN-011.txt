@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-011 — Frontend capstone graduate
+
+SUMMARY
+New software graduate with substantial team project work and a short internship.
+
+PROJECTS
+In a four-person capstone, built React search and detail pages, consumed a REST API, handled loading/error states, and added CSS breakpoints. Used Git branches and code review. The API was supplied by teammates.
+
+INTERNSHIP
+Ten-week frontend internship. Fixed HTML/CSS defects and wrote JavaScript form validation under supervision. No automated tests were assigned.
+
+SKILLS
+React, JavaScript, HTML, CSS, Git, REST/JSON basics. Familiar with accessibility checks. No TypeScript experience.
+
+EDUCATION
+Bachelor of Software Engineering, recently completed.
