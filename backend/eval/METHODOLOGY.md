@@ -2,22 +2,27 @@
 
 ## Dataset and scope
 
-The current working set contains **3 job postings, 20 resume texts, and 60
-posting/resume labels**. It is a development dataset, not a validated accuracy
-benchmark: candidate independence and source/permission evidence are
-unresolved, several resumes are placeholders, short examples, or likely
-duplicates, and the split contains only one held-out posting.
+The active benchmark dataset is `eval/data/synthetic_v1/` (`synthetic-it-roles-v1`),
+containing **5 fictional English job postings, 30 distinct synthetic resume
+profiles, and 150 owner-reviewed posting/resume pairs** in
+`labels_owner_review_v2.csv` with attestations in
+`review_status_owner_review_v2.json`. The whole-job split places
+`synthetic_job_01` and `synthetic_job_02` in `dev` and `synthetic_job_03`,
+`synthetic_job_04`, and `synthetic_job_05` in `test`; historical test job `p3`
+is excluded. Persisted JSON results are stored in
+`eval/data/synthetic_v1/results/dev_latest.json` and
+`eval/data/synthetic_v1/results/test_latest.json` (note: the `2026-11-19`
+`--again` run in `test_runs.log` was an authorized reproducibility run to
+recover the JSON artifact previously written to `/tmp`, with identical
+`hybrid_v2` code, weights, dataset SHA-256 `f5724c4c...`, and metrics
+`P@5=0.667`, `MRR=1.000`). Synthetic profiles support controlled evaluation
+with a single human reviewer (`reviewer_count: 1`), and do **not** establish
+real-world hiring accuracy, fairness, or generalization.
 
-Before reporting ranking performance, build a fixed evaluation set of at least
-**5 postings and 30 distinct resume profiles (150 judged pairs)**. The planned
-source is synthetic English job descriptions and resume profiles authored for
-this project, with no real names or contact data. Use the same 30-profile pool
-for each posting, vary relevant and irrelevant experience/skills/education,
-and record the generation process, duplicate checks, and edge-case coverage in
-`data/PROVENANCE.md`. Real resumes may be added only with documented permission
-and anonymization. Synthetic profiles support controlled testing but do not
-establish performance on real-world applicants. Aim for 3-10 suitable resumes
-per posting so top-five metrics are informative; explain any exception.
+The legacy dataset directly under `eval/data/` (**3 job postings, 20 resume
+texts, and 60 labels**, with only 1 held-out posting `p3`) is preserved as a
+historical exploratory development record and must not be reported as a
+validated benchmark.
 
 Include resumes with missing contact details, missing skills/education or
 experience, and non-standard text layouts (tables, columns, tabs, and bullets).

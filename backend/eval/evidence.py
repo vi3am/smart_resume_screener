@@ -66,7 +66,11 @@ def consistency_section(ds) -> list[str]:
 def tests_section() -> list[str]:
     if not os.environ.get("TEST_DATABASE_URL"):
         return ["Not run: set TEST_DATABASE_URL first (verify.sh shows how)."]
-    p = subprocess.run([sys.executable, "-m", "pytest", "-q"], capture_output=True, text=True)
+    p = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "--import-mode=importlib"],
+        capture_output=True,
+        text=True,
+    )
     tail = "\n".join(p.stdout.strip().splitlines()[-8:])
     tail = re.sub(r"//[^:@/\s]+:[^@\s]*@", "//***:***@", tail)  # never write a password into a file
     return ["```", tail, "```"]

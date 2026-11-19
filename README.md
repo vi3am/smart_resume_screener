@@ -5,11 +5,19 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 ## MVP workflow
 
 - Create a job with its required skills, minimum experience, and education level.
-- Upload up to 100 PDF or DOCX resumes per batch; each file is limited to 5 MiB
-  and each batch to 100 MiB total. Resume extraction runs asynchronously.
+- Upload PDF or DOCX resumes (up to 100 files per batch, 5 MiB per file, 100 MiB total; extraction runs asynchronously via Redis/RQ).
 - Review extracted resume details, then run hybrid scoring to rank candidates and inspect each score component.
 - Search results by candidate name, filename, or skill, or filter by minimum match score.
 - Select candidates in the ranking table and export only the selected shortlist as CSV.
+
+### Mandatory MVP vs. implemented extensions
+
+| Area | Mandatory MVP (Project Plan baseline) | Implemented extensions in this branch |
+|---|---|---|
+| Access model | Single recruiter authentication & job isolation | Multi-organization workspaces with 4-tier RBAC (`owner`, `admin`, `recruiter`, `viewer`) and 7-day single-use invite tokens |
+| Resume uploads | Text-based English PDF & DOCX (5-file plan baseline) | Asynchronous Redis/RQ batches up to 100 files / 100 MiB total with live polling and per-file retry |
+| Scanned PDFs | Reject scanned/image-only PDFs (default `RESUME_OCR_ENABLED=False`) | Optional local Tesseract OCR (`RESUME_OCR_ENABLED=True`, capped at 5 pages and 15 s/page) |
+| Job & skill review | Job CRUD + deterministic skill extraction & normalization | Non-destructive job archiving (`PATCH /jobs/{id}/archive`), recruiter skill editing (`PUT /resumes/{id}/skills`), and extracted-text viewer |
 
 See [MVP acceptance criteria](./MVP_ACCEPTANCE.md) for verified behavior,
 non-functional targets, and outstanding verification work.
@@ -65,15 +73,12 @@ MVP limitations: resumes belong directly to jobs, and the app does not yet
 create a persistent candidate identity across jobs.
 See the [resume privacy policy](./backend/PRIVACY.md) for role-based access,
 upload validation, retention/deletion, and deployment security requirements.
-See [extension development baseline](./EXTENSION_BASELINE.md) for the known-good
-commit, verification results, current resource limits, data-handling boundaries,
-and database migration policy before starting extension work.
 
 The frontend uses the authenticated job CRUD routes, resume batch/list/delete/
 reparse routes, and the scoring-runs routes. A single resume is uploaded as a
 one-file batch. The older semantic-only `GET /jobs/{job_id}/resumes/rankings`
-route is intentionally not used by the UI; the dashboard uses the stored
-four-component scoring-run API instead.
+route is deprecated, read-only, and intentionally not used by the UI; the
+dashboard uses the stored four-component scoring-run API instead.
 
 ## Requirements
 
@@ -119,6 +124,7 @@ RESUME_PROCESSING_TIMEOUT_SECONDS=120
 RESUME_OCR_ENABLED=False
 RESUME_OCR_MAX_PAGES=5
 RESUME_OCR_PAGE_TIMEOUT_SECONDS=15
+CORS_ORIGINS=http://localhost:5173
 POSTGRES_USER=admin
 POSTGRES_PASSWORD=change-me
 POSTGRES_DB=resume_screener
@@ -209,14 +215,16 @@ queued and is deleted after processing.
 The MVP supports English resumes only. Resume parsing and OCR are configured
 for English; Khmer and other languages are not supported or evaluated.
 
-The semantic matching model is `all-MiniLM-L6-v2`. Its cached
-Sentence-Transformers configuration sets a maximum input length of 256
-WordPiece tokens, including special tokens. The matcher encodes the job query
-and resume text chunks separately. Resume text is divided by section and
-groups of up to eight lines, but those groups are not token-count limited; any
-individual query or chunk longer than the model limit is truncated by the
-tokenizer. Long job descriptions or resume sections can therefore lose
-content from semantic matching.
+The semantic matching model is `all-MiniLM-L6-v2`. Its Sentence-Transformers
+configuration sets a maximum input length of 256 WordPiece tokens, including
+special tokens. To avoid silent tokenizer truncation, `semantic_score()` in
+`backend/app/services/scoring.py` divides resume text by recognized headings
+and groups of up to eight lines, then splits both the job query and every
+resume chunk into tokenizer-bounded windows (`_token_chunks()`, capped at
+`max_seq_length - special_tokens`). Query chunk embeddings are mean-pooled
+(L2-normalized), and the top three resume-chunk cosine similarities are
+averaged and mapped from `[0.05, 0.60]` onto `[0, 100]`. Very long documents
+still split context across windows and incur additional inference work.
 
 The batch target is at most 100 files and 100 MiB total
 (`RESUME_BATCH_MAX_FILES`, `RESUME_BATCH_MAX_BYTES`), with each file limited to

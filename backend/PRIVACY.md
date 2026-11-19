@@ -132,7 +132,7 @@ uploads can be retried under the same filename and reuse the resume row.
 
 Deleting a job with attached resumes is blocked; delete its resumes first.
 Deleting a resume removes its extracted data and scoring results. See the
-[candidate data model contract](../MVP_ACCEPTANCE.md#candidate-data-model-contract)
+[candidate data model contract](../MVP_ACCEPTANCE.md#candidate-data-model-contract-8)
 for the current MVP model and planned-but-unimplemented entities.
 
 Resume records, extracted text, parsed details, and associated scores are kept
