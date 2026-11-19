@@ -50,7 +50,7 @@ function JobForm({ onCancel, onCreated }) {
 }
 
 export default function DashboardPage() {
-  const { activeOrganization } = useOrganization();
+  const { activeOrganization, activeOrganizationId } = useOrganization();
   const canCreateJobs = ["owner", "admin", "recruiter"].includes(activeOrganization?.role);
   const [jobs, setJobs] = useState([]);
   const [pipelineCounts, setPipelineCounts] = useState({});
@@ -64,24 +64,34 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let active = true;
-    client.get("/jobs/")
-      .then(async ({ data }) => {
-        if (!active) return;
+    Promise.resolve()
+      .then(() => {
+        if (!active) return undefined;
+        setLoading(true);
+        setJobs([]);
+        setPipelineCounts({});
+        setError("");
         setLoadError("");
-        setJobs(data);
-        const counts = await Promise.all(data.map(async (job) => {
-          try {
-            const { data: resumes } = await client.get(`/jobs/${job.id}/resumes/`);
-            return [job.id, {
-              total: resumes.length,
-              ready: resumes.filter((resume) => resume.status === "done").length,
-              failed: resumes.filter((resume) => resume.status === "failed").length,
-            }];
-          } catch {
-            return [job.id, null];
-          }
-        }));
-        if (active) setPipelineCounts(Object.fromEntries(counts));
+        setShowForm(false);
+        if (!activeOrganizationId) return undefined;
+        return client.get("/jobs/").then(async ({ data }) => {
+          if (!active) return;
+          setLoadError("");
+          setJobs(data);
+          const counts = await Promise.all(data.map(async (job) => {
+            try {
+              const { data: resumes } = await client.get(`/jobs/${job.id}/resumes/`);
+              return [job.id, {
+                total: resumes.length,
+                ready: resumes.filter((resume) => resume.status === "done").length,
+                failed: resumes.filter((resume) => resume.status === "failed").length,
+              }];
+            } catch {
+              return [job.id, null];
+            }
+          }));
+          if (active) setPipelineCounts(Object.fromEntries(counts));
+        });
       })
       .catch((requestError) => {
         const detail = requestError.response?.data?.detail;
@@ -93,7 +103,7 @@ export default function DashboardPage() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [activeOrganizationId]);
 
   const addJob = (job) => {
     setJobs((current) => [job, ...current]);

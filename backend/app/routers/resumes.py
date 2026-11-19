@@ -120,11 +120,14 @@ def reparse_resume(
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.job_id == job_id).first()
     if not resume:
         raise HTTPException(404, "Resume not found")
+    if resume.status != "done" or resume.raw_text is None:
+        raise HTTPException(409, "Only processed resumes with extracted text can be reparsed")
 
-    parsed = parse_resume(resume.raw_text or "")
+    parsed = parse_resume(resume.raw_text)
     resume.parsed_data = json.dumps(parsed)
     resume.status = "done"
     resume.failure_reason = None
+    resume.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(resume)
 

@@ -358,3 +358,86 @@ def test_scoring_routes_create_and_fetch_latest(monkeypatch):
     current = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=owner_headers)
     assert current.status_code == 200, current.text
     assert current.json()["id"] == created_again.json()["id"]
+
+
+def test_reparse_rejects_unprocessed_and_marks_scoring_stale(monkeypatch):
+    headers = auth_headers(f"reparse_guard_{uuid.uuid4().hex}@example.com")
+    job = create_job(headers, title="QA Engineer")
+
+    queued_ids = []
+    monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
+
+    # 1. Queued resume cannot be reparsed before processing completes.
+    queued_upload = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=headers,
+        files={"file": ("scanned.pdf", b"%PDF-1.4\nImageOnly", "application/pdf")},
+    )
+    assert queued_upload.status_code == 202, queued_upload.text
+    scanned_resume_id = queued_upload.json()["id"]
+
+    queued_reparse = client.post(
+        f"/jobs/{job['id']}/resumes/{scanned_resume_id}/reparse",
+        headers=headers,
+    )
+    assert queued_reparse.status_code == 409, queued_reparse.text
+
+    # 2. Failed resume (e.g., scanned PDF) cannot be reparsed into "done".
+    from app.services.scan_check import OCR_DISABLED_MESSAGE, ScannedPdfError
+
+    def fail_scanned(_path):
+        raise ScannedPdfError(OCR_DISABLED_MESSAGE)
+
+    monkeypatch.setattr(parser, "extract_text", fail_scanned)
+    process_resume(queued_ids[0])
+
+    failed_reparse = client.post(
+        f"/jobs/{job['id']}/resumes/{scanned_resume_id}/reparse",
+        headers=headers,
+    )
+    assert failed_reparse.status_code == 409, failed_reparse.text
+
+    resumes_after = client.get(f"/jobs/{job['id']}/resumes/", headers=headers).json()
+    scanned_row = next(row for row in resumes_after if row["id"] == scanned_resume_id)
+    assert scanned_row["status"] == "failed"
+    assert scanned_row["failure_reason"] == OCR_DISABLED_MESSAGE
+
+    # 3. Reparsing a completed resume marks the existing scoring run stale.
+    monkeypatch.setattr(parser, "extract_text", lambda _: "Python SQL QA engineer 4 years")
+    monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Taylor QA", "years_experience": 4})
+    good_upload = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=headers,
+        files={"file": ("taylor.pdf", b"%PDF-1.4\nTaylor QA", "application/pdf")},
+    )
+    assert good_upload.status_code == 202, good_upload.text
+    good_resume_id = good_upload.json()["id"]
+    process_resume(queued_ids[1])
+
+    monkeypatch.setattr(
+        scoring_runs_service,
+        "score_cv",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            skills=80.0,
+            experience=100.0,
+            education=100.0,
+            semantic=75.0,
+            overall=84.5,
+            matched_skills=["python", "sql"],
+            missing_skills=[],
+        ),
+    )
+    run_resp = client.post(f"/jobs/{job['id']}/scoring-runs/", headers=headers)
+    assert run_resp.status_code == 201, run_resp.text
+
+    monkeypatch.setattr(resume_routes, "parse_resume", lambda _: {"name": "Taylor QA", "years_experience": 4})
+    ok_reparse = client.post(
+        f"/jobs/{job['id']}/resumes/{good_resume_id}/reparse",
+        headers=headers,
+    )
+    assert ok_reparse.status_code == 200, ok_reparse.text
+
+    stale = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=headers)
+    assert stale.status_code == 404, stale.text
+    assert "Resume skills or content changed" in stale.json()["detail"]
