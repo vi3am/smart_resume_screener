@@ -15,14 +15,10 @@ from app.database import get_db
 
 app = FastAPI(title=settings.APP_NAME)
 
-origins = [
-	"http://localhost:5173",
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins = origins,
-    allow_credentials = True,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
     allow_methods=["*"],   # allow GET, POST, PUT, DELETE, etc.
     allow_headers=["*"],
 )

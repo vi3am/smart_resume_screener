@@ -34,8 +34,13 @@ class Settings(BaseSettings):
     RESUME_OCR_ENABLED: bool = False
     RESUME_OCR_MAX_PAGES: int = Field(default=5, gt=0)
     RESUME_OCR_PAGE_TIMEOUT_SECONDS: int = Field(default=15, gt=0)
+    CORS_ORIGINS: str = "http://localhost:5173"
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
     
     
     

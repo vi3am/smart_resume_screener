@@ -6,10 +6,6 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    allowedHosts: [
-      "nonbailable-unmechanized-celia.ngrok-free.dev",
-      "smart-resume-screener-f6ixxex6g-vi3ams-projects.vercel.app",
-    ],
     proxy: {
       "/api": {
         target: "http://localhost:8000",

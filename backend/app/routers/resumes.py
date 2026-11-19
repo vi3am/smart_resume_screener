@@ -5,7 +5,7 @@ from fastapi import APIRouter, UploadFile, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.models import MatchScore, Resume, ResumeBatchItem
+from app.models.models import Resume, ResumeBatchItem
 from app.schemas.resume import ResumeOut, ResumeSkillsUpdate, ResumeTextOut
 from app.services.parser import parse_resume
 from app.core.organization_access import (
@@ -167,9 +167,11 @@ def update_resume_skills(
 @router.get(
     "/rankings",
     response_model=list[RankedCandidate],
-    summary="Rank resumes by semantic similarity",
+    deprecated=True,
+    summary="Rank resumes by semantic similarity (legacy, read-only)",
     description=(
-        "Scores each completed resume against the job description using semantic similarity. "
+        "Legacy read-only endpoint that scores each completed resume against the job description "
+        "using semantic similarity only. Superseded by POST/GET /jobs/{job_id}/scoring-runs/. "
         "Structured skills, experience, and education criteria are not included in this score. "
         "Resumes that are still processing or failed to parse are omitted."
     ),
@@ -179,7 +181,7 @@ def rank_resumes(
     limit: int = 20,
     offset: int = 0,
     db: Session = Depends(get_db),
-    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
     job = get_job_in_organization(db, job_id, access)
 
@@ -190,13 +192,6 @@ def rank_resumes(
     results = []
     for resume in resumes:
         score_value = score_resume(job.description, resume.raw_text or "")
-
-        existing = db.query(MatchScore).filter(MatchScore.resume_id == resume.id).first()
-        if existing:
-            existing.overall_score = score_value
-        else:
-            db.add(MatchScore(resume_id=resume.id, overall_score=score_value))
-
         results.append(RankedCandidate(
             resume_id=resume.id,
             filename=resume.filename,
@@ -204,7 +199,6 @@ def rank_resumes(
             overall_score=score_value,
         ))
 
-    db.commit()
     results.sort(key=lambda r: r.overall_score, reverse=True)
 
     return results[offset : offset + limit]

@@ -190,6 +190,12 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
     assert result[0]["candidate_name"] == "Alice Updated"
     assert result[0]["overall_score"] == 0.92
 
+    from app.database import SessionLocal
+    from app.models.models import MatchScore
+
+    with SessionLocal() as db:
+        assert db.query(MatchScore).filter(MatchScore.resume_id == resume_id).first() is None
+
 
 def test_single_resume_upload_returns_rate_limit_status(monkeypatch):
     headers = auth_headers(f"resume_rate_limit_{uuid.uuid4().hex}@example.com")
