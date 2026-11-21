@@ -59,12 +59,21 @@ def reserve_resume_uploads(organization_id: int, file_count: int) -> bool:
     ))
 
 
+ACTIVE_RQ_STATUSES = frozenset({"queued", "started", "deferred", "scheduled"})
+
+
 def enqueue_resume_item(item_id: int) -> None:
     queue = get_resume_queue()
+    job_id = f"resume-item-{item_id}"
+    existing = queue.fetch_job(job_id)
+    if existing is not None:
+        if existing.get_status() in ACTIVE_RQ_STATUSES:
+            return
+        existing.delete()
     queue.enqueue(
         process_resume,
         item_id,
-        job_id=f"resume-item-{item_id}",
+        job_id=job_id,
         job_timeout=settings.RESUME_PROCESSING_TIMEOUT_SECONDS,
         on_failure=resume_job_failed,
         description=f"Process resume batch item {item_id}",

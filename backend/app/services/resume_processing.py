@@ -21,23 +21,29 @@ def _stored_path(storage_key: str | None) -> Path | None:
     return UPLOAD_DIR / storage_key
 
 
-def _set_failed(db: Session, item: ResumeBatchItem, reason: str) -> None:
+def _set_failed(db: Session, item: ResumeBatchItem, reason: str, resume: Resume | None = None) -> None:
     item.status = "failed"
     item.failure_reason = reason
     item.storage_key = None
-    if item.resume is not None:
-        item.resume.status = "failed"
-        item.resume.failure_reason = reason
+    target_resume = resume if resume is not None else item.resume
+    if target_resume is not None and target_resume.status != "done":
+        target_resume.status = "failed"
+        target_resume.failure_reason = reason
     db.commit()
 
 
-def _remove_file(path: Path | None, item_id: int) -> None:
+def _remove_file(path: Path | None, item_id: int | None) -> None:
     if path is None:
         return
     try:
         path.unlink(missing_ok=True)
     except OSError:
         logger.exception("Could not remove queued resume file for batch_item_id=%s", item_id)
+
+
+def remove_upload_files(entries: list[tuple[Path, int]]) -> None:
+    for path, item_id in entries:
+        _remove_file(path, item_id)
 
 
 def mark_item_failed(item_id: int, reason: str) -> None:
@@ -53,8 +59,16 @@ def mark_item_failed(item_id: int, reason: str) -> None:
         )
         if item is None or item.status in {"done", "failed"}:
             return
+        resume = None
+        if item.resume_id is not None:
+            resume = (
+                db.query(Resume)
+                .filter(Resume.id == item.resume_id)
+                .with_for_update()
+                .first()
+            )
         path = _stored_path(item.storage_key)
-        _set_failed(db, item, reason)
+        _set_failed(db, item, reason, resume=resume)
     except Exception:
         db.rollback()
         logger.exception("Could not record resume processing failure for batch_item_id=%s", item_id)
@@ -64,22 +78,72 @@ def mark_item_failed(item_id: int, reason: str) -> None:
         _remove_file(path, item_id)
 
 
-def cancel_queued_resume(db: Session, resume: Resume) -> None:
-    items = db.query(ResumeBatchItem).filter(
-        ResumeBatchItem.resume_id == resume.id,
-        ResumeBatchItem.status == "queued",
-    ).all()
+def cancel_queued_resume(db: Session, resume: Resume) -> list[tuple[Path, int]]:
+    """Fence queued and in-flight batch items for a resume being deleted.
+
+    Returns queued upload paths to unlink only after the DB transaction commits.
+    In-flight processing files remain until the worker finishes and unlinks its
+    own claimed path in its finally block.
+    """
+    items = (
+        db.query(ResumeBatchItem)
+        .filter(
+            ResumeBatchItem.resume_id == resume.id,
+            ResumeBatchItem.status.in_(("queued", "processing")),
+        )
+        .order_by(ResumeBatchItem.id)
+        .with_for_update()
+        .all()
+    )
+    paths_to_remove: list[tuple[Path, int]] = []
     for item in items:
+        was_queued = item.status == "queued"
         path = _stored_path(item.storage_key)
         item.status = "failed"
-        item.failure_reason = "Resume was deleted before processing."
+        item.failure_reason = (
+            "Resume was deleted before processing."
+            if was_queued
+            else "Resume was deleted while processing."
+        )
         item.storage_key = None
-        _remove_file(path, item.id)
+        if was_queued and path is not None:
+            paths_to_remove.append((path, item.id))
+    return paths_to_remove
+
+
+def _lock_claimed_item(
+    db: Session,
+    item_id: int,
+    claimed_storage_key: str | None,
+) -> tuple[ResumeBatchItem | None, Resume | None]:
+    """Re-acquire the batch item under FOR UPDATE and verify this worker still owns it."""
+    item = (
+        db.query(ResumeBatchItem)
+        .filter(ResumeBatchItem.id == item_id)
+        .with_for_update()
+        .first()
+    )
+    if (
+        item is None
+        or item.status != "processing"
+        or item.storage_key != claimed_storage_key
+    ):
+        return None, None
+    if item.resume_id is None:
+        return item, None
+    resume = (
+        db.query(Resume)
+        .filter(Resume.id == item.resume_id)
+        .with_for_update()
+        .first()
+    )
+    return item, resume
 
 
 def process_resume(item_id: int) -> None:
     db = SessionLocal()
     path: Path | None = None
+    claimed_storage_key: str | None = None
     try:
         # Atomically claim one queued item. A duplicate delivery can only
         # transition the row from queued once, even if two workers race.
@@ -95,45 +159,60 @@ def process_resume(item_id: int) -> None:
         if claim is None:
             return
 
-        path = _stored_path(claim.storage_key)
-        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
+        claimed_storage_key = claim.storage_key
+        path = _stored_path(claimed_storage_key)
+        item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is None:
-            raise RuntimeError("Claimed resume batch item disappeared")
-        if item.resume is None or path is None or not path.is_file():
-            _set_failed(db, item, "Queued resume file is unavailable. Upload the file again.")
+            db.rollback()
+            return
+        if resume is None or path is None or not path.is_file():
+            _set_failed(
+                db,
+                item,
+                "Queued resume file is unavailable. Upload the file again.",
+                resume=resume,
+            )
             return
 
-        item.resume.status = "processing"
+        resume.status = "processing"
         db.commit()
 
         from app.services.parser import extract_text, parse_resume
 
         raw_text = extract_text(str(path))
         parsed = parse_resume(raw_text)
-        item.resume.raw_text = raw_text
-        item.resume.parsed_data = json.dumps(parsed)
-        item.resume.status = "done"
-        item.resume.failure_reason = None
+
+        # Fence final completion against concurrent deletion, timeout, or retry.
+        db.expire_all()
+        item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
+        if item is None or resume is None:
+            db.rollback()
+            return
+
+        resume.raw_text = raw_text
+        resume.parsed_data = json.dumps(parsed)
+        resume.status = "done"
+        resume.failure_reason = None
         item.status = "done"
         item.failure_reason = None
         item.storage_key = None
         db.commit()
     except ScannedPdfError as exc:
         db.rollback()
-        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
-        if item is not None and item.status not in {"done", "failed"}:
-            _set_failed(db, item, str(exc))
+        item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
+        if item is not None:
+            _set_failed(db, item, str(exc), resume=resume)
     except UnreadableResumeError as exc:
         db.rollback()
-        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
-        if item is not None and item.status not in {"done", "failed"}:
-            _set_failed(db, item, str(exc))
+        item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
+        if item is not None:
+            _set_failed(db, item, str(exc), resume=resume)
     except Exception:
         db.rollback()
         logger.exception("Resume processing failed for batch_item_id=%s", item_id)
-        item = db.query(ResumeBatchItem).filter(ResumeBatchItem.id == item_id).first()
-        if item is not None and item.status not in {"done", "failed"}:
-            _set_failed(db, item, GENERIC_FAILURE)
+        item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
+        if item is not None:
+            _set_failed(db, item, GENERIC_FAILURE, resume=resume)
     finally:
         db.close()
         _remove_file(path, item_id)

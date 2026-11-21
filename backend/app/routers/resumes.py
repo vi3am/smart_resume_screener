@@ -18,7 +18,7 @@ from app.core.organization_access import (
 from app.schemas.match import RankedCandidate
 from app.services.matcher import score_resume
 from app.services.resume_retention import delete_resume_data
-from app.services.resume_processing import cancel_queued_resume
+from app.services.resume_processing import cancel_queued_resume, remove_upload_files
 from app.services.resume_uploads import MAX_FILE_SIZE, UPLOAD_DIR, submit_resume_batch
 
 router = APIRouter(prefix="/jobs/{job_id}/resumes", tags=["resumes"])
@@ -62,16 +62,36 @@ def delete_resume(
     access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
     get_job_in_organization(db, job_id, access)
-    resume = db.query(Resume).filter(
-        Resume.id == resume_id,
-        Resume.job_id == job_id,
-    ).first()
+    resume = (
+        db.query(Resume)
+        .filter(
+            Resume.id == resume_id,
+            Resume.job_id == job_id,
+        )
+        .first()
+    )
     if resume is None:
         raise HTTPException(404, "Resume not found")
 
-    cancel_queued_resume(db, resume)
+    # Lock ResumeBatchItem rows BEFORE Resume to preserve the global lock order
+    # used by process_resume, mark_item_failed, and retry_resume_batch_item.
+    paths_to_remove = cancel_queued_resume(db, resume)
+    resume = (
+        db.query(Resume)
+        .filter(
+            Resume.id == resume_id,
+            Resume.job_id == job_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if resume is None:
+        db.rollback()
+        raise HTTPException(404, "Resume not found")
+
     delete_resume_data(db, resume)
     db.commit()
+    remove_upload_files(paths_to_remove)
     return {"deleted": True}
 
 

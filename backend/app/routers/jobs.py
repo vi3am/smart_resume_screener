@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
-from app.models.models import JobPosting, Resume
+from app.models.models import JobPosting, Resume, ResumeBatch, ResumeBatchItem
 from app.schemas.job import JobArchiveUpdate, JobCreate, JobOut
 from app.core.organization_access import (
     JOB_DELETE_ROLES,
@@ -86,13 +86,38 @@ def delete_job(
     db: Session = Depends(get_db),
     access: OrganizationAccess = Depends(require_organization_roles(*JOB_DELETE_ROLES)),
 ):
-    job = get_job_in_organization(db, job_id, access)
+    job = (
+        db.query(JobPosting)
+        .filter(
+            JobPosting.id == job_id,
+            JobPosting.organization_id == access.organization_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if job is None:
+        raise HTTPException(404, "Job not found")
 
     resume_count = db.query(Resume).filter(Resume.job_id == job_id).count()
     if resume_count > 0:
         raise HTTPException(
             400,
             f"Cannot delete job with {resume_count} resume(s) attached. Delete the resumes first."
+        )
+
+    active_batch_items = (
+        db.query(ResumeBatchItem.id)
+        .join(ResumeBatch, ResumeBatch.id == ResumeBatchItem.batch_id)
+        .filter(
+            ResumeBatch.job_id == job_id,
+            ResumeBatchItem.status.in_(("queued", "processing")),
+        )
+        .count()
+    )
+    if active_batch_items > 0:
+        raise HTTPException(
+            409,
+            "Cannot delete job while resume processing is still in progress. Wait for processing to finish.",
         )
 
     db.delete(job)
