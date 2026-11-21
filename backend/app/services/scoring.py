@@ -39,8 +39,8 @@ class ScoreResult:
 
 
 def default_embed(texts: list[str]):
-    from app.services.matcher import get_model
-    return get_model().encode(texts, normalize_embeddings=True, show_progress_bar=False)
+    from app.services.matcher import encode_texts
+    return encode_texts(texts, normalize_embeddings=True)
 
 
 # ------------------------------------------------------------------- skills
@@ -143,17 +143,57 @@ def _token_chunks(texts: Sequence[str], tokenizer, max_tokens: int) -> list[str]
     return chunks
 
 
+def build_job_query(posting: dict) -> str:
+    required = list(posting.get("required_skills") or [])
+    return (
+        f"{posting['title']}. {posting['description']} "
+        f"Required skills: {', '.join(required)}"
+    )
+
+
+def build_batch_embedder(
+    job_query: str,
+    cv_texts: Sequence[str],
+) -> tuple[Embedder, object, int]:
+    """Encode a job query and all resume chunks once in a single batched pass."""
+    from app.services.matcher import encode_texts, get_model
+
+    model = get_model()
+    tokenizer = model.tokenizer
+    max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
+
+    query_chunks = _token_chunks([job_query], tokenizer, max_tokens)
+    resume_chunks = [
+        chunk
+        for cv_text in cv_texts
+        for chunk in _token_chunks(split_sections(cv_text), tokenizer, max_tokens)
+    ]
+    unique_chunks = list(dict.fromkeys([*query_chunks, *resume_chunks]))
+    if not unique_chunks:
+        return (lambda _texts: np.empty((0, 0), dtype=float)), tokenizer, max_tokens
+
+    vecs = np.asarray(encode_texts(unique_chunks, normalize_embeddings=True), dtype=float)
+    if vecs.ndim != 2 or vecs.shape[0] != len(unique_chunks):
+        raise ValueError("embedding model returned an invalid vector shape")
+    if not np.isfinite(vecs).all():
+        raise ValueError("embedding model returned non-finite values")
+    lookup = {chunk: vecs[idx] for idx, chunk in enumerate(unique_chunks)}
+
+    def batch_embed(texts: list[str]):
+        return [lookup[text] for text in texts]
+
+    return batch_embed, tokenizer, max_tokens
+
+
 def semantic_score(job_query: str, cv_text: str, embed: Embedder | None,
                 k: int = SEMANTIC_TOP_K, lo: float = SEMANTIC_LO,
                 hi: float = SEMANTIC_HI, *, tokenizer=None,
                 max_tokens: int | None = None) -> float:
     if embed is None or embed is default_embed:
-        from app.services.matcher import get_model
+        from app.services.matcher import encode_texts, get_model
 
         model = get_model()
-        embed = lambda texts: model.encode(
-            texts, normalize_embeddings=True, show_progress_bar=False
-        )
+        embed = lambda texts: encode_texts(texts, normalize_embeddings=True)
         tokenizer = model.tokenizer
         max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
 
@@ -192,7 +232,8 @@ def _check_weights(weights: dict[str, float]) -> None:
 def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
             weights: dict[str, float] | None = None, embed: Embedder | None = None,
             as_of: date | None = None,
-            extracted_skills: Sequence[str] | None = None) -> ScoreResult:
+            extracted_skills: Sequence[str] | None = None,
+            tokenizer=None, max_tokens: int | None = None) -> ScoreResult:
     weights = DEFAULT_WEIGHTS if weights is None else weights
     _check_weights(weights)
     if fields is None:
@@ -218,9 +259,10 @@ def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
                                     fields.get("education_in_progress"),
                                     posting.get("min_education_level") or "high_school"),
     }
-    job_query = (f"{posting['title']}. {posting['description']} "
-                f"Required skills: {', '.join(required)}")
-    parts["semantic"] = semantic_score(job_query, cv_text, embed)
+    job_query = build_job_query(posting)
+    parts["semantic"] = semantic_score(
+        job_query, cv_text, embed, tokenizer=tokenizer, max_tokens=max_tokens
+    )
 
     overall = sum(weights[k] * parts[k] for k in parts) / sum(weights.values())
     return ScoreResult(**parts, overall=round(overall, 2),

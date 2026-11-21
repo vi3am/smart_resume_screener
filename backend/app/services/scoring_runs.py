@@ -1,16 +1,23 @@
 """Create and read stored scoring runs. Uses the same score_cv() that the evaluation harness uses."""
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
 
 from app.models.models import JobPosting, Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoredResumeOut, ScoringRunOut
 from app.services.fields import education_levels, years_of_experience
-from app.services.scoring import DEFAULT_WEIGHTS, score_cv
+from app.services.scoring import (
+    DEFAULT_WEIGHTS,
+    ScoreResult,
+    build_batch_embedder,
+    build_job_query,
+    score_cv,
+)
 
 METHOD = "hybrid_v2"
 FIELD_KEYS = ("years_experience", "education_level", "education_in_progress")
+_DEFAULT_SCORE_CV = score_cv
 
 
 def posting_dict(job: JobPosting) -> dict:
@@ -44,6 +51,42 @@ def _resume_scoring_fields(resume: Resume, as_of: date) -> dict:
 
 def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRun:
     posting = posting_dict(job)
+    as_of = datetime.now(timezone.utc).date()
+
+    # Pre-encode the job query and all resume chunks once when using the real
+    # scorer (skipped when unit tests monkeypatch score_cv), and finish ML
+    # inference before opening the database write transaction.
+    score_kwargs: dict = {}
+    if score_cv is _DEFAULT_SCORE_CV and resumes:
+        embed, tokenizer, max_tokens = build_batch_embedder(
+            build_job_query(posting),
+            [resume.raw_text or "" for resume in resumes],
+        )
+        score_kwargs = {
+            "embed": embed,
+            "tokenizer": tokenizer,
+            "max_tokens": max_tokens,
+        }
+
+    computed: list[tuple[Resume, ScoreResult]] = []
+    for resume in resumes:
+        parsed = _parsed(resume)
+        fields = _resume_scoring_fields(resume, as_of)
+        r = score_cv(
+            posting,
+            resume.raw_text or "",
+            fields=fields,
+            weights=DEFAULT_WEIGHTS,
+            as_of=as_of,
+            extracted_skills=(
+                parsed.get("skills")
+                if isinstance(parsed.get("skills"), list)
+                else None
+            ),
+            **score_kwargs,
+        )
+        computed.append((resume, r))
+
     run = ScoringRun(
         job_id=job.id,
         method=METHOD,
@@ -52,17 +95,7 @@ def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRu
     )
     db.add(run)
     db.flush()  # gives the run its id
-    as_of = run.created_at.date()
-    for resume in resumes:
-        parsed = _parsed(resume)
-        fields = _resume_scoring_fields(resume, as_of)
-        r = score_cv(posting, resume.raw_text or "", fields=fields,
-                     weights=DEFAULT_WEIGHTS, as_of=as_of,
-                     extracted_skills=(
-                         parsed.get("skills")
-                         if isinstance(parsed.get("skills"), list)
-                         else None
-                     ))
+    for resume, r in computed:
         db.add(ScoringResult(
             scoring_run_id=run.id, resume_id=resume.id,
             skills_score=r.skills, experience_score=r.experience,

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -12,8 +14,10 @@ from app.core.organization_access import (
 from app.database import get_db
 from app.models.models import Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoringRunOut
+from app.services.matcher import ModelInferenceError
 from app.services.scoring_runs import METHOD, create_run, run_out
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/jobs/{job_id}/scoring-runs", tags=["scoring"])
 
 
@@ -26,7 +30,15 @@ def create_scoring_run(job_id: int, db: Session = Depends(get_db),
             .order_by(Resume.id).all())
     if not resumes:
         raise HTTPException(400, "No processed résumés to score for this job")
-    return run_out(db, create_run(db, job, resumes))
+    try:
+        run = create_run(db, job, resumes)
+    except ModelInferenceError as exc:
+        logger.error("Scoring failed for job_id=%s error=%s", job_id, type(exc).__name__)
+        raise HTTPException(
+            503,
+            "Scoring service is temporarily unavailable. Try again later.",
+        ) from exc
+    return run_out(db, run)
 
 
 @router.get("/latest", response_model=ScoringRunOut)
