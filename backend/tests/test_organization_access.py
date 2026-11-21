@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.database import SessionLocal
 from app.models.models import OrganizationInvitation
 from main import app
+from tests.org_helpers import provision_owner_organization, unique_email
 
 
 client = TestClient(app)
@@ -19,20 +20,20 @@ def register(email: str) -> dict[str, str]:
     )
     assert response.status_code == 200, response.text
     token = response.json()["access_token"]
-    organizations = client.get(
-        "/organizations/",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert organizations.status_code == 200, organizations.text
-    organization_id = organizations.json()[0]["id"]
+    organization_id = provision_owner_organization(email)
     return {
         "Authorization": f"Bearer {token}",
         "X-Organization-ID": str(organization_id),
     }
 
 
-def unique_email(prefix: str) -> str:
-    return f"{prefix}_{uuid.uuid4().hex}@example.com"
+def register_account(email: str) -> dict[str, str]:
+    response = client.post(
+        "/auth/register",
+        json={"email": email, "password": PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def create_job(headers: dict[str, str], title: str = "Data Engineer") -> dict:
@@ -64,7 +65,7 @@ def invite_and_accept(
     )
     assert created.status_code == 201, created.text
 
-    invitee_headers = register(email)
+    invitee_headers = register_account(email)
     accepted = client.post(
         "/organizations/invitations/accept",
         json={"token": created.json()["token"]},
@@ -207,7 +208,11 @@ def test_membership_isolation_and_invitation_email_and_replay_checks():
     assert client.get(
         f"/organizations/{owner['X-Organization-ID']}/members",
         headers=other_user,
-    ).status_code == 404
+    ).status_code == 400
+    assert client.get(
+        f"/organizations/{owner['X-Organization-ID']}/members",
+        headers={"Authorization": other_user["Authorization"]},
+    ).status_code == 403
 
     invite = client.post(
         f"/organizations/{owner['X-Organization-ID']}/invitations",
@@ -259,3 +264,229 @@ def test_membership_isolation_and_invitation_email_and_replay_checks():
         headers=expired_user,
     )
     assert expired_accept.status_code == 400
+
+
+def test_invitation_member_lookup_treats_like_wildcards_literally():
+    owner = register(unique_email("wildcard_owner"))
+    organization_id = owner["X-Organization-ID"]
+    tag = uuid.uuid4().hex
+    # "_" and "%" are LIKE wildcards; existing members must not match unrelated invitees.
+    invite_and_accept(owner, f"wildx{tag}@example.com", "viewer")
+    invite_and_accept(owner, f"wildxy{tag}@example.com", "viewer")
+
+    for unrelated in (f"wild_{tag}@example.com", f"wild%{tag}@example.com"):
+        invited = client.post(
+            f"/organizations/{organization_id}/invitations",
+            json={"email": unrelated, "role": "viewer"},
+            headers=owner,
+        )
+        assert invited.status_code == 201, invited.text
+
+    # Mixed-case spelling of a real member is still an exact (case-insensitive) match.
+    duplicate_member = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": f"WildX{tag}@Example.COM", "role": "viewer"},
+        headers=owner,
+    )
+    assert duplicate_member.status_code == 409
+
+
+def test_percent_sign_member_is_matched_exactly_and_mixed_case_invite_is_accepted():
+    owner = register(unique_email("percent_owner"))
+    organization_id = owner["X-Organization-ID"]
+    tag = uuid.uuid4().hex
+    member_email = f"pct%{tag}@example.com"
+    invite_and_accept(owner, member_email, "recruiter")
+
+    # An address that a "%" wildcard would match must not conflict with the member.
+    other = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": f"pctZZ{tag}@example.com", "role": "viewer"},
+        headers=owner,
+    )
+    assert other.status_code == 201, other.text
+    again = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": member_email.upper(), "role": "viewer"},
+        headers=owner,
+    )
+    assert again.status_code == 409
+
+    # Invitation stored under normalized email can be accepted by the mixed-case spelling.
+    mixed = f"Mixed.{tag}@Example.com"
+    created = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": mixed, "role": "viewer"},
+        headers=owner,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["email"] == mixed.lower()
+    invitee = register(mixed)
+    accepted = client.post(
+        "/organizations/invitations/accept",
+        json={"token": created.json()["token"]},
+        headers=invitee,
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["role"] == "viewer"
+
+
+def test_admin_cannot_revoke_admin_invitations():
+    owner = register(unique_email("revoke_owner"))
+    admin = invite_and_accept(owner, unique_email("revoke_admin"), "admin")
+    organization_id = owner["X-Organization-ID"]
+
+    admin_invite = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": unique_email("pending_admin"), "role": "admin"},
+        headers=owner,
+    )
+    assert admin_invite.status_code == 201, admin_invite.text
+    recruiter_invite = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": unique_email("pending_recruiter"), "role": "recruiter"},
+        headers=admin,
+    )
+    assert recruiter_invite.status_code == 201, recruiter_invite.text
+
+    denied = client.delete(
+        f"/organizations/{organization_id}/invitations/{admin_invite.json()['id']}",
+        headers=admin,
+    )
+    assert denied.status_code == 403
+    assert client.delete(
+        f"/organizations/{organization_id}/invitations/{recruiter_invite.json()['id']}",
+        headers=admin,
+    ).status_code == 200
+    assert client.delete(
+        f"/organizations/{organization_id}/invitations/{admin_invite.json()['id']}",
+        headers=owner,
+    ).status_code == 200
+
+
+def test_organization_payloads_reject_unknown_fields():
+    from app.core.security import create_access_token, hash_password
+    from app.models.models import User
+
+    owner = register(unique_email("strict_owner"))
+    organization_id = owner["X-Organization-ID"]
+
+    platform_admin_email = unique_email("strict_platform_admin")
+    db = SessionLocal()
+    try:
+        db.add(
+            User(
+                email=platform_admin_email,
+                hashed_password=hash_password(PASSWORD),
+                is_active=True,
+                is_platform_admin=True,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+    platform_admin_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': platform_admin_email})}"
+    }
+
+    assert client.post(
+        "/organizations/",
+        json={"name": "Strict Org", "role": "owner"},
+        headers=platform_admin_headers,
+    ).status_code == 422
+    assert client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": unique_email("strict_invitee"), "role": "viewer", "organization_id": 1},
+        headers=owner,
+    ).status_code == 422
+
+    invite = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": unique_email("strict_accept"), "role": "viewer"},
+        headers=owner,
+    )
+    assert invite.status_code == 201, invite.text
+    invitee = register(invite.json()["email"])
+    role_choice = client.post(
+        "/organizations/invitations/accept",
+        json={"token": invite.json()["token"], "role": "admin"},
+        headers=invitee,
+    )
+    assert role_choice.status_code == 422
+
+
+def test_invitation_expiry_uses_configured_days(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "INVITE_DAYS", 2)
+    owner = register(unique_email("expiry_owner"))
+    before = datetime.now(timezone.utc)
+    invite = client.post(
+        f"/organizations/{owner['X-Organization-ID']}/invitations",
+        json={"email": unique_email("expiry_invitee"), "role": "viewer"},
+        headers=owner,
+    )
+    after = datetime.now(timezone.utc)
+    assert invite.status_code == 201, invite.text
+    expires_at = datetime.fromisoformat(invite.json()["expires_at"])
+    assert before + timedelta(days=2) <= expires_at <= after + timedelta(days=2)
+
+
+def test_recruiter_and_viewer_cannot_revoke_or_list_invitations():
+    owner = register(unique_email("rv_owner"))
+    recruiter = invite_and_accept(owner, unique_email("rv_recruiter"), "recruiter")
+    viewer = invite_and_accept(owner, unique_email("rv_viewer"), "viewer")
+    organization_id = owner["X-Organization-ID"]
+    invite = client.post(
+        f"/organizations/{organization_id}/invitations",
+        json={"email": unique_email("rv_pending"), "role": "viewer"},
+        headers=owner,
+    )
+    assert invite.status_code == 201, invite.text
+    url = f"/organizations/{organization_id}/invitations/{invite.json()['id']}"
+
+    for headers in (recruiter, viewer):
+        assert client.delete(url, headers=headers).status_code == 403
+        assert client.get(
+            f"/organizations/{organization_id}/invitations", headers=headers
+        ).status_code == 403
+        assert client.post(
+            f"/organizations/{organization_id}/invitations",
+            json={"email": unique_email("rv_new"), "role": "viewer"},
+            headers=headers,
+        ).status_code == 403
+    assert client.delete(url, headers=owner).status_code == 200
+
+
+def test_owner_can_revoke_any_invitation_and_revoked_token_is_unusable():
+    owner = register(unique_email("revoke_any_owner"))
+    organization_id = owner["X-Organization-ID"]
+    for role in ("admin", "recruiter", "viewer"):
+        invite = client.post(
+            f"/organizations/{organization_id}/invitations",
+            json={"email": unique_email(f"revoke_{role}"), "role": role},
+            headers=owner,
+        )
+        assert invite.status_code == 201, invite.text
+        assert client.delete(
+            f"/organizations/{organization_id}/invitations/{invite.json()['id']}",
+            headers=owner,
+        ).status_code == 200
+        invitee = register(invite.json()["email"])
+        assert client.post(
+            "/organizations/invitations/accept",
+            json={"token": invite.json()["token"]},
+            headers=invitee,
+        ).status_code == 400
+
+
+def test_invite_days_setting_must_be_positive_and_defaults_to_seven():
+    import pytest
+    from pydantic import ValidationError
+    from app.config import Settings
+
+    assert Settings.model_fields["INVITE_DAYS"].default == 7
+    for bad in (0, -1):
+        with pytest.raises(ValidationError):
+            Settings(INVITE_DAYS=bad)
+    assert Settings(INVITE_DAYS=3).INVITE_DAYS == 3

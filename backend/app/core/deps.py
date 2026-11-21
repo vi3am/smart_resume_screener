@@ -1,7 +1,9 @@
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+from app.core.security import normalize_email
 from app.database import get_db
 from app.models.models import User
 from app.config import settings
@@ -18,7 +20,17 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     except JWTError:
         raise credentials_exception
 
-    user = db.query(User).filter(User.email == email).first()
-    if user is None:
+    user = db.query(User).filter(func.lower(User.email) == normalize_email(email)).first()
+    if user is None or not user.is_active:
         raise credentials_exception
     return user
+
+
+def require_platform_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.is_platform_admin is not True:
+        raise HTTPException(
+            status_code=403,
+            detail="Platform administrator privileges are required",
+        )
+    return current_user
+

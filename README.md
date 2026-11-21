@@ -113,6 +113,7 @@ JWT_SECRET_KEY=replace-with-a-long-random-secret
 DATABASE_URL=postgresql://admin:change-me@localhost:5433/resume_screener
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
+INVITE_DAYS=7
 RESUME_RETENTION_DAYS=180
 RESUME_QUEUE_REDIS_URL=redis://localhost:6379/0
 RESUME_BATCH_MAX_FILES=100
@@ -276,11 +277,25 @@ jobs are returned as not found.
 | Recruiter | Read organization data; create/edit jobs; upload, reparse, and delete resumes; run scoring. Cannot delete jobs or manage members. |
 | Viewer | Read jobs, resumes, processing progress, and scoring results; filter and export a selected CSV shortlist. Cannot change data or run scoring. |
 
-Invitations are created by an owner or admin, expire after seven days, and can
+Invitations are created by an owner or admin, expire after `INVITE_DAYS` days (default 7; must be a positive integer), and can
 only be accepted by an account with the invited email address. Email delivery
 is not configured: the inviter shares the one-time token manually. Ownership
 transfer is not currently supported, and the owner cannot be removed or
 demoted.
+
+### Bootstrapping a Platform Admin
+
+Platform Admin is a user-level permission separate from organization roles (`owner`, `admin`, `recruiter`, `viewer`). Organization roles never grant Platform Admin privileges, and no public HTTP endpoint exists to grant them.
+
+To promote an existing active user account to Platform Admin from `backend/`, run:
+
+```sh
+.venv/bin/python -m app.promote_platform_admin --email admin@example.com
+```
+
+The command normalizes the email address, verifies that the account already exists and is active, refuses to create accounts automatically, and requires typing `yes` at an interactive confirmation prompt before saving the change.
+
+Creating an organization via `POST /organizations/` requires an active Platform Admin. The request accepts `{"name": "..."}` and an optional `"owner_email"` to assign an existing active user as the initial `owner`; when `"owner_email"` is omitted, the Platform Admin creator becomes the initial `owner`. Public registration (`POST /auth/register`) creates only an active user account with zero organization memberships; new users gain organization access by accepting an organization invitation or being assigned by a Platform Admin.
 
 ## Resume privacy and retention
 

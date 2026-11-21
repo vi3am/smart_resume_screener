@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.routers import auth, jobs, organizations, resumes, scoring, resume_batch
+from app.routers import auth, jobs, organization_requests, organizations, resumes, scoring, resume_batch
 from app.database import get_db
 
 
@@ -26,6 +26,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(organizations.router)
+app.include_router(organization_requests.router)
 app.include_router(jobs.router)
 app.include_router(resumes.router)
 app.include_router(scoring.router)

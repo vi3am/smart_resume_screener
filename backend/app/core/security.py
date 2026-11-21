@@ -6,6 +6,9 @@ from app.config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+def normalize_email(email: str) -> str:
+    return email.strip().lower()
+
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 

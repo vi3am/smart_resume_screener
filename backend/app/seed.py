@@ -14,8 +14,12 @@ from app.models.models import (
     Organization,
     OrganizationInvitation,
     OrganizationMembership,
+    OrganizationOwnershipRecovery,
+    OrganizationRequest,
     JobPosting,
     Resume,
+    ResumeBatch,
+    ResumeBatchItem,
     MatchScore,
     RefreshToken,
     ScoringRun,
@@ -35,13 +39,18 @@ def reset_data(db: Session) -> None:
             "to explicitly permit resetting this database."
         )
 
-    # Children first, to respect foreign keys before parents are removed.
+    # Children first, to respect foreign keys (including ON DELETE RESTRICT on
+    # organization_requests and organization_ownership_recoveries) before parents.
     db.query(ScoringResult).delete()
     db.query(ScoringRun).delete()
     db.query(MatchScore).delete()
+    db.query(ResumeBatchItem).delete()
+    db.query(ResumeBatch).delete()
     db.query(RefreshToken).delete()
     db.query(Resume).delete()
     db.query(JobPosting).delete()
+    db.query(OrganizationRequest).delete()
+    db.query(OrganizationOwnershipRecovery).delete()
     db.query(OrganizationMembership).delete()
     db.query(OrganizationInvitation).delete()
     db.query(Organization).delete()
@@ -119,3 +128,4 @@ if __name__ == "__main__":
         seed(db, recruiter_password)
     finally:
         db.close()
+

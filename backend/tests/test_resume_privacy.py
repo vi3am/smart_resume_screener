@@ -19,6 +19,7 @@ from app.services.resume_retention import (
     delete_expired_upload_files,
 )
 from main import app
+from tests.org_helpers import provision_owner_organization
 
 
 client = TestClient(app)
@@ -31,7 +32,11 @@ def register(email: str) -> dict[str, str]:
         json={"email": email, "password": PASSWORD},
     )
     assert response.status_code == 200, response.text
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+    org_id = provision_owner_organization(email)
+    return {
+        "Authorization": f"Bearer {response.json()['access_token']}",
+        "X-Organization-ID": str(org_id),
+    }
 
 
 def create_job(headers: dict[str, str]) -> int:

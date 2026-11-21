@@ -10,15 +10,21 @@ from app.database import Base
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
     role = Column(String, nullable=False, server_default="recruiter")
+    is_platform_admin = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     job_postings = relationship("JobPosting", back_populates="recruiter")
     refresh_tokens = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("uq_users_email_lower", func.lower(email), unique=True),
+    )
 
 
 class RefreshToken(Base):
@@ -41,6 +47,11 @@ class Organization(Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(160), nullable=False)
+    status = Column(String(16), nullable=False, default="active", server_default="active")
+    suspended_at = Column(DateTime(timezone=True), nullable=True)
+    suspended_by = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    reactivated_at = Column(DateTime(timezone=True), nullable=True)
+    reactivated_by = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -50,13 +61,109 @@ class Organization(Base):
         cascade="all, delete-orphan",
     )
 
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'suspended')",
+            name="ck_organizations_status",
+        ),
+        CheckConstraint(
+            "(status = 'active' AND suspended_at IS NULL AND suspended_by IS NULL) "
+            "OR (status = 'suspended' AND suspended_at IS NOT NULL AND suspended_by IS NOT NULL)",
+            name="ck_organizations_status_consistency",
+        ),
+    )
+
+
+class OrganizationOwnershipRecovery(Base):
+    __tablename__ = "organization_ownership_recoveries"
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    previous_owner_user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    new_owner_user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    recovered_by = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    reason = Column(Text, nullable=True)
+    recovered_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class OrganizationRequest(Base):
+    __tablename__ = "organization_requests"
+
+    id = Column(Integer, primary_key=True)
+    requested_by = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    organization_name = Column(String(160), nullable=False)
+    justification = Column(Text, nullable=True)
+    status = Column(String(16), nullable=False, default="pending", server_default="pending")
+    reviewed_by = Column(
+        Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    review_note = Column(Text, nullable=True)
+    cancelled_at = Column(DateTime(timezone=True), nullable=True)
+    organization_id = Column(
+        Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'cancelled')",
+            name="ck_org_requests_status",
+        ),
+        CheckConstraint(
+            "(status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL "
+            "AND cancelled_at IS NULL AND organization_id IS NULL) "
+            "OR (status = 'approved' AND reviewed_by IS NOT NULL AND reviewed_by <> requested_by "
+            "AND reviewed_at IS NOT NULL AND cancelled_at IS NULL AND organization_id IS NOT NULL) "
+            "OR (status = 'rejected' AND reviewed_by IS NOT NULL AND reviewed_by <> requested_by "
+            "AND reviewed_at IS NOT NULL AND cancelled_at IS NULL AND organization_id IS NULL) "
+            "OR (status = 'cancelled' AND reviewed_by IS NULL AND reviewed_at IS NULL "
+            "AND cancelled_at IS NOT NULL AND organization_id IS NULL)",
+            name="ck_org_requests_state_consistency",
+        ),
+        Index(
+            "uq_org_requests_pending_requester",
+            "requested_by",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "uq_org_requests_organization_id",
+            "organization_id",
+            unique=True,
+            postgresql_where=text("organization_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_org_requests_status_created",
+            "status",
+            created_at.desc(),
+            id.desc(),
+        ),
+        Index(
+            "ix_org_requests_requested_by_created",
+            "requested_by",
+            created_at.desc(),
+            id.desc(),
+        ),
+    )
+
 
 class OrganizationMembership(Base):
     __tablename__ = "organization_memberships"
 
     id = Column(Integer, primary_key=True)
     organization_id = Column(
-        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
     )
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     role = Column(String(16), nullable=False)
@@ -71,6 +178,12 @@ class OrganizationMembership(Base):
             "role IN ('owner', 'admin', 'recruiter', 'viewer')",
             name="ck_org_membership_role",
         ),
+        Index(
+            "uq_org_single_owner",
+            "organization_id",
+            unique=True,
+            postgresql_where=text("role = 'owner'"),
+        ),
     )
 
 
@@ -83,27 +196,47 @@ class OrganizationInvitation(Base):
     )
     email = Column(String(320), nullable=False)
     role = Column(String(16), nullable=False)
+    status = Column(String(16), nullable=False, default="pending", server_default="pending")
     token_hash = Column(String(64), nullable=False, unique=True)
     invited_by = Column(Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     accepted_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint(
             "role IN ('admin', 'recruiter', 'viewer')",
             name="ck_org_invitation_role",
         ),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'revoked', 'expired')",
+            name="ck_org_invitation_status",
+        ),
+        CheckConstraint(
+            "(status = 'pending' AND accepted_at IS NULL AND revoked_at IS NULL) "
+            "OR (status = 'accepted' AND accepted_at IS NOT NULL AND revoked_at IS NULL) "
+            "OR (status = 'revoked' AND revoked_at IS NOT NULL AND accepted_at IS NULL) "
+            "OR (status = 'expired' AND accepted_at IS NULL AND revoked_at IS NULL)",
+            name="ck_org_invitation_state_consistency",
+        ),
+        Index(
+            "uq_org_invitation_pending_email",
+            "organization_id",
+            func.lower(email),
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
     )
 
 
 class JobPosting(Base):
     __tablename__ = "job_postings"
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     organization_id = Column(
         Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    recruiter_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    recruiter_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
     required_skills = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
@@ -129,9 +262,12 @@ class JobPosting(Base):
 class Resume(Base):
     __tablename__ = "resumes"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     job_id = Column(Integer, ForeignKey("job_postings.id"), nullable=False)
     filename = Column(String, nullable=False)
+    # Legacy nullable column added in migration 2d5a8c1f4b7e; retained non-destructively
+    # so ORM metadata stays aligned with existing PostgreSQL schemas.
+    stored_filename = Column(String, nullable=True)
     raw_text = Column(Text, nullable=True)
     parsed_data = Column(Text, nullable=True)
     status = Column(String, nullable=False,server_default="processing")
@@ -144,6 +280,8 @@ class Resume(Base):
     
     __table_args__ = (
         CheckConstraint("status IN ('queued', 'processing', 'done', 'failed')", name="ck_resumes_status"),
+        Index("ix_resumes_job_id_status", "job_id", "status"),
+        Index("ix_resumes_uploaded_at", "uploaded_at"),
         Index(
             "uq_resumes_job_filename_active",
             "job_id",
@@ -158,11 +296,15 @@ class ResumeBatch(Base):
     __tablename__ = "resume_batches"
 
     id = Column(String(36), primary_key=True)
-    job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     job = relationship("JobPosting")
     items = relationship("ResumeBatchItem", back_populates="batch", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("ix_resume_batches_job_created", job_id, created_at.desc(), id.desc()),
+    )
 
 
 class ResumeBatchItem(Base):
@@ -185,13 +327,19 @@ class ResumeBatchItem(Base):
             "status IN ('queued', 'processing', 'done', 'failed')",
             name="ck_resume_batch_items_status",
         ),
+        Index(
+            "ix_resume_batch_items_active_status",
+            "status",
+            "id",
+            postgresql_where=text("status IN ('queued', 'processing')"),
+        ),
     )
 
 
 class MatchScore(Base):
     __tablename__ = "match_scores"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     resume_id = Column(Integer, ForeignKey("resumes.id"), unique=True, nullable=False)
     overall_score = Column(Float, nullable=False)
     skills_score = Column(Float, nullable=True)
@@ -205,18 +353,22 @@ class ScoringRun(Base):
     __tablename__ = "scoring_runs"
 
     id = Column(Integer, primary_key=True)
-    job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False)
     method = Column(String, nullable=False)
     weights = Column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     resume_count = Column(Integer, nullable=False, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        Index("ix_scoring_runs_job_id_id", job_id, id.desc()),
+    )
 
 
 class ScoringResult(Base):
     __tablename__ = "scoring_results"
 
     id = Column(Integer, primary_key=True)
-    scoring_run_id = Column(Integer, ForeignKey("scoring_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    scoring_run_id = Column(Integer, ForeignKey("scoring_runs.id", ondelete="CASCADE"), nullable=False)
     resume_id = Column(Integer, ForeignKey("resumes.id", ondelete="CASCADE"), nullable=False, index=True)
     skills_score = Column(Float, nullable=False)
     experience_score = Column(Float, nullable=False)
@@ -228,4 +380,5 @@ class ScoringResult(Base):
 
     __table_args__ = (
         UniqueConstraint("scoring_run_id", "resume_id", name="uq_scoring_results_run_resume"),
+        Index("ix_scoring_results_run_rank", scoring_run_id, overall_score.desc(), resume_id),
     )

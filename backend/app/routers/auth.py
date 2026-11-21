@@ -4,11 +4,13 @@ import secrets
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.deps import get_current_user
+from app.core.security import create_access_token, hash_password, normalize_email, verify_password
 from app.database import get_db
 from app.models.models import (
     Organization,
@@ -16,7 +18,14 @@ from app.models.models import (
     RefreshToken,
     User,
 )
-from app.schemas.auth import LogoutResponse, Token, UserCreate, UserLogin
+from app.schemas.auth import (
+    AuthMeOut,
+    AuthOrganizationOut,
+    LogoutResponse,
+    Token,
+    UserCreate,
+    UserLogin,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -69,29 +78,16 @@ def _revoke_family(db: Session, family_id: str, now: datetime) -> None:
 
 @router.post("/register", response_model=Token)
 def register(user: UserCreate, response: Response, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == user.email).first():
+    email = normalize_email(user.email)
+    if db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(400, "Email already registered")
     new_user = User(
-        email=user.email,
+        email=email,
         hashed_password=hash_password(user.password),
         full_name=user.full_name,
     )
     db.add(new_user)
     try:
-        db.flush()
-        organization_name = (
-            f"{user.full_name.strip()}'s workspace"
-            if user.full_name and user.full_name.strip()
-            else f"{user.email.split('@', 1)[0]}'s workspace"
-        )
-        organization = Organization(name=organization_name, created_by=new_user.id)
-        db.add(organization)
-        db.flush()
-        db.add(OrganizationMembership(
-            organization_id=organization.id,
-            user_id=new_user.id,
-            role="owner",
-        ))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -104,8 +100,9 @@ def register(user: UserCreate, response: Response, db: Session = Depends(get_db)
 
 @router.post("/login", response_model=Token)
 def login(credentials: UserLogin, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == credentials.email).first()
-    if not user or not verify_password(credentials.password, user.hashed_password):
+    email = normalize_email(credentials.email)
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    if not user or not verify_password(credentials.password, user.hashed_password) or not user.is_active:
         raise HTTPException(401, "Invalid credentials")
     pair = _issue_token_pair(db, user)
     db.commit()
@@ -138,8 +135,8 @@ def refresh_tokens(request: Request, response: Response, db: Session = Depends(g
         raise _invalid_refresh()
 
     user = db.query(User).filter(User.id == token_row.user_id).first()
-    if user is None:
-        token_row.revoked_at = now
+    if user is None or not user.is_active:
+        _revoke_family(db, token_row.family_id, now)
         db.commit()
         raise _invalid_refresh()
 
@@ -173,3 +170,31 @@ def logout(
         path="/auth",
     )
     return {"revoked": True}
+
+
+@router.get("/me", response_model=AuthMeOut)
+def get_me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(Organization.id, Organization.name, OrganizationMembership.role)
+        .join(
+            OrganizationMembership,
+            OrganizationMembership.organization_id == Organization.id,
+        )
+        .filter(OrganizationMembership.user_id == current_user.id)
+        .order_by(OrganizationMembership.id)
+        .all()
+    )
+    return AuthMeOut(
+        id=current_user.id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        is_active=current_user.is_active,
+        is_platform_admin=current_user.is_platform_admin,
+        organizations=[
+            AuthOrganizationOut(id=org_id, name=org_name, role=role)
+            for org_id, org_name, role in rows
+        ],
+    )

@@ -9,6 +9,7 @@ from app.services import resume_uploads
 from app.services.resume_processing import process_resume
 from app.services import scoring_runs as scoring_runs_service
 from main import app
+from tests.org_helpers import provision_owner_organization
 
 client = TestClient(app)
 
@@ -19,12 +20,13 @@ def register_user(email: str, password: str = "Test-Pass-123!"):
         json={"email": email, "password": password},
     )
     assert response.status_code == 200, response.text
-    return response.json()["access_token"]
+    org_id = provision_owner_organization(email)
+    return response.json()["access_token"], org_id
 
 
 def auth_headers(email: str, password: str = "Test-Pass-123!"):
-    token = register_user(email, password=password)
-    return {"Authorization": f"Bearer {token}"}
+    token, org_id = register_user(email, password=password)
+    return {"Authorization": f"Bearer {token}", "X-Organization-ID": str(org_id)}
 
 
 def create_job(headers, title: str = "Data Engineer", description: str = "Build and maintain ETL pipelines."):

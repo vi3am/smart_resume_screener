@@ -1,12 +1,17 @@
 from app.models.models import (
     JobPosting,
+    MatchScore,
     Organization,
     OrganizationInvitation,
     OrganizationMembership,
+    OrganizationOwnershipRecovery,
+    OrganizationRequest,
     RefreshToken,
     Resume,
     ResumeBatch,
     ResumeBatchItem,
+    ScoringResult,
+    ScoringRun,
     User,
 )
 
@@ -15,9 +20,14 @@ __all__ = [
     "Organization",
     "OrganizationMembership",
     "OrganizationInvitation",
+    "OrganizationOwnershipRecovery",
+    "OrganizationRequest",
     "JobPosting",
     "Resume",
     "ResumeBatch",
     "ResumeBatchItem",
+    "MatchScore",
+    "ScoringRun",
+    "ScoringResult",
     "RefreshToken",
 ]

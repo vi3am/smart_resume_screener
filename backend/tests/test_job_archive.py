@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.database import SessionLocal
 from app.models.models import Resume, ScoringResult, ScoringRun
 from main import app
+from tests.org_helpers import provision_owner_organization
 
 
 client = TestClient(app)
@@ -18,14 +19,10 @@ def register(email: str) -> dict[str, str]:
     )
     assert response.status_code == 200, response.text
     token = response.json()["access_token"]
-    organizations = client.get(
-        "/organizations/",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert organizations.status_code == 200, organizations.text
+    organization_id = provision_owner_organization(email)
     return {
         "Authorization": f"Bearer {token}",
-        "X-Organization-ID": str(organizations.json()[0]["id"]),
+        "X-Organization-ID": str(organization_id),
     }
 
 

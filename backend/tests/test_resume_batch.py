@@ -14,6 +14,7 @@ from app.services import parser
 from app.services.resume_processing import process_resume
 from app.services.scan_check import SCANNED_MESSAGE, ScannedPdfError
 from main import app
+from tests.org_helpers import provision_owner_organization
 
 client = TestClient(app)
 PASSWORD = "Test-Pass-123!"
@@ -23,7 +24,8 @@ CV_TEXT = "Alex Example knows Python well and has experience building services. 
 def make_job():
     email = f"batch_{uuid.uuid4().hex}@example.com"
     token = client.post("/auth/register", json={"email": email, "password": PASSWORD}).json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    org_id = provision_owner_organization(email)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-ID": str(org_id)}
     job = client.post("/jobs/", headers=headers, json={
         "title": "Test Role", "description": "Test description for batch uploads.",
         "required_skills": ["python"], "min_years_experience": 0, "min_education_level": "high_school",

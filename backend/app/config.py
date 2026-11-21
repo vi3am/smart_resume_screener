@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    INVITE_DAYS: int = Field(default=7, gt=0)
     RESUME_RETENTION_DAYS: int = Field(default=180, gt=0)
     RESUME_QUEUE_REDIS_URL: str = "redis://localhost:6379/0"
     RESUME_QUEUE_NAME: str = "resume-processing"
