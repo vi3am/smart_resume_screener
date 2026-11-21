@@ -1,7 +1,8 @@
 import pytest
 
 from app.schemas.resume import ResumeSkillsUpdate
-from app.services.skill_dictionary import extract_skills, normalize_skill_list
+from app.services.scoring import match_skills
+from app.services.skill_dictionary import canonical_skill, extract_skills, normalize_skill_list
 
 
 def test_aliases_are_canonicalized_case_insensitively_and_deduplicated():
@@ -41,3 +42,124 @@ def test_skill_update_accepts_empty_list_and_rejects_invalid_entries():
         ResumeSkillsUpdate(skills=["x" * 81])
     with pytest.raises(ValueError):
         ResumeSkillsUpdate(skills=["Python"] * 51)
+
+
+def test_nodejs_is_recognized_without_false_javascript_match():
+    prose_skills = extract_skills(
+        "Experience\nBuilt backend APIs with Node.js and deployed them with Docker."
+    )
+    assert prose_skills == ["Node.js", "Docker"]
+
+    section_skills = extract_skills("Skills\nNode.js, NodeJS, Node")
+    assert section_skills == ["Node.js"]
+
+
+def test_html5_and_css3_normalize_to_canonical_skills_without_duplicates():
+    assert extract_skills("Experience\nBuilt responsive interfaces using HTML5 and CSS3.") == [
+        "HTML",
+        "CSS",
+    ]
+    assert extract_skills("Skills\nHTML5, CSS3, HTML, CSS") == ["HTML", "CSS"]
+
+    matched, missing = match_skills(["HTML", "CSS"], "Experience\nSemantic HTML5/CSS3 layouts.")
+    assert matched == ["HTML", "CSS"]
+    assert missing == []
+
+
+def test_k8s_normalizes_to_canonical_kubernetes():
+    assert canonical_skill("k8s") == "Kubernetes"
+    assert extract_skills("Experience\nOperated production workloads on K8s and Docker.") == [
+        "Docker",
+        "Kubernetes",
+    ]
+    assert extract_skills("Skills\nK8s, Kubernetes") == ["Kubernetes"]
+
+
+def test_cpp_csharp_and_dotnet_remain_distinguishable_and_preserve_symbols():
+    assert extract_skills("Experience\nBuilt low-latency trading engines in C++.") == ["C++"]
+    assert extract_skills("Experience\nBuilt enterprise APIs in C#/.NET and DotNet.") == [
+        "C#",
+        ".NET",
+    ]
+    assert extract_skills("Skills\nC++, C#, .NET") == ["C++", "C#", ".NET"]
+
+
+def test_reactjs_normalizes_to_react_without_duplicates_or_false_javascript():
+    assert canonical_skill("React.js") == "React"
+    assert canonical_skill("ReactJS") == "React"
+    assert extract_skills("Experience\nBuilt single-page apps with React.js and TypeScript.") == [
+        "TypeScript",
+        "React",
+    ]
+    assert extract_skills("Skills\nReact.js, ReactJS, React") == ["React"]
+
+
+def test_common_backend_and_database_stack_skills_are_extracted_and_normalized():
+    text = (
+        "Experience\n"
+        "Developed APIs with FastAPI and Django using PostgreSQL, MySQL, and "
+        "Microsoft SQL Server (MSSQL). Packaged services with Docker on Amazon Web Services. "
+        "Frontend code used JS and TS."
+    )
+    extracted = extract_skills(text)
+    for expected in (
+        "JavaScript",
+        "TypeScript",
+        "PostgreSQL",
+        "MySQL",
+        "Microsoft SQL Server",
+        "Docker",
+        "AWS",
+        "FastAPI",
+        "Django",
+    ):
+        assert expected in extracted
+
+
+def test_alphanumeric_custom_skills_and_blank_line_inside_skill_section():
+    skills = extract_skills(
+        "Technical Skills\n"
+        "OAuth2, AWS S3, Vue 3, HTTP/2\n"
+        "\n"
+        "Kubernetes, Redis\n"
+        "Experience\n"
+        "Built microservices."
+    )
+    assert "OAuth2" in skills
+    assert "AWS S3" in skills
+    assert "Vue 3" in skills
+    assert "HTTP/2" in skills
+    assert "Kubernetes" in skills
+    assert "Redis" in skills
+
+
+def test_file_extensions_and_other_js_frameworks_do_not_produce_false_js_or_ts():
+    text = (
+        "Experience\n"
+        "Updated index.js, styles.css, index.html, and config.ts for Next.js and Vue.js projects."
+    )
+    assert extract_skills(text) == []
+
+
+def test_unrelated_substrings_domains_and_ordinary_words_do_not_match():
+    text = (
+        "Experience\n"
+        "Traversed every node in a binary tree; strive to excel at reactive communication; "
+        "managed GitHub repositories and digital assets; net worth calculator at "
+        "https://example.net and alice@company.net; rejected C+++, C##, C#dev, and C++foo."
+    )
+    assert extract_skills(text) == []
+
+
+def test_ordinary_punctuation_numbers_and_unrelated_abbreviations_do_not_become_skills():
+    skills_from_section = extract_skills(
+        "Skills\n---, ..., 2020-2024, 12345, (notes), [draft], C++, .NET"
+    )
+    assert skills_from_section == ["C++", ".NET"]
+
+    skills_from_prose = extract_skills(
+        "Experience\nMeasured 500 ml samples and 20 ms latency; reviewed js and ts notes "
+        "with AS and MS codes."
+    )
+    assert skills_from_prose == []
+

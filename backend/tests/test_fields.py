@@ -1,3 +1,4 @@
+import pytest
 from datetime import date
 
 from app.services.fields import education_levels, years_of_experience
@@ -92,3 +93,77 @@ def test_education_section_still_reports_completed_and_in_progress_degrees():
     )
 
     assert education_levels(text) == ("high_school", "bachelor")
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Education\nGraduated as Valedictorian, 2022", (None, None)),
+        ("Education\nWorked as teaching assistant\nHigh School Diploma", ("high_school", None)),
+        ("Experience\nServed as lead developer using MS Office", (None, None)),
+        ("Education\nMS Word certificate, 2023", (None, None)),
+        ("Skills\nMS Office, MS Word, MS Excel, MS SQL Server", (None, None)),
+        ("Education\nCompleted coursework in MS, 2021", (None, None)),
+        ("Education\nJackson, MS — High School Diploma", ("high_school", None)),
+        ("Education\n50 ms latency benchmark as a student", (None, None)),
+        ("Education\nMs. Jane Doe, Advisor", (None, None)),
+        ("Education\nSubmitted A.S.A.P. to N.A.S.A. program", (None, None)),
+        ("Education\nNo programming work described in web labs", (None, None)),
+        ("S U M M A R Y\nSoftware engineer", (None, None)),
+    ],
+)
+def test_education_rejects_common_word_and_acronym_false_positives(text, expected):
+    assert education_levels(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Education\nAssociate Degree in Software Development",
+        "Education\nAssociate's Degree, Computer Science",
+        "Education\nAssociate of Science in Information Technology",
+        "Education\nAssociate of Arts in Business",
+        "Education\nAssociate of Applied Science in Cybersecurity",
+        "Education\nAssociate Diploma in Web Development",
+        "Education\nHigher National Diploma in Computing",
+        "Education\nHND in Software Engineering",
+        "Education\nA.S. in Computer Science",
+        "Education\nA.A. in Business Administration",
+        "Education\nA.A.S. in Network Technology",
+        "Education\nAS in Computer Science",
+        "Education\nAA in Liberal Arts",
+        "Education\nAAS in Information Technology",
+        "Education\nAS Degree, Computer Science",
+    ],
+)
+def test_education_recognizes_legitimate_associate_degrees(text):
+    assert education_levels(text) == ("associate", None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Education\nMaster of Science in Computer Science",
+        "Education\nMaster's Degree in Data Science",
+        "Education\nMaster of Arts in Economics",
+        "Education\nMasters in Software Engineering",
+        "Education\nM.S. in Computer Science",
+        "Education\nM.S. Computer Science, State University",
+        "Education\nM.S., Data Science",
+        "Education\nMS in Computer Science",
+        "Education\nMS of Data Science",
+        "Education\nMS Degree in Information Systems",
+        "Education\nM.A. in Economics",
+        "Education\nMA in Design",
+        "Education\nMSc in Artificial Intelligence",
+        "Education\nM.Sc. in Machine Learning",
+        "Education\nMBA, Business Administration",
+        "Education\nM.B.A., Finance",
+        "Education\nMEng in Electrical Engineering",
+        "Education\nM.Tech in Information Technology",
+        "Education\nM.Ed. in Curriculum Design",
+        "Education\nM.Phil. in Statistics",
+    ],
+)
+def test_education_recognizes_legitimate_master_degrees(text):
+    assert education_levels(text) == ("master", None)

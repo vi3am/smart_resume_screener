@@ -91,16 +91,26 @@ def years_of_experience(text: str, as_of: date | None = None) -> float:
 _PATTERNS = [
     ("phd", re.compile(r"(?i:\bph\.?\s?d\b|\bdoctorate\b|\bdoctoral\b)")),
     ("master", re.compile(
-        r"(?i:\bmaster(?:'s|’s|s)?\s+(?:degree|of|in)\b|"
-        r"\bM\.?\s?(?:Sc|S|A|BA|Ed|Eng|Tech|Phil)|\bMBA)\b")),
+        r"(?i:\bmaster(?:'s|’s|s)?\s+(?:degree|of|in)\b)"
+        r"|\bM\.?\s?(?:Sc|SC|BA|Ed|ED|Eng|ENG|Tech|TECH|Phil|PHIL)\b"
+        r"|(?<![A-Za-z0-9.])M\.B\.A\.?(?![A-Za-z0-9.])|\bMBA\b"
+        r"|(?<![A-Za-z0-9.])M\.\s?(?:S|A)\.?(?![A-Za-z0-9.])"
+        r"|\bM[SA]\s+(?i:degree|of|in)\b")),
     ("bachelor", re.compile(
-        r"(?i:\bbachelor(?:'s|’s|s)?\b|"
-        r"B\.?\s?(?:A|Sc|S|Ed|Eng|Tech|BA|Com|CA)|LLB)\b")),
+        r"(?i:\bbachelor(?:'s|’s|s)?\b)"
+        r"|\bB\.?\s?(?:Sc|SC|Ed|ED|Eng|ENG|Tech|TECH|BA|Com|COM|CA)\b"
+        r"|(?<![A-Za-z0-9.])(?:B\.B\.A|B\.C\.A|LL\.B)\.?(?![A-Za-z0-9.])|\bLLB\b"
+        r"|(?<![A-Za-z0-9.])B\.\s?(?:A|S)\.?(?![A-Za-z0-9.])"
+        r"|\bB[AS]\s+(?i:degree|of|in)\b")),
     ("associate", re.compile(
-        r"(?i:\bassociate(?:'s|’s)?\s+(?:degree|of|in)\b|"
-        r"\bhigher national diploma\b|\b(?:A\.?A\.?S?\.?|A\.?S\.?|HND)\b)\b")),
+        r"(?i:\bassociate(?:'s|’s|s)?\s+(?:degree|diploma|of|in)\b"
+        r"|\bhigher national diploma\b)"
+        r"|\bHND\b"
+        r"|(?<![A-Za-z0-9.])A\.\s?A\.\s?S\.?(?![A-Za-z0-9.])"
+        r"|(?<![A-Za-z0-9.])A\.\s?(?:A|S)\.?(?![A-Za-z0-9.])"
+        r"|\b(?:AAS|AA|AS)\s+(?i:degree|of|in)\b")),
     ("high_school", re.compile(
-        r"(?i:\bhigh\s*school\b|\bbaccalaureate\b|\bsecondary school\b|\bGED\b)")),
+        r"(?i:\bhigh\s*school\b|\bbaccalaureate\b|\bsecondary school\b)|\bGED\b")),
 ]
 _STANDALONE = {"master": "master", "masters": "master",
             "bachelor": "bachelor", "bachelors": "bachelor", "phd": "phd"}

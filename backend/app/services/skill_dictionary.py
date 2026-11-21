@@ -7,31 +7,34 @@ SKILL_ALIASES: dict[str, tuple[str, ...]] = {
     "Java": (),
     "JavaScript": ("JS",),
     "TypeScript": ("TS",),
-    "React": (),
-    "Node.js": ("Node",),
+    "React": ("React.js", "ReactJS"),
+    "Node.js": ("NodeJS", "Node js", "Node"),
     "Flutter": (),
     "Firebase": (),
     "LangChain": (),
     "Pinecone": (),
     "Kotlin": (),
     "REST API": ("RESTful API", "REST APIs", "RESTful APIs"),
-    "C#": (),
+    "C#": ("C Sharp",),
     "C++": (),
-    ".NET": (),
+    ".NET": ("DotNet",),
     "Laravel": (),
     "SQL": (),
     "PostgreSQL": ("Postgres",),
+    "MySQL": (),
+    "Microsoft SQL Server": ("SQL Server", "MS SQL Server", "MSSQL", "MS SQL"),
     "Docker": (),
+    "Kubernetes": ("K8s",),
     "AWS": ("Amazon Web Services",),
     "Machine Learning": ("ML",),
     "Data Analysis": (),
-    "HTML": (),
-    "CSS": (),
+    "HTML": ("HTML5",),
+    "CSS": ("CSS3",),
     "FastAPI": (),
     "Django": (),
     "Flask": (),
     "Git": (),
-    "Excel": ("Microsoft Excel",),
+    "Excel": ("Microsoft Excel", "MS Excel"),
     "Microsoft Office": ("MS Office", "Microsoft Word", "MS Word"),
     "Power BI": (),
     "Tableau": (),
@@ -99,22 +102,42 @@ _SKILL_SECTION_ONLY = {
     "Problem Solving", "Critical Thinking", "Project Management",
     "Customer Service", "Public Speaking",
 }
+# Aliases that remain valid in labelled Skills sections and manual normalization,
+# but are too ambiguous to match in unrestricted prose (e.g. "binary tree node").
+_PROSE_EXCLUDED_ALIASES = frozenset({"node"})
+# Short abbreviations / ordinary-word skills that require specific casing in prose
+# so ordinary text (e.g. "500 ml", "excel at work") does not produce false matches.
+_CASE_SENSITIVE_PROSE_PATTERNS: dict[str, str] = {
+    "JS": r"JS",
+    "TS": r"TS",
+    "ML": r"ML",
+    "Excel": r"(?:Excel|EXCEL)",
+}
+_YEAR_OR_LONG_NUMBER = re.compile(r"^\d{2,}$")
+_ALPHA_RE = re.compile(r"[a-z]")
 _CASEFOLD_ALIASES = {
     alias.casefold(): canonical
     for canonical, aliases in SKILL_ALIASES.items()
     for alias in (canonical, *aliases)
 }
 SKILL_TERMS = frozenset(_CASEFOLD_ALIASES)
+
+
+def _build_term_pattern(term: str) -> re.Pattern[str]:
+    if term in _CASE_SENSITIVE_PROSE_PATTERNS:
+        body = _CASE_SENSITIVE_PROSE_PATTERNS[term]
+        flags = 0
+    else:
+        body = re.escape(term)
+        flags = re.IGNORECASE
+    return re.compile(rf"(?<![\w.]){body}(?![\w+#])", flags)
+
+
 _DICTIONARY_PATTERNS = [
-    (
-        canonical,
-        re.compile(
-            rf"(?<!\w){re.escape(term)}(?!\w)",
-            re.IGNORECASE,
-        ),
-    )
+    (canonical, _build_term_pattern(term))
     for canonical, aliases in SKILL_ALIASES.items()
     for term in (canonical, *aliases)
+    if term.casefold() not in _PROSE_EXCLUDED_ALIASES
 ]
 
 
@@ -152,8 +175,18 @@ def _split_items(line: str) -> list[str]:
 def _plausible_custom_skill(item: str) -> bool:
     if len(item) > 80 or item.endswith((".", "!", "?")):
         return False
-    words = re.findall(r"[a-z0-9+#.]+", item.casefold())
-    if not words or len(words) > 5 or any(any(char.isdigit() for char in word) for word in words):
+    if (
+        (item.startswith("(") and item.endswith(")"))
+        or (item.startswith("[") and item.endswith("]"))
+    ):
+        return False
+    lowered = item.casefold()
+    if not _ALPHA_RE.search(lowered):
+        return False
+    words = re.findall(r"[a-z0-9+#.]+", lowered)
+    if not words or len(words) > 5:
+        return False
+    if any(_YEAR_OR_LONG_NUMBER.fullmatch(word) for word in words):
         return False
     word_set = set(words)
     return not (word_set & _NON_SKILL_WORDS) and words[0] not in _SENTENCE_STARTS
@@ -162,26 +195,35 @@ def _plausible_custom_skill(item: str) -> bool:
 def _skill_section_items(text: str) -> list[str]:
     items: list[str] = []
     capturing = False
+    blank_streak = 0
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped:
             if capturing:
-                break
+                blank_streak += 1
+                if blank_streak >= 2:
+                    break
             continue
         heading = _SKILL_SECTION.match(stripped)
         if heading:
             capturing = True
+            blank_streak = 0
             if heading.group(1):
                 items.extend(_split_items(heading.group(1)))
             continue
         if capturing:
             normalized_heading = re.sub(r"[:\-–—]+$", "", stripped).strip().casefold()
             if normalized_heading in _SECTION_HEADINGS or any(
-                normalized_heading.startswith(f"{heading} ")
-                for heading in _SECTION_HEADINGS
+                normalized_heading.startswith(f"{section} ")
+                for section in _SECTION_HEADINGS
             ):
                 break
-            items.extend(_split_items(stripped))
+            line_items = _split_items(stripped)
+            if blank_streak > 0:
+                if not any(_plausible_custom_skill(item) for item in line_items):
+                    break
+                blank_streak = 0
+            items.extend(line_items)
     return items
 
 
