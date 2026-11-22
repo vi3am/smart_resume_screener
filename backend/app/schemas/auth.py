@@ -60,13 +60,12 @@ class UserLogin(BaseModel):
         return _validate_password_length(v)
 
 class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     email: EmailStr
     full_name: str | None
     role: str
-
-    class Config:
-        from_attributes = True
 
 class Token(BaseModel):
     access_token: str

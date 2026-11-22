@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core.education import EducationLevel
 
 
@@ -31,6 +31,8 @@ class JobCreate(BaseModel):
 
 
 class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     organization_id: int
     title: str
@@ -41,9 +43,6 @@ class JobOut(BaseModel):
     is_archived: bool = False
     recruiter_id: int
     created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class JobArchiveUpdate(BaseModel):

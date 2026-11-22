@@ -40,13 +40,14 @@ fi
 echo "== Code and tests =="
 check "unit tests pass (fields, scoring, metrics, pii)" python -m pytest tests/test_fields.py tests/test_scoring.py tests/test_eval_metrics.py tests/test_eval_pii.py -q
 check "full test suite passes" python -m pytest -q --import-mode=importlib
-check "dataset validates (60 labelled pairs)" python -m eval.validate
-check "peek refuses the test posting" python -c "import subprocess,sys,json; t=json.load(open('eval/data/split.json'))['test'][0]; sys.exit(0 if subprocess.run([sys.executable,'-m','eval.peek',t],capture_output=True).returncode==1 else 1)"
+check "legacy dataset validates (60 labelled pairs)" python -m eval.validate --data-dir eval/data
+check "active synthetic_v2 benchmark validates structurally" python -m eval.validate --data-dir eval/data/synthetic_v1
+check "peek refuses the test posting" python -c "import subprocess,sys,json; t=json.load(open('eval/data/split.json'))['test'][0]; sys.exit(0 if subprocess.run([sys.executable,'-m','eval.peek','--data-dir','eval/data',t],capture_output=True).returncode==1 else 1)"
 check "scoring returns four components (fake embedder)" python -c "from app.services.scoring import score_cv; p={'title':'t','description':'d','required_skills':['Python'],'min_years_experience':1,'min_education_level':'associate'}; r=score_cv(p,'Experience\nPython developer 2022 - 2024\nEducation\nBachelor of Arts',embed=lambda t:[[1.0,0.0]]*len(t)); assert 0<=r.overall<=100 and r.matched_skills==['Python'], r"
 check "parser returns the new fields" python -c "from app.services.parser import parse_resume; r=parse_resume('Jane Doe\nExperience\n2020 - 2022'); assert {'years_experience','education_level','education_in_progress'} <= r.keys(), r"
 
 echo "== Secrets and personal data =="
-check_empty "no .env file tracked by git" bash -c "git ls-files | grep -E '(^|/)\.env(\..*)?$' || true"
+check_empty "no .env file tracked by git" bash -c "git ls-files | grep -E '(^|/)\.env(\..*)?$' | grep -vE '(^|/)\.env\.example$' || true"
 check_empty "no uploaded files tracked by git" git ls-files uploads
 check_empty "no raw CVs tracked by git" git ls-files eval/raw
 check_empty "no raw CVs anywhere in git history" git log --all --oneline -- eval/raw

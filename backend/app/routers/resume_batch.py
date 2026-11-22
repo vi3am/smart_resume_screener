@@ -18,13 +18,18 @@ from app.services.resume_uploads import retry_resume_batch_item, submit_resume_b
 router = APIRouter(prefix="/jobs/{job_id}/resumes", tags=["resumes"])
 
 
-def _batch_out(db: Session, batch: ResumeBatch) -> ResumeBatchOut:
-    items = (
-        db.query(ResumeBatchItem)
-        .filter(ResumeBatchItem.batch_id == batch.id)
-        .order_by(ResumeBatchItem.id)
-        .all()
-    )
+def _batch_out(
+    db: Session,
+    batch: ResumeBatch,
+    items: list[ResumeBatchItem] | None = None,
+) -> ResumeBatchOut:
+    if items is None:
+        items = (
+            db.query(ResumeBatchItem)
+            .filter(ResumeBatchItem.batch_id == batch.id)
+            .order_by(ResumeBatchItem.id)
+            .all()
+        )
     counts = {
         state: sum(1 for item in items if item.status == state)
         for state in ("queued", "processing", "done", "failed")
@@ -107,7 +112,20 @@ def list_resume_batches(
         .limit(limit)
         .all()
     )
-    return [_batch_out(db, batch) for batch in batches]
+    if not batches:
+        return []
+    batch_ids = [batch.id for batch in batches]
+    all_items = (
+        db.query(ResumeBatchItem)
+        .filter(ResumeBatchItem.batch_id.in_(batch_ids))
+        .order_by(ResumeBatchItem.id)
+        .all()
+    )
+    items_by_batch: dict[str, list[ResumeBatchItem]] = {batch_id: [] for batch_id in batch_ids}
+    for item in all_items:
+        if item.batch_id in items_by_batch:
+            items_by_batch[item.batch_id].append(item)
+    return [_batch_out(db, batch, items=items_by_batch[batch.id]) for batch in batches]
 
 
 @router.get("/batches/{batch_id}", response_model=ResumeBatchOut)
