@@ -1,516 +1,651 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import AppShell from "../components/AppShell";
-import ResumeBatchProgress from "../components/ResumeBatchProgress";
-import client from "../api/client";
-import { getErrorMessage } from "../api/errorMessage";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
-  MAX_RESUME_BATCH_BYTES,
-  MAX_RESUME_FILE_BYTES,
-  MAX_RESUME_UPLOAD_FILES,
-} from "../utils/uploadLimits";
-import { markScoringStale } from "../utils/scoringState";
-import { useOrganization } from "../context/OrganizationContext";
-
-const educationLabel = (value) => ({ high_school: "High school", associate: "Associate", bachelor: "Bachelor’s", master: "Master’s", phd: "PhD" }[value] || value || "Not detected");
-const jobFormValues = (value) => ({
-  title: value.title,
-  description: value.description,
-  required_skills: value.required_skills || [],
-  min_years_experience: value.min_years_experience,
-  min_education_level: value.min_education_level,
-});
-
-const educationSummary = (parsed) => {
-  const completed = educationLabel(parsed.education_level);
-  const inProgress = parsed.education_in_progress;
-  if (!inProgress) return completed;
-  const progressLabel = `${educationLabel(inProgress)} in progress`;
-  return parsed.education_level ? `${completed} · ${progressLabel}` : progressLabel;
-};
-
-function ResumeCard({
-  resume,
-  canWrite,
-  savingSkills,
-  actionsDisabled,
-  onSaveSkills,
-  resumeText,
-  loadingResumeText,
-  onViewResumeText,
-}) {
-  const parsed = resume.parsed_data || {};
-  const parsedSkills = Array.isArray(parsed.skills) ? parsed.skills : [];
-  const skillsText = parsedSkills.join("\n");
-  const [editingSkills, setEditingSkills] = useState(false);
-  const [skillsDraft, setSkillsDraft] = useState("");
-  const [showResumeText, setShowResumeText] = useState(false);
-
-  const saveSkills = async () => {
-    const saved = await onSaveSkills(
-      resume,
-      skillsDraft.split("\n").map((skill) => skill.trim()).filter(Boolean),
-    );
-    if (saved) setEditingSkills(false);
-  };
-
-  return (
-    <article className="candidate-card">
-      <div className="candidate-avatar">{(parsed.name || resume.filename || "?").slice(0, 1).toUpperCase()}</div>
-      <div className="candidate-main">
-        <div className="candidate-heading"><div><h3>{parsed.name || "Name not detected"}</h3><p>{resume.filename}</p></div></div>
-        <div className="candidate-contact">
-          <span>{parsed.email ? `✉ ${parsed.email}` : "Email not detected"}</span>
-          <span>{parsed.phone ? `⌕ ${parsed.phone}` : "Phone not detected"}</span>
-        </div>
-        <div className="candidate-facts"><span>{parsed.years_experience != null ? `${parsed.years_experience} yrs experience` : "Experience not detected"}</span><span>{educationSummary(parsed)}</span></div>
-        {resume.status === "done" && (
-          <div className="resume-text-review">
-            <button
-              type="button"
-              className="button button-secondary button-small"
-              onClick={async () => {
-                if (resumeText) {
-                  setShowResumeText((visible) => !visible);
-                  return;
-                }
-                if (await onViewResumeText(resume)) setShowResumeText(true);
-              }}
-              disabled={loadingResumeText}
-              aria-expanded={Boolean(resumeText && showResumeText)}
-            >
-              {loadingResumeText
-                ? "Loading resume text…"
-                : showResumeText ? "Hide extracted CV text" : "View extracted CV text"}
-            </button>
-            <p className="candidate-contact">The uploaded original is deleted after processing; this is the text extracted from it.</p>
-            {resumeText && showResumeText && (
-              <pre className="resume-extracted-text" aria-label={`Extracted text from ${resume.filename}`}>{resumeText}</pre>
-            )}
-          </div>
-        )}
-        <div className="resume-skill-review">
-          <div className="resume-skill-heading">
-            <strong>Extracted skills</strong>
-            {parsed.skills_reviewed && <span className="skill-review-status">Recruiter reviewed</span>}
-          </div>
-          {parsedSkills.length > 0
-            ? <div className="skill-list">{parsedSkills.slice(0, 6).map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}{parsedSkills.length > 6 && <span className="skill-more">+{parsedSkills.length - 6}</span>}</div>
-            : <p className="candidate-contact">{parsed.skills_reviewed ? "No skills listed after review" : "No skills detected"}</p>}
-          {canWrite && resume.status === "done" && (
-            editingSkills
-              ? <div className="resume-skill-editor">
-                <label className="field-label">One skill per line
-                  <textarea rows={4} maxLength={4096} value={skillsDraft} onChange={(event) => setSkillsDraft(event.target.value)} />
-                </label>
-                <div className="resume-skill-edit-actions">
-                  <button type="button" className="button button-secondary button-small" onClick={() => { setSkillsDraft(skillsText); setEditingSkills(false); }} disabled={actionsDisabled}>Cancel</button>
-                  <button type="button" className="button button-primary button-small" onClick={saveSkills} disabled={actionsDisabled}>{savingSkills ? "Saving…" : "Save skills"}</button>
-                </div>
-              </div>
-              : <button type="button" className="button button-secondary button-small" onClick={() => { setSkillsDraft(skillsText); setEditingSkills(true); }} disabled={actionsDisabled}>Review/edit skills</button>
-          )}
-        </div>
-        {resume.failure_reason && <p className="candidate-failure">{resume.failure_reason}</p>}
-      </div>
-      <span className={`status-pill status-${resume.status}`}>{resume.status === "done" ? "Ready" : resume.status === "failed" ? "Needs attention" : "Processing"}</span>
-    </article>
-  );
-}
+  FiArchive,
+  FiArrowLeft,
+  FiBriefcase,
+  FiCpu,
+  FiEdit2,
+  FiFileText,
+  FiRefreshCw,
+  FiRotateCcw,
+  FiTrash2,
+  FiUploadCloud,
+} from "react-icons/fi";
+import { extractApiError } from "../api/errorMessage.js";
+import { deleteJob, getJob, setJobArchived } from "../api/jobsApi.js";
+import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
+import JobResumesSection from "../components/resumes/JobResumesSection.jsx";
+import JobScreeningSection from "../components/screening/JobScreeningSection.jsx";
+import Badge from "../components/ui/Badge.jsx";
+import Button from "../components/ui/Button.jsx";
+import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
+import EmptyState from "../components/ui/EmptyState.jsx";
+import Skeleton from "../components/ui/Skeleton.jsx";
+import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
+import { useOrganization } from "../hooks/useOrganization.js";
+import {
+  formatExperienceRequirement,
+  formatJobDate,
+  formatJobEducationLabel,
+} from "../utils/jobDomain.js";
+import { canDeleteJobs, canWriteJobs, isReadOnlyOrg } from "../utils/rolePermissions.js";
 
 export default function JobDetailPage() {
   const { jobId } = useParams();
-  return <JobDetailContent key={jobId} jobId={jobId} />;
-}
-
-function JobDetailContent({ jobId }) {
-  const { activeOrganization } = useOrganization();
-  const canWrite = ["owner", "admin", "recruiter"].includes(activeOrganization?.role);
-  const canDeleteJob = ["owner", "admin"].includes(activeOrganization?.role);
-  const fileInput = useRef(null);
-  const [job, setJob] = useState(null);
-  const [resumes, setResumes] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState([]);
-  const [uploadProgress, setUploadProgress] = useState("");
-  const [uploadBatches, setUploadBatches] = useState([]);
-  const [batchHistoryError, setBatchHistoryError] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [editingJob, setEditingJob] = useState(false);
-  const [savingJob, setSavingJob] = useState(false);
-  const [jobForm, setJobForm] = useState(null);
-  const [resumeActionId, setResumeActionId] = useState(null);
-  const [resumeTextById, setResumeTextById] = useState({});
-  const [loadingResumeTextId, setLoadingResumeTextId] = useState(null);
-  const [deletingJob, setDeletingJob] = useState(false);
-  const [archivingJob, setArchivingJob] = useState(false);
-  const [candidateQuery, setCandidateQuery] = useState("");
-  const [candidateStatus, setCandidateStatus] = useState("all");
+  const location = useLocation();
   const navigate = useNavigate();
+  const orgContext = useOrganization();
+  const { activeOrganizationId, isActiveOrgSuspended } = orgContext;
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([client.get(`/jobs/${jobId}`), client.get(`/jobs/${jobId}/resumes/`)])
-      .then(([jobResponse, resumeResponse]) => {
-        if (!active) return;
-        setJob(jobResponse.data);
-        setResumes(resumeResponse.data);
-        setError("");
-      })
-      .catch((requestError) => {
-        const detail = requestError.response?.data?.detail;
-        if (active) setError(typeof detail === "string" ? detail : "Could not load this role.");
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [jobId]);
-
-  useEffect(() => {
-    let active = true;
-    client.get(`/jobs/${jobId}/resumes/batches`)
-      .then(({ data }) => {
-        if (active) {
-          setUploadBatches((current) => {
-            const merged = [
-              ...data,
-              ...current.filter((batch) => !data.some((item) => item.batch_id === batch.batch_id)),
-            ];
-            return merged
-              .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
-              .slice(0, 10);
-          });
-          setBatchHistoryError("");
-        }
-      })
-      .catch((requestError) => {
-        if (active) {
-          setBatchHistoryError(getErrorMessage(requestError, "Could not load previous resume batches."));
-        }
-      });
-    return () => { active = false; };
-  }, [jobId]);
-
-  const addFiles = (event) => {
-    const files = Array.from(event.target.files || []);
-    if (files.length === 0) return;
-    setError("");
-    setNotice("");
-    const accepted = [];
-    const rejected = [];
-    for (const file of files) {
-      const extension = file.name.split(".").pop()?.toLowerCase();
-      if (!["pdf", "docx"].includes(extension)) rejected.push(`${file.name}: choose a PDF or DOCX file.`);
-      else if (file.size > MAX_RESUME_FILE_BYTES) rejected.push(`${file.name}: larger than the 5 MiB limit.`);
-      else accepted.push({ file, selected: true });
-    }
-    const known = new Set(selectedFiles.map(({ file }) => `${file.name}:${file.size}:${file.lastModified}`));
-    const additions = accepted.filter(({ file }) => {
-      const key = `${file.name}:${file.size}:${file.lastModified}`;
-      if (known.has(key)) return false;
-      known.add(key);
-      return true;
-    });
-    const remainingSlots = MAX_RESUME_UPLOAD_FILES - selectedFiles.length;
-    if (additions.length > remainingSlots) {
-      rejected.push(`Choose no more than ${MAX_RESUME_UPLOAD_FILES} files at a time.`);
-    }
-    let queuedBytes = selectedFiles.reduce((total, item) => total + item.file.size, 0);
-    const additionsToQueue = [];
-    for (const item of additions.slice(0, remainingSlots)) {
-      if (queuedBytes + item.file.size > MAX_RESUME_BATCH_BYTES) {
-        rejected.push(`${item.file.name}: adding it would exceed the 100 MiB batch limit.`);
-        continue;
-      }
-      queuedBytes += item.file.size;
-      additionsToQueue.push(item);
-    }
-    if (additionsToQueue.length) {
-      setSelectedFiles((current) => [...current, ...additionsToQueue]);
-    }
-    setError(rejected.join(" "));
-    event.target.value = "";
-  };
-
-  const uploadSelected = async () => {
-    const filesToUpload = selectedFiles.filter(({ selected }) => selected).map(({ file }) => file);
-    if (filesToUpload.length === 0) return;
-    setError("");
-    setNotice("");
-    setUploading(true);
-    setUploadProgress(`Uploading ${filesToUpload.length} file${filesToUpload.length === 1 ? "" : "s"}…`);
-    const body = new FormData();
-    filesToUpload.forEach((file) => body.append("files", file));
-    try {
-      const response = await client.post(`/jobs/${jobId}/resumes/batch`, body);
-      const batch = response.data;
-      setUploadBatches((current) => [batch, ...current.filter((item) => item.batch_id !== batch.batch_id)].slice(0, 10));
-      setSelectedFiles((current) => current.filter(({ file }) => !filesToUpload.includes(file)));
-      if (batch.queued + batch.processing + batch.done > 0) {
-        markScoringStale(jobId);
-        setNotice(`${filesToUpload.length} file${filesToUpload.length === 1 ? " was" : "s were"} accepted for processing. The ranking will need to be refreshed.`);
-      }
-      try {
-        const resumeResponse = await client.get(`/jobs/${jobId}/resumes/`);
-        setResumes(resumeResponse.data);
-      } catch {
-        setError("Uploads were accepted, but the resume list could not be refreshed.");
-      }
-    } catch (requestError) {
-      const detail = requestError.response?.data?.detail;
-      setError(typeof detail === "string" ? detail : "Could not upload the selected resumes.");
-    } finally {
-      setUploading(false);
-      setUploadProgress("");
-    }
-  };
-
-  const toggleFile = (file, selected) => setSelectedFiles((current) => current.map((item) => item.file === file ? { ...item, selected } : item));
-  const allFilesSelected = selectedFiles.length > 0 && selectedFiles.every(({ selected }) => selected);
-
-  const saveJob = async (event) => {
-    event.preventDefault();
-    setError("");
-    setNotice("");
-    setSavingJob(true);
-    try {
-      const { data } = await client.put(`/jobs/${jobId}`, {
-        ...jobForm,
-        title: jobForm.title.trim(),
-        description: jobForm.description.trim(),
-        required_skills: jobForm.required_skills.split(",").map((skill) => skill.trim()).filter(Boolean),
-        min_years_experience: Number(jobForm.min_years_experience),
-      });
-      setJob(data);
-      setEditingJob(false);
-      markScoringStale(jobId);
-      setNotice("Job requirements updated. Run scoring again to refresh the ranking.");
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, "Could not update this role."));
-    } finally {
-      setSavingJob(false);
-    }
-  };
-
-  const reparseResume = async (resume) => {
-    if (!window.confirm(`Reparse ${resume.filename}? The current ranking will need to be refreshed.`)) return;
-    setError("");
-    setNotice("");
-    setResumeActionId(resume.id);
-    try {
-      const { data: reparsed } = await client.post(`/jobs/${jobId}/resumes/${resume.id}/reparse`);
-      setResumes((current) => current.map((item) => item.id === resume.id ? reparsed : item));
-      markScoringStale(jobId);
-      setNotice(`${resume.filename} was reparsed. Run scoring again to refresh the ranking.`);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, `Could not reparse ${resume.filename}.`));
-    } finally {
-      setResumeActionId(null);
-    }
-  };
-
-  const saveResumeSkills = async (resume, skills) => {
-    setError("");
-    setNotice("");
-    setResumeActionId(resume.id);
-    try {
-      const { data: updated } = await client.put(`/jobs/${jobId}/resumes/${resume.id}/skills`, { skills });
-      setResumes((current) => current.map((item) => item.id === resume.id ? updated : item));
-      markScoringStale(jobId);
-      setNotice(`Skills for ${resume.filename} were saved. Run scoring again to refresh the ranking.`);
-      return true;
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, `Could not save skills for ${resume.filename}.`));
-      return false;
-    } finally {
-      setResumeActionId(null);
-    }
-  };
-
-  const viewResumeText = async (resume) => {
-    setError("");
-    setLoadingResumeTextId(resume.id);
-    try {
-      const { data } = await client.get(`/jobs/${jobId}/resumes/${resume.id}/text`);
-      setResumeTextById((current) => ({ ...current, [resume.id]: data.text }));
-      return true;
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, `Could not load extracted text for ${resume.filename}.`));
-      return false;
-    } finally {
-      setLoadingResumeTextId(null);
-    }
-  };
-
-  const deleteResume = async (resume) => {
-    if (!window.confirm(`Permanently delete ${resume.filename} and its extracted data?`)) return;
-    setError("");
-    setNotice("");
-    setResumeActionId(resume.id);
-    try {
-      await client.delete(`/jobs/${jobId}/resumes/${resume.id}`);
-      setResumes((current) => current.filter((item) => item.id !== resume.id));
-      markScoringStale(jobId);
-      setNotice(`${resume.filename} and its extracted data were deleted.`);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, `Could not delete ${resume.filename}.`));
-    } finally {
-      setResumeActionId(null);
-    }
-  };
-
-  const deleteJob = async () => {
-    if (!window.confirm(`Delete the job "${job.title}"? This action cannot be undone.`)) return;
-    setError("");
-    setDeletingJob(true);
-    try {
-      await client.delete(`/jobs/${jobId}`);
-      localStorage.removeItem(`scoring-stale:${jobId}`);
-      navigate("/", { replace: true });
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, "Could not delete this job. Delete its resumes first."));
-    } finally {
-      setDeletingJob(false);
-    }
-  };
-
-  const toggleJobArchived = async () => {
-    setError("");
-    setNotice("");
-    setArchivingJob(true);
-    try {
-      const { data: updatedJob } = await client.patch(`/jobs/${jobId}/archive`, {
-        is_archived: !job.is_archived,
-      });
-      setJob(updatedJob);
-      setNotice(updatedJob.is_archived ? "Role archived. It remains available in the Archived roles list." : "Role restored to Open roles.");
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, "Could not update this role’s archive status."));
-    } finally {
-      setArchivingJob(false);
-    }
-  };
-
-  if (loading) return <AppShell><div className="loading-card"><span className="spinner" />Loading role…</div></AppShell>;
-  if (!job) return <AppShell><div className="empty-state compact"><h2>Role not found</h2><p>{error || "This job posting may have been removed."}</p><Link className="button button-secondary" to="/">Back to workspace</Link></div></AppShell>;
-
-  const completed = resumes.filter((resume) => resume.status === "done").length;
-  const failed = resumes.filter((resume) => resume.status === "failed").length;
-  const visibleResumes = resumes.filter((resume) => {
-    const parsed = resume.parsed_data || {};
-    const query = candidateQuery.trim().toLowerCase();
-    const searchable = [parsed.name, resume.filename, parsed.email, ...(parsed.skills || [])]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return (!query || searchable.includes(query))
-      && (candidateStatus === "all" || resume.status === candidateStatus);
+  const [reloadToken, setReloadToken] = useState(0);
+  const fetchKey = `${activeOrganizationId ?? "none"}:${jobId ?? "none"}:${reloadToken}`;
+  const [jobState, setJobState] = useState({
+    key: null,
+    job: null,
+    error: "",
+    notFound: false,
   });
-  return (
-    <AppShell>
-      <div className="page-breadcrumb"><Link to="/">Workspace</Link><span>/</span><span>{job.title}</span></div>
-      <section className="job-hero">
-        <div className="job-hero-content"><div className="job-title-line"><span className="role-icon large">{job.title.slice(0, 1).toUpperCase()}</span><div><p className="eyebrow">ROLE WORKSPACE <span className={job.is_archived ? "archived-dot" : "green-dot"} /> {job.is_archived ? "ARCHIVED" : "OPEN"}</p><h1>{job.title}</h1></div>{canWrite && <button type="button" className="button button-secondary job-archive-button" onClick={toggleJobArchived} disabled={archivingJob}>{archivingJob ? "Saving…" : job.is_archived ? "Unarchive role" : "Archive role"}</button>}{canWrite && <button
-          type="button"
-          className="button button-secondary job-edit-button"
-          onClick={() => {
-            setJobForm({ ...jobFormValues(job), required_skills: (job.required_skills || []).join(", ") });
-            setEditingJob(true);
-          }}
-        >
-          Edit role
-        </button>}</div><p className="job-description">{job.description}</p><div className="job-requirements"><span>◷ {job.min_years_experience}+ years</span><span>⌂ {educationLabel(job.min_education_level)}</span>{job.required_skills?.length > 0 && <span>✳ {job.required_skills.length} required skills</span>}</div>{job.required_skills?.length > 0 && <div className="skill-list job-skills">{job.required_skills.map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}</div>}</div>
-        <div className="job-stats"><div><strong>{resumes.length}</strong><span>Total resumes</span></div><div><strong>{completed}</strong><span>Ready to review</span></div>{failed > 0 && <div className="job-stat-attention"><strong>{failed}</strong><span>Need attention</span></div>}</div>
-      </section>
 
-      <nav className="job-section-nav" aria-label="Role sections">
-        <a href="#candidates" className="active">Candidates <span>{resumes.length}</span></a>
-        <Link to={`/jobs/${jobId}/results`}>Scoring &amp; shortlist <span>→</span></Link>
-      </nav>
+  const [statusNotice, setStatusNotice] = useState(() =>
+    typeof location.state?.jobNotice === "string" ? location.state.jobNotice : "",
+  );
+  const [actionError, setActionError] = useState("");
+  const [archiving, setArchiving] = useState(false);
 
-      {editingJob && (
-        <form className="panel job-form" onSubmit={saveJob}>
-          <div className="panel-heading"><div><p className="eyebrow">EDIT ROLE</p><h2>Update job requirements</h2></div></div>
-          <div className="form-grid">
-            <label className="field-label field-span">Job title<input required maxLength={160} value={jobForm.title} onChange={(event) => setJobForm({ ...jobForm, title: event.target.value })} /></label>
-            <label className="field-label field-span">Job description<textarea required rows={5} value={jobForm.description} onChange={(event) => setJobForm({ ...jobForm, description: event.target.value })} /></label>
-            <label className="field-label field-span">Required skills <span className="optional">comma separated</span><input value={jobForm.required_skills} onChange={(event) => setJobForm({ ...jobForm, required_skills: event.target.value })} /></label>
-            <label className="field-label">Minimum experience <span className="optional">years</span><input type="number" min="0" max="50" value={jobForm.min_years_experience} onChange={(event) => setJobForm({ ...jobForm, min_years_experience: event.target.value })} /></label>
-            <label className="field-label">Minimum education<select value={jobForm.min_education_level} onChange={(event) => setJobForm({ ...jobForm, min_education_level: event.target.value })}><option value="high_school">High school</option><option value="associate">Associate</option><option value="bachelor">Bachelor’s</option><option value="master">Master’s</option><option value="phd">PhD</option></select></label>
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState("overview");
+
+  const [sharedResumesState, setSharedResumesState] = useState({
+    scopeKey: null,
+    items: [],
+  });
+  const [resumeMutationVersion, setResumeMutationVersion] = useState(0);
+  const [selectedResumeState, setSelectedResumeState] = useState({
+    scopeKey: null,
+    id: null,
+  });
+
+  const jobScopeKey = `${activeOrganizationId ?? "none"}:${jobId ?? "none"}`;
+  const sharedResumesLoaded = sharedResumesState.scopeKey === jobScopeKey;
+  const sharedResumes = sharedResumesLoaded ? sharedResumesState.items : [];
+  const selectedResumeId =
+    selectedResumeState.scopeKey === jobScopeKey ? selectedResumeState.id : null;
+
+  const handleResumesLoaded = useCallback(
+    (items) => {
+      setSharedResumesState({
+        scopeKey: jobScopeKey,
+        items: Array.isArray(items) ? items : [],
+      });
+    },
+    [jobScopeKey],
+  );
+
+  const handleResumeMutated = useCallback(() => {
+    setResumeMutationVersion((version) => version + 1);
+  }, []);
+
+  const handleSelectResumeId = useCallback(
+    (nextId) => {
+      setSelectedResumeState({ scopeKey: jobScopeKey, id: nextId });
+    },
+    [jobScopeKey],
+  );
+
+  const loading = jobState.key !== fetchKey;
+  const job = jobState.key === fetchKey ? jobState.job : null;
+  const loadError = jobState.key === fetchKey ? jobState.error : "";
+  const notFound = jobState.key === fetchKey ? jobState.notFound : false;
+
+  const writable = canWriteJobs(orgContext);
+  const deletable = canDeleteJobs(orgContext);
+  const readOnly = isReadOnlyOrg(orgContext);
+
+  useEffect(() => {
+    const { consumed, nextState } = consumeOneTimeLocationFlag(
+      location.state,
+      "jobNotice",
+    );
+    if (consumed) {
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: nextState,
+      });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
+
+  useEffect(() => {
+    if (!activeOrganizationId) return undefined;
+    let cancelled = false;
+
+    getJob(jobId)
+      .then((data) => {
+        if (cancelled) return;
+        setJobState({ key: fetchKey, job: data, error: "", notFound: false });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        const parsed = extractApiError(error, "Unable to load this job posting.");
+        const isMissing = parsed.status === 404 || error?.message === "Invalid job ID.";
+        setJobState({
+          key: fetchKey,
+          job: null,
+          error: parsed.message,
+          notFound: isMissing,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeOrganizationId, jobId, fetchKey]);
+
+  async function handleToggleArchive() {
+    if (!job || !writable || archiving) return;
+    setArchiving(true);
+    setActionError("");
+
+    const nextArchived = !job.is_archived;
+
+    try {
+      const updated = await setJobArchived(job.id, nextArchived);
+      setJobState({ key: fetchKey, job: updated, error: "", notFound: false });
+      setStatusNotice(
+        updated.is_archived
+          ? "Job posting archived. You can unarchive it at any time."
+          : "Job posting restored to active status.",
+      );
+    } catch (error) {
+      const parsed = extractApiError(
+        error,
+        nextArchived
+          ? "Unable to archive this job posting."
+          : "Unable to unarchive this job posting.",
+      );
+      setActionError(parsed.message);
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!job || !deletable || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+      await deleteJob(job.id);
+      setDeleteDialogOpen(false);
+      navigate("/jobs", {
+        replace: true,
+        state: { jobDeletedTitle: job.title },
+      });
+    } catch (error) {
+      const parsed = extractApiError(
+        error,
+        "Unable to delete this job posting right now.",
+      );
+      setDeleteError(parsed.message);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-4 w-36" label="Loading job details" />
+        <Skeleton className="h-8 w-80 max-w-full" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 surface-card p-6 space-y-4">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+            <Skeleton className="h-4 w-2/3" />
           </div>
-          <div className="form-actions"><button type="button" className="button button-secondary" onClick={() => setEditingJob(false)} disabled={savingJob}>Cancel</button><button type="submit" className="button button-primary" disabled={savingJob}>{savingJob ? "Saving…" : "Save role"}</button></div>
-        </form>
+          <div className="surface-card p-6 space-y-4">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="space-y-6">
+        <Link
+          to="/jobs"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors min-h-9"
+        >
+          <FiArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to job postings
+        </Link>
+        <EmptyState
+          icon={FiBriefcase}
+          title="Job posting not found"
+          description="This job posting does not exist in the selected organization or may have been deleted."
+          action={
+            <Button as={Link} to="/jobs" variant="secondary">
+              Return to job postings
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (loadError || !job) {
+    return (
+      <div className="space-y-6">
+        <Link
+          to="/jobs"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors min-h-9"
+        >
+          <FiArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to job postings
+        </Link>
+        <GlobalNoticeBanner
+          variant="error"
+          title="Unable to load job posting"
+          message={loadError || "The job posting could not be retrieved."}
+          action={
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setReloadToken((token) => token + 1)}
+            >
+              <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const requiredSkills = Array.isArray(job.required_skills) ? job.required_skills : [];
+  const completedResumesCount = sharedResumes.filter((item) => item?.status === "done").length;
+
+  const workspaceTabs = [
+    {
+      id: "overview",
+      label: "Overview & criteria",
+      icon: FiFileText,
+      count: null,
+    },
+    {
+      id: "resumes",
+      label: "Resumes",
+      icon: FiUploadCloud,
+      count: sharedResumesLoaded ? sharedResumes.length : null,
+    },
+    {
+      id: "screening",
+      label: "Screening & ranking",
+      icon: FiCpu,
+      count: sharedResumesLoaded && completedResumesCount > 0 ? completedResumesCount : null,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <Link
+          to="/jobs"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors min-h-8"
+        >
+          <FiArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to job postings
+        </Link>
+
+        {/* Unified Job Hero Header, Criteria Baseline & Section Tabs */}
+        <div className="surface-card overflow-hidden">
+          <div className="p-5 sm:p-6 border-b border-line flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight break-words">
+                  {job.title}
+                </h1>
+                <Badge variant={job.is_archived ? "neutral" : "success"} dot>
+                  {job.is_archived ? "Archived" : "Active"}
+                </Badge>
+              </div>
+              <p className="text-xs text-ink-muted tabular-nums">
+                Position <span className="font-mono text-ink-secondary">#{job.id}</span> · Created{" "}
+                {formatJobDate(job.created_at)}
+              </p>
+            </div>
+
+            {(writable || deletable) && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {writable && (
+                  <>
+                    <Button
+                      as={Link}
+                      to={`/jobs/${job.id}/edit`}
+                      variant="secondary"
+                      size="sm"
+                    >
+                      <FiEdit2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={archiving}
+                      loadingLabel={job.is_archived ? "Unarchiving..." : "Archiving..."}
+                      onClick={handleToggleArchive}
+                    >
+                      {job.is_archived ? (
+                        <FiRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <FiArchive className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {job.is_archived ? "Unarchive" : "Archive"}
+                    </Button>
+                  </>
+                )}
+                {deletable && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteError("");
+                      setDeleteDialogOpen(true);
+                    }}
+                  >
+                    <FiTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <dl className="px-5 py-3.5 bg-surface-subtle/45 border-b border-line grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <dt className="text-[11px] font-semibold text-ink-muted">Experience baseline</dt>
+              <dd className="mt-0.5 font-semibold text-ink">
+                {formatExperienceRequirement(job.min_years_experience)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold text-ink-muted">Education baseline</dt>
+              <dd className="mt-0.5 font-semibold text-ink">
+                {formatJobEducationLabel(job.min_education_level)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold text-ink-muted">Required skills</dt>
+              <dd className="mt-0.5 font-semibold text-ink tabular-nums">
+                {requiredSkills.length} {requiredSkills.length === 1 ? "skill" : "skills"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold text-ink-muted">Scoring model</dt>
+              <dd className="mt-0.5 font-mono text-ink-secondary">
+                hybrid_v2
+              </dd>
+            </div>
+          </dl>
+
+          <div
+            role="tablist"
+            aria-label="Job workspace sections"
+            className="px-4 sm:px-5 bg-surface flex items-center gap-1 overflow-x-auto"
+          >
+            {workspaceTabs.map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeWorkspaceTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`job-workspace-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`job-workspace-panel-${tab.id}`}
+                  onClick={() => setActiveWorkspaceTab(tab.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+                    selected
+                      ? "border-brand text-brand"
+                      : "border-transparent text-ink-secondary hover:text-ink"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                  {tab.count !== null && (
+                    <span
+                      className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        selected
+                          ? "bg-brand-soft text-brand"
+                          : "bg-surface-subtle text-ink-muted"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {statusNotice && (
+        <GlobalNoticeBanner
+          variant="success"
+          message={statusNotice}
+          onDismiss={() => setStatusNotice("")}
+        />
       )}
 
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {notice && <div className="alert alert-success" role="status">{notice}<button className="alert-close" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button></div>}
+      {actionError && (
+        <GlobalNoticeBanner
+          variant="error"
+          title="Action failed"
+          message={actionError}
+          onDismiss={() => setActionError("")}
+        />
+      )}
 
-      <section className="candidate-section" id="candidates">
-        <div className="section-heading candidate-section-heading"><div><p className="eyebrow">CANDIDATE PIPELINE</p><h2>Resumes</h2><p>{canWrite ? "Upload English text-based PDF or DOCX; scanned PDFs require optional OCR enabled on the worker. Up to 100 files per batch, 5 MiB each (100 MiB total)." : "You have read-only access to this candidate pipeline."}</p></div><div className="candidate-actions">{canWrite && <><input ref={fileInput} className="visually-hidden" type="file" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={addFiles} disabled={uploading} /><button className="button button-secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>＋ Choose resumes</button><button className="button button-primary" onClick={uploadSelected} disabled={uploading || !selectedFiles.some(({ selected }) => selected)}>{uploading ? <><span className="spinner small light-spinner" /> Uploading…</> : <>↑ Upload selected{selectedFiles.some(({ selected }) => selected) ? ` (${selectedFiles.filter(({ selected }) => selected).length})` : ""}</>}</button></>}<Link className="button button-secondary" to={`/jobs/${jobId}/results`}>View ranking <span aria-hidden="true">→</span></Link>{canDeleteJob && <button type="button" className="button button-danger" onClick={deleteJob} disabled={deletingJob}>{deletingJob ? "Deleting…" : "Delete role"}</button>}</div></div>
-        {selectedFiles.length > 0 && <div className="upload-queue" aria-label="Files selected for upload"><div className="upload-queue-heading"><strong>{selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"} ready</strong><label><input type="checkbox" checked={allFilesSelected} onChange={(event) => setSelectedFiles((current) => current.map((item) => ({ ...item, selected: event.target.checked })))} disabled={uploading} /> Select all</label></div>{selectedFiles.map(({ file, selected }) => <label className="upload-file-row" key={`${file.name}:${file.size}:${file.lastModified}`}><input type="checkbox" checked={selected} onChange={(event) => toggleFile(file, event.target.checked)} disabled={uploading} /><span className="upload-file-name">{file.name}</span><span className="upload-file-size">{(file.size / (1024 * 1024)).toFixed(2)} MB</span></label>)}</div>}
-        {uploadProgress && <p className="upload-progress" role="status">{uploadProgress}</p>}
-        {batchHistoryError && <p className="alert alert-error" role="alert">{batchHistoryError}</p>}
-        {uploadBatches.map((batch) => <ResumeBatchProgress
-          key={batch.batch_id}
-          jobId={jobId}
-          initialBatch={batch}
-          canRetry={canWrite}
-          onComplete={async () => {
-            markScoringStale(jobId);
-            try {
-              const { data } = await client.get(`/jobs/${jobId}/resumes/`);
-              setResumes(data);
-            } catch {
-              setError("Resume processing finished, but the resume list could not be refreshed.");
-            }
-          }}
-        />)}
-        <div className="ranking-note"><span>ⓘ</span><span>This system supports shortlisting using consistent, predefined criteria; it does not make hiring decisions. You make the final decision. A match score compares available resume information with this role and is not a conclusion about the candidate’s overall ability. This system has not been evaluated for fairness.</span></div>
-        {resumes.length === 0 ? <div className="empty-state resume-empty"><div className="upload-illustration">↑</div><h3>No resumes yet</h3><p>{canWrite ? "Add up to 100 English text-based PDF or DOCX files per batch, each no larger than 5 MiB. Scanned PDFs require optional OCR enabled on the worker." : "No resumes have been added to this role yet."}</p>{canWrite && <button className="button button-primary" onClick={() => fileInput.current?.click()}>Choose resumes <span aria-hidden="true">→</span></button>}</div> : (
-          <>
-          <div className="candidate-filters pipeline-filters">
-            <label>Search candidates<input type="search" value={candidateQuery} onChange={(event) => setCandidateQuery(event.target.value)} placeholder="Name, filename, email, or skill" /></label>
-            <label>Processing status<select value={candidateStatus} onChange={(event) => setCandidateStatus(event.target.value)}><option value="all">All statuses</option><option value="done">Ready to review</option><option value="processing">Processing</option><option value="queued">Queued</option><option value="failed">Needs attention</option></select></label>
-            <span className="filter-result-count">Showing {visibleResumes.length} of {resumes.length}</span>
+      {readOnly && !isActiveOrgSuspended && (
+        <GlobalNoticeBanner
+          variant="info"
+          title="Read-only view"
+          message="Your current role can inspect this job posting, while editing, archiving, and deleting are disabled."
+        />
+      )}
+
+      {/* Tab 1: Overview & Criteria */}
+      <div
+        id="job-workspace-panel-overview"
+        role="tabpanel"
+        aria-labelledby="job-workspace-tab-overview"
+        className={activeWorkspaceTab === "overview" ? "space-y-6" : "hidden"}
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div className="lg:col-span-2 space-y-6 min-w-0">
+            <section
+              className="surface-card p-5 sm:p-6 space-y-3"
+              aria-labelledby="job-description-heading"
+            >
+              <h2 id="job-description-heading" className="text-sm font-semibold text-ink">
+                Job description
+              </h2>
+              <p className="text-sm text-ink-secondary whitespace-pre-wrap break-words leading-relaxed">
+                {job.description}
+              </p>
+            </section>
+
+            <section
+              className="surface-card p-5 sm:p-6 space-y-3"
+              aria-labelledby="job-skills-heading"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 id="job-skills-heading" className="text-sm font-semibold text-ink">
+                  Required skills
+                </h2>
+                <span className="text-xs text-ink-muted tabular-nums">
+                  {requiredSkills.length} {requiredSkills.length === 1 ? "skill" : "skills"}
+                </span>
+              </div>
+
+              {requiredSkills.length === 0 ? (
+                <p className="text-sm text-ink-muted">
+                  No specific required skills have been listed for this role.
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-2">
+                  {requiredSkills.map((skill) => (
+                    <li key={skill} className="max-w-full">
+                      <Badge variant="brand" className="max-w-full whitespace-normal break-words">
+                        {skill}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
-          {visibleResumes.length === 0 ? <div className="empty-state filtered-empty"><h3>No candidates match these filters</h3><p>Try another search or choose a different processing status.</p></div> : <div className="candidate-list">{visibleResumes.map((resume) => (
-            <div className="candidate-card-wrap" key={resume.id}>
-              <ResumeCard
-                resume={resume}
-                canWrite={canWrite}
-                savingSkills={resumeActionId === resume.id}
-                actionsDisabled={resumeActionId !== null}
-                onSaveSkills={saveResumeSkills}
-                resumeText={resumeTextById[resume.id]}
-                loadingResumeText={loadingResumeTextId === resume.id}
-                onViewResumeText={viewResumeText}
-              />
-              <div className="candidate-card-actions">
-                {canWrite && resume.status === "done" && (
-                  <button
-                    type="button"
-                    className="button button-secondary button-small"
-                    onClick={() => reparseResume(resume)}
-                    disabled={resumeActionId !== null}
-                  >
-                    {resumeActionId === resume.id ? "Working…" : "Reparse"}
-                  </button>
-                )}
-                {canWrite && <button
+
+          <aside className="space-y-4">
+            <div
+              className="surface-card p-5 sm:p-6 space-y-5"
+              aria-labelledby="job-readiness-heading"
+            >
+              <div className="space-y-1.5">
+                <h2 id="job-readiness-heading" className="text-sm font-semibold text-ink">
+                  Candidate screening &amp; pipeline readiness
+                </h2>
+                <p className="text-xs text-ink-secondary leading-relaxed">
+                  {sharedResumesLoaded
+                    ? `${sharedResumes.length} candidate ${sharedResumes.length === 1 ? "resume" : "resumes"} uploaded (${completedResumesCount} completed and eligible for hybrid_v2 scoring).`
+                    : "Upload PDF or DOCX resumes and run hybrid_v2 screening to evaluate ranked candidate score breakdowns."}
+                </p>
+              </div>
+
+              {sharedResumesLoaded && (
+                <dl className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-lg bg-surface-subtle/75 px-3 py-2.5">
+                    <dt className="text-[11px] font-semibold text-ink-muted">Uploaded resumes</dt>
+                    <dd className="mt-1 text-lg font-bold font-display text-ink tabular-nums">
+                      {sharedResumes.length}
+                    </dd>
+                  </div>
+                  <div className="rounded-lg bg-brand-soft/65 px-3 py-2.5">
+                    <dt className="text-[11px] font-semibold text-brand">Ready to score</dt>
+                    <dd className="mt-1 text-lg font-bold font-display text-brand tabular-nums">
+                      {completedResumesCount}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <Button
                   type="button"
-                  className="button button-danger button-small"
-                  onClick={() => deleteResume(resume)}
-                  disabled={resumeActionId !== null}
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setActiveWorkspaceTab("screening")}
+                  className="w-full justify-between"
                 >
-                  {resumeActionId === resume.id ? "Working…" : "Delete"}
-                </button>}
+                  <span className="inline-flex items-center gap-2">
+                    <FiCpu className="h-4 w-4" aria-hidden="true" />
+                    Candidate screening &amp; ranking
+                  </span>
+                  {sharedResumesLoaded && (
+                    <span className="text-[11px] font-semibold text-white/90 tabular-nums">
+                      {completedResumesCount} eligible
+                    </span>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setActiveWorkspaceTab("resumes")}
+                  className="w-full justify-between"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <FiUploadCloud className="h-4 w-4 text-brand" aria-hidden="true" />
+                    Upload &amp; manage resumes
+                  </span>
+                  {sharedResumesLoaded && (
+                    <span className="text-[11px] font-semibold text-ink-muted tabular-nums">
+                      {sharedResumes.length}
+                    </span>
+                  )}
+                </Button>
               </div>
             </div>
-          ))}</div>}
-          </>
-        )}
-      </section>
-    </AppShell>
+          </aside>
+        </div>
+      </div>
+
+      {/* Tab 2: Resumes (Drawers remain outside hidden container so they work from any tab) */}
+      <div
+        id="job-workspace-panel-resumes"
+        role="tabpanel"
+        aria-labelledby="job-workspace-tab-resumes"
+      >
+        <JobResumesSection
+          key={`resumes:${activeOrganizationId ?? "none"}:${job.id}`}
+          jobId={job.id}
+          orgContext={orgContext}
+          hidden={activeWorkspaceTab !== "resumes"}
+          selectedResumeId={selectedResumeId}
+          onSelectResumeId={handleSelectResumeId}
+          onResumesLoaded={handleResumesLoaded}
+          onResumeMutated={handleResumeMutated}
+        />
+      </div>
+
+      {/* Tab 3: Screening & Ranking */}
+      <div
+        id="job-workspace-panel-screening"
+        role="tabpanel"
+        aria-labelledby="job-workspace-tab-screening"
+        className={activeWorkspaceTab === "screening" ? "block" : "hidden"}
+      >
+        <JobScreeningSection
+          key={`screening:${activeOrganizationId ?? "none"}:${job.id}`}
+          job={job}
+          resumes={sharedResumes}
+          resumesLoaded={sharedResumesLoaded}
+          mutationVersion={resumeMutationVersion}
+          orgContext={orgContext}
+          onInspectResume={handleSelectResumeId}
+        />
+      </div>
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        title={`Delete "${job.title}" permanently?`}
+        description="This action permanently removes the job posting and cannot be undone. Jobs with attached resumes or active resume processing cannot be deleted until those items are cleared."
+        confirmLabel="Delete permanently"
+        confirmLoadingLabel="Deleting..."
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deleting) {
+            setDeleteDialogOpen(false);
+            setDeleteError("");
+          }
+        }}
+      />
+    </div>
   );
 }

@@ -1,0 +1,87 @@
+const VARIANT_CLASSES = {
+  primary:
+    "bg-brand text-white border border-brand shadow-[var(--shadow-control)] hover:bg-brand-hover hover:border-brand-hover active:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+  secondary:
+    "bg-surface text-ink border border-line-control shadow-[var(--shadow-control)] hover:bg-surface-hover hover:border-line-control-hover active:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+  ghost:
+    "bg-transparent text-ink-secondary border border-transparent hover:bg-surface-subtle hover:text-ink active:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+  danger:
+    "bg-danger-text text-white border border-danger-text shadow-[var(--shadow-control)] hover:opacity-95 active:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-text",
+};
+
+const SIZE_CLASSES = {
+  sm: "min-h-8.5 px-3.5 py-1.5 text-xs gap-1.5 rounded-full",
+  md: "min-h-10 sm:min-h-9.5 px-4.5 py-2 text-sm gap-2 rounded-full",
+  lg: "min-h-11 px-6 py-2.5 text-sm gap-2 rounded-full",
+  icon: "min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 p-2 rounded-full",
+};
+
+export default function Button({
+  as: Component = "button",
+  variant = "primary",
+  size = "md",
+  type = "button",
+  loading = false,
+  loadingLabel,
+  disabled = false,
+  className = "",
+  children,
+  ref,
+  ...rest
+}) {
+  const isDisabled = disabled || loading;
+  const variantClass = VARIANT_CLASSES[variant] ?? VARIANT_CLASSES.primary;
+  const sizeClass = SIZE_CLASSES[size] ?? SIZE_CLASSES.md;
+  const classes = [
+    "inline-flex items-center justify-center font-semibold select-none",
+    "transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[var(--ease-out)]",
+    "active:enabled:scale-[0.98]",
+    "disabled:opacity-55 disabled:cursor-not-allowed",
+    variantClass,
+    sizeClass,
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const spinner = loading ? (
+    <span
+      className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0"
+      aria-hidden="true"
+    />
+  ) : null;
+
+  const content = (
+    <>
+      {spinner}
+      {loading && loadingLabel ? loadingLabel : children}
+    </>
+  );
+
+  if (Component === "button") {
+    return (
+      <button
+        ref={ref}
+        type={type}
+        disabled={isDisabled}
+        aria-busy={loading || undefined}
+        className={classes}
+        {...rest}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <Component
+      ref={ref}
+      aria-disabled={isDisabled || undefined}
+      aria-busy={loading || undefined}
+      className={`${classes}${isDisabled ? " opacity-55 pointer-events-none" : ""}`}
+      {...rest}
+    >
+      {content}
+    </Component>
+  );
+}

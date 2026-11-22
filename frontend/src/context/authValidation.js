@@ -1,0 +1,149 @@
+import { resolveSelectedOrganization } from "./organizationUtils.js";
+
+export function utf8ByteLength(value) {
+  return new TextEncoder().encode(String(value ?? "")).length;
+}
+
+export function validateLoginFields({ email, password }) {
+  const trimmedEmail = typeof email === "string" ? email.trim() : "";
+  const rawPassword = typeof password === "string" ? password : "";
+  const fieldErrors = {};
+
+  if (!trimmedEmail) {
+    fieldErrors.email = "Enter your email address.";
+  }
+  if (!rawPassword) {
+    fieldErrors.password = "Enter your password.";
+  }
+
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) {
+    return { valid: true, fieldErrors: {}, summaryMessage: "" };
+  }
+
+  return {
+    valid: false,
+    fieldErrors,
+    summaryMessage:
+      keys.length > 1
+        ? "Enter both your email address and password."
+        : fieldErrors[keys[0]],
+  };
+}
+
+export function validateRegistrationFields({ email, password, confirmPassword }) {
+  const trimmedEmail = typeof email === "string" ? email.trim() : "";
+  const rawPassword = typeof password === "string" ? password : "";
+  const rawConfirm = typeof confirmPassword === "string" ? confirmPassword : "";
+  const fieldErrors = {};
+
+  if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    fieldErrors.email = "Enter a valid email address.";
+  }
+
+  if (rawPassword.length < 8) {
+    fieldErrors.password = "Password must be at least 8 characters.";
+  } else if (utf8ByteLength(rawPassword) > 72) {
+    fieldErrors.password =
+      "Password is too long. Shorten it to 72 characters or fewer.";
+  }
+
+  if (!rawConfirm) {
+    fieldErrors.confirmPassword = "Confirm your password.";
+  } else if (rawPassword !== rawConfirm) {
+    fieldErrors.confirmPassword = "Passwords do not match.";
+  }
+
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) {
+    return { valid: true, fieldErrors: {}, summaryMessage: "" };
+  }
+
+  return {
+    valid: false,
+    fieldErrors,
+    summaryMessage:
+      keys.length > 1
+        ? "Review the highlighted fields before continuing."
+        : fieldErrors[keys[0]],
+  };
+}
+
+/**
+ * Validates an internal redirect location, rejecting external URLs,
+ * protocol-relative URLs, non-path schemes, and auth page loops.
+ */
+export function resolveSafeRedirectPath(fromLocation) {
+  const pathname = fromLocation?.pathname;
+  if (typeof pathname !== "string") return null;
+
+  const trimmed = pathname.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return null;
+  }
+  if (trimmed === "/login" || trimmed === "/register") {
+    return null;
+  }
+
+  const search = typeof fromLocation?.search === "string" ? fromLocation.search : "";
+  if (search && !search.startsWith("?")) {
+    return trimmed;
+  }
+
+  return `${trimmed}${search}`;
+}
+
+/**
+ * Determines where to send an authenticated user based on authoritative /auth/me
+ * profile data while strictly enforcing the no-auto-select organization rule.
+ */
+export function resolvePostAuthDestination(profile, fromLocation, savedOrgId) {
+  const safeRedirect = resolveSafeRedirectPath(fromLocation);
+  if (safeRedirect) {
+    return safeRedirect;
+  }
+
+  const memberships = Array.isArray(profile?.organizations) ? profile.organizations : [];
+  const matchedOrg = resolveSelectedOrganization(memberships, savedOrgId);
+  if (matchedOrg) return "/workspace";
+  if (memberships.length > 0) return "/select-organization";
+  if (profile?.is_platform_admin === true) return "/admin";
+  return "/onboarding";
+}
+
+/**
+ * Prevents auth pages (/login, /register) from firing an automatic <Navigate>
+ * while an active form submission is completing its own navigate(dest, { state })
+ * transition, preserving one-time route state such as registrationSuccess.
+ */
+export function shouldRedirectAuthenticatedAuthRoute({ isAuthenticated, submitting }) {
+  return Boolean(isAuthenticated && !submitting);
+}
+
+export function buildPostRegisterNavigationState({ pendingInvitationToken }) {
+  if (pendingInvitationToken) {
+    return {
+      invitationToken: pendingInvitationToken,
+      registrationSuccess: true,
+    };
+  }
+  return { registrationSuccess: true };
+}
+
+/**
+ * Reads and strips a one-time boolean flag from React Router location.state so
+ * replacing history state prevents browser reloads or revisits from repeating
+ * one-time feedback banners.
+ */
+export function consumeOneTimeLocationFlag(locationState, flagKey) {
+  if (!locationState || typeof locationState !== "object" || !locationState[flagKey]) {
+    return { consumed: false, nextState: locationState ?? null };
+  }
+
+  const remaining = { ...locationState };
+  delete remaining[flagKey];
+  return {
+    consumed: true,
+    nextState: Object.keys(remaining).length > 0 ? remaining : null,
+  };
+}

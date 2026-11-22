@@ -1,72 +1,225 @@
-import { useCallback, useEffect, useState } from "react";
-import client, { refreshAccessToken } from "../api/client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import apiClient, {
+  refreshAccessToken,
+  subscribeAuthSessionExpired,
+  subscribeTokenRefreshed,
+} from "../api/client.js";
+import { clearVerifiedOrganizationId } from "../api/orgContextStore.js";
+import { clearSavedOrganizationId } from "./organizationUtils.js";
 import {
-    AUTH_LOGOUT_EVENT,
-    AUTH_TOKEN_REFRESH_EVENT,
-    AuthContext,
-    getTokenExpiration,
-    isTokenValid,
-} from "./auth-context";
+  clearAccessToken,
+  getTokenExpiration,
+  isTokenValid,
+  setAccessToken,
+} from "../api/tokenStore.js";
+import { AuthContext } from "./authContext.js";
+
+const INACTIVE_ACCOUNT_MESSAGE =
+  "Your account is inactive. Contact an administrator to restore access.";
+const SESSION_EXPIRED_MESSAGE =
+  "Your session has expired. Please sign in again.";
+const LOGOUT_PARTIAL_FAILURE_MESSAGE =
+  "Signed out on this device, but we could not confirm sign-out with the server. Close your browser if you are using a shared device.";
+
+async function fetchAuthoritativeUser() {
+  const { data } = await apiClient.get("/auth/me", { skipOrgHeader: true });
+  return data;
+}
 
 export function AuthProvider({ children }) {
-    const [token, setToken] = useState(() => {
-        const storedToken = localStorage.getItem("token");
-        return isTokenValid(storedToken) ? storedToken : null;
+  const [user, setUser] = useState(null);
+  const [status, setStatus] = useState("loading");
+  const [authNotice, setAuthNotice] = useState("");
+  const [tokenExpiration, setTokenExpiration] = useState(null);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const mountedRef = useRef(true);
+
+  const clearSessionState = useCallback((notice = "") => {
+    clearAccessToken();
+    clearVerifiedOrganizationId();
+    setTokenExpiration(null);
+    setUser(null);
+    setStatus("unauthenticated");
+    setSessionRevision((prev) => prev + 1);
+    setAuthNotice(notice || "");
+  }, []);
+
+  const rejectInactiveUser = useCallback(async () => {
+    try {
+      await apiClient.post("/auth/logout", {}, { skipOrgHeader: true, skipAuthRefresh: true });
+    } catch {
+      // Best-effort cookie revocation.
+    }
+    if (mountedRef.current) {
+      clearSessionState(INACTIVE_ACCOUNT_MESSAGE);
+    }
+  }, [clearSessionState]);
+
+  const hydrateFromAccessToken = useCallback(
+    async (accessToken) => {
+      if (!isTokenValid(accessToken)) {
+        throw new Error("Received an invalid or expired access token");
+      }
+
+      setAccessToken(accessToken);
+      const expiration = getTokenExpiration(accessToken);
+      const profile = await fetchAuthoritativeUser();
+
+      if (profile?.is_active !== true) {
+        await rejectInactiveUser();
+        const inactiveError = new Error(INACTIVE_ACCOUNT_MESSAGE);
+        inactiveError.code = "ACCOUNT_INACTIVE";
+        throw inactiveError;
+      }
+
+      if (mountedRef.current) {
+        setTokenExpiration(expiration);
+        setUser(profile);
+        setAuthNotice("");
+        setStatus("authenticated");
+      }
+
+      return profile;
+    },
+    [rejectInactiveUser],
+  );
+
+  // Bootstrap session on page load via single-flight POST /api/auth/refresh + GET /api/auth/me.
+  // Because refreshAccessToken() is single-flighted, React StrictMode double-mounts share one
+  // refresh call and never trigger refresh-token rotation reuse.
+  useEffect(() => {
+    mountedRef.current = true;
+    let cancelled = false;
+
+    async function bootstrap() {
+      try {
+        const accessToken = await refreshAccessToken();
+        if (cancelled) return;
+        await hydrateFromAccessToken(accessToken);
+      } catch (error) {
+        if (cancelled) return;
+        if (error?.code !== "ACCOUNT_INACTIVE") {
+          clearSessionState("");
+        }
+      }
+    }
+
+    void bootstrap();
+
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+    };
+  }, [clearSessionState, hydrateFromAccessToken]);
+
+  // Keep auth state synchronized with Axios interceptor refresh/expiry events.
+  useEffect(() => {
+    const unsubscribeExpired = subscribeAuthSessionExpired(() => {
+      clearSessionState(SESSION_EXPIRED_MESSAGE);
+    });
+    const unsubscribeRefreshed = subscribeTokenRefreshed((nextToken) => {
+      setTokenExpiration(getTokenExpiration(nextToken));
     });
 
-    const login = useCallback((newToken) => {
-        if (!isTokenValid(newToken)) {
-            throw new Error("Cannot store an invalid access token");
-        }
-        localStorage.setItem("token", newToken);
-        setToken(newToken);
-    }, []);
+    return () => {
+      unsubscribeExpired();
+      unsubscribeRefreshed();
+    };
+  }, [clearSessionState]);
 
-    const logout = useCallback(() => {
-        void client.post("/auth/logout", {}, { withCredentials: true }).catch(() => {});
-        localStorage.removeItem("token");
-        setToken(null);
-    }, []);
+  // Proactively refresh access token 60 seconds prior to JWT expiration.
+  useEffect(() => {
+    if (status !== "authenticated" || tokenExpiration === null) {
+      return undefined;
+    }
 
-    useEffect(() => {
-        if (!token) {
-            if (localStorage.getItem("token")) refreshAccessToken().catch(logout);
-            return undefined;
-        }
+    const delayMs = Math.max(tokenExpiration - Date.now() - 60_000, 0);
+    const timerId = window.setTimeout(() => {
+      refreshAccessToken().catch(() => {
+        clearSessionState(SESSION_EXPIRED_MESSAGE);
+      });
+    }, delayMs);
 
-        const expiration = getTokenExpiration(token);
-        if (expiration === null) return undefined;
-        const delay = Math.max(expiration - Date.now() - 60_000, 0);
-        const timeoutId = window.setTimeout(() => refreshAccessToken().catch(logout), delay);
-        return () => window.clearTimeout(timeoutId);
-    }, [token, logout]);
+    return () => window.clearTimeout(timerId);
+  }, [status, tokenExpiration, clearSessionState]);
 
-    useEffect(() => {
-        const handleStorage = (event) => {
-            if (event.key !== "token") return;
-            if (isTokenValid(event.newValue)) {
-                setToken(event.newValue);
-            } else {
-                setToken(null);
-            }
-        };
-        const handleTokenRefresh = (event) => {
-            if (isTokenValid(event.detail)) setToken(event.detail);
-        };
+  const login = useCallback(
+    async ({ email, password }) => {
+      setAuthNotice("");
+      const { data } = await apiClient.post(
+        "/auth/login",
+        { email, password },
+        { skipOrgHeader: true, skipAuthRefresh: true },
+      );
+      return hydrateFromAccessToken(data.access_token);
+    },
+    [hydrateFromAccessToken],
+  );
 
-        window.addEventListener("storage", handleStorage);
-        window.addEventListener(AUTH_LOGOUT_EVENT, logout);
-        window.addEventListener(AUTH_TOKEN_REFRESH_EVENT, handleTokenRefresh);
-        return () => {
-            window.removeEventListener("storage", handleStorage);
-            window.removeEventListener(AUTH_LOGOUT_EVENT, logout);
-            window.removeEventListener(AUTH_TOKEN_REFRESH_EVENT, handleTokenRefresh);
-        };
-    }, [logout]);
+  const register = useCallback(
+    async ({ email, password, full_name }) => {
+      setAuthNotice("");
+      const payload = { email, password };
+      if (typeof full_name === "string" && full_name.trim()) {
+        payload.full_name = full_name.trim();
+      }
+      const { data } = await apiClient.post("/auth/register", payload, {
+        skipOrgHeader: true,
+        skipAuthRefresh: true,
+      });
+      return hydrateFromAccessToken(data.access_token);
+    },
+    [hydrateFromAccessToken],
+  );
 
-    return (
-        <AuthContext.Provider value={{ token, login, logout, isAuthenticated: !!token }}>
-            {children}
-        </AuthContext.Provider>
-    );
+  const logout = useCallback(async () => {
+    let serverRevoked = false;
+    try {
+      await apiClient.post("/auth/logout", {}, { skipOrgHeader: true, skipAuthRefresh: true });
+      serverRevoked = true;
+    } catch {
+      serverRevoked = false;
+    } finally {
+      clearSavedOrganizationId();
+      clearSessionState(serverRevoked ? "" : LOGOUT_PARTIAL_FAILURE_MESSAGE);
+    }
+    return { serverRevoked };
+  }, [clearSessionState]);
+
+  const refreshUser = useCallback(async () => {
+    const profile = await fetchAuthoritativeUser();
+    if (profile?.is_active !== true) {
+      await rejectInactiveUser();
+      return null;
+    }
+    if (mountedRef.current) {
+      setUser(profile);
+      setStatus("authenticated");
+    }
+    return profile;
+  }, [rejectInactiveUser]);
+
+  const clearAuthNotice = useCallback(() => {
+    setAuthNotice("");
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      status,
+      authNotice,
+      sessionRevision,
+      isBootstrapping: status === "loading",
+      isAuthenticated: status === "authenticated" && user?.is_active === true,
+      isPlatformAdmin: user?.is_platform_admin === true,
+      login,
+      register,
+      logout,
+      refreshUser,
+      clearAuthNotice,
+    }),
+    [user, status, authNotice, sessionRevision, login, register, logout, refreshUser, clearAuthNotice],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

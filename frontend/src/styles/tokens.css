@@ -1,0 +1,196 @@
+/* Editorial Precision Workspace — Three-Layer Design Tokens
+ *
+ * Layer 1: Primitive tokens (--raw-*, --space-*, --text-*, --radius-*, --shadow-*, --z-*, --duration-*, --ease-*)
+ * Layer 2: Semantic tokens (--srs-*, --sidebar-width, --topbar-height)
+ * Layer 3: Component tokens (--card-*, --table-*, --control-*)
+ *
+ * Semantic tokens intentionally use distinct --srs-* names so Tailwind v4
+ * @theme inline mappings never emit self-referential CSS custom properties.
+ */
+
+:root {
+  /* =========================================================================
+   * LAYER 1 — PRIMITIVE TOKENS
+   * ========================================================================= */
+
+  /* Typography families */
+  --raw-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --raw-font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --raw-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Typography scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+
+  /* Neutral palette — Soft Alabaster Canvas & Obsidian Forest Ink */
+  --raw-white: #ffffff;
+  --raw-slate-25: #fafbfa;
+  --raw-slate-50: #f5f7f5;
+  --raw-slate-100: #f2f5f3;
+  --raw-slate-150: #e8edea;
+  --raw-slate-200: #e0e6e2;
+  --raw-slate-300: #c6d1ca;
+  --raw-slate-500: #7c8b82;
+  --raw-slate-550: #5a6960;
+  --raw-slate-600: #435249;
+  --raw-slate-700: #163832;
+  --raw-slate-900: #051f20;
+
+  /* Brand palette — Exact 6-Color Botanical Spruce & Mint Swatch (Image 5)
+   * #051F20 -> #0B2B26 -> #163832 -> #235347 -> #8EB69B -> #DAF1DE
+   */
+  --raw-spruce-50: #edf8ef;
+  --raw-spruce-100: #daf1de;
+  --raw-spruce-200: #8eb69b;
+  --raw-spruce-500: #235347;
+  --raw-spruce-600: #163832;
+  --raw-spruce-700: #0b2b26;
+  --raw-spruce-800: #051f20;
+  --raw-spruce-900: #051f20;
+  --raw-spruce-ring: rgba(22, 56, 50, 0.18);
+  --raw-periwinkle: #8eb69b;
+
+  /* Status palettes */
+  --raw-green-50: #ecfdf5;
+  --raw-green-200: #a7f3d0;
+  --raw-green-800: #166534;
+
+  --raw-amber-50: #fffbeb;
+  --raw-amber-200: #fde68a;
+  --raw-amber-800: #92400e;
+
+  --raw-red-50: #fef2f2;
+  --raw-red-200: #fecaca;
+  --raw-red-800: #991b1b;
+  --raw-red-ring: rgba(153, 27, 27, 0.16);
+
+  --raw-blue-50: #eff6ff;
+  --raw-blue-200: #bfdbfe;
+  --raw-blue-800: #1e40af;
+
+  /* Spacing scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-2-5: 0.625rem;
+  --space-3: 0.75rem;
+  --space-3-5: 0.875rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+
+  /* Radii — Donezo Soft Bento Geometry */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Restrained layered elevation */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.03), 0 1px 1px rgba(15, 23, 42, 0.02);
+  --shadow-sm: 0 2px 8px -2px rgba(15, 23, 42, 0.06), 0 1px 3px -1px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 6px 16px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+  --shadow-dropdown: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+  --shadow-drawer: -8px 0 32px -4px rgba(15, 23, 42, 0.14), -2px 0 8px -2px rgba(15, 23, 42, 0.06);
+  --shadow-modal: 0 20px 44px -10px rgba(15, 23, 42, 0.18), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+  /* Z-index layers */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-sidebar: 30;
+  --z-dropdown: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* =========================================================================
+   * LAYER 2 — SEMANTIC TOKENS
+   * ========================================================================= */
+
+  /* Canvas & surfaces (light-mode-first) */
+  --srs-canvas: var(--raw-slate-100);
+  --srs-surface: var(--raw-white);
+  --srs-surface-subtle: var(--raw-slate-150);
+  --srs-surface-hover: var(--raw-slate-50);
+  --srs-sidebar: var(--raw-slate-25);
+
+  /* Text hierarchy (WCAG AA+ on white and canvas) */
+  --srs-ink: var(--raw-slate-900);
+  --srs-ink-secondary: var(--raw-slate-700);
+  --srs-ink-muted: var(--raw-slate-600);
+
+  /* Brand */
+  --srs-brand-primary: var(--raw-spruce-700);
+  --srs-brand-primary-hover: var(--raw-spruce-800);
+  --srs-brand-accent: var(--raw-spruce-500);
+  --srs-brand-soft: var(--raw-spruce-100);
+  --srs-brand-border: var(--raw-spruce-200);
+
+  /* Semantic feedback states */
+  --srs-success-text: var(--raw-green-800);
+  --srs-success-bg: var(--raw-green-50);
+  --srs-success-border: var(--raw-green-200);
+
+  --srs-warning-text: var(--raw-amber-800);
+  --srs-warning-bg: var(--raw-amber-50);
+  --srs-warning-border: var(--raw-amber-200);
+
+  --srs-danger-text: var(--raw-red-800);
+  --srs-danger-bg: var(--raw-red-50);
+  --srs-danger-border: var(--raw-red-200);
+
+  --srs-info-text: var(--raw-blue-800);
+  --srs-info-bg: var(--raw-blue-50);
+  --srs-info-border: var(--raw-blue-200);
+
+  /* Borders & focus indicators
+   * --srs-border-control (#8b95a5) yields 3.01:1 on #ffffff (WCAG 1.4.11 >= 3:1).
+   */
+  --srs-border: var(--raw-slate-200);
+  --srs-border-strong: var(--raw-slate-300);
+  --srs-border-control: var(--raw-slate-500);
+  --srs-border-control-hover: var(--raw-slate-550);
+  --srs-focus-ring: var(--raw-spruce-700);
+  --srs-focus-shadow: var(--raw-spruce-ring);
+  --srs-danger-focus-shadow: var(--raw-red-ring);
+
+  /* Layout dimensions */
+  --sidebar-width: 256px;
+  --topbar-height: 56px;
+  --viewport-min-width: 320px;
+  --scroll-offset-top: calc(var(--topbar-height) + var(--space-4));
+
+  /* =========================================================================
+   * LAYER 3 — COMPONENT TOKENS
+   * ========================================================================= */
+
+  /* Card */
+  --card-bg: var(--srs-surface);
+  --card-border: var(--srs-border);
+  --card-radius: var(--radius-lg);
+  --card-shadow: var(--shadow-xs);
+
+  /* Data table */
+  --table-font-size: var(--text-sm);
+  --table-header-font-size: var(--text-xs);
+  --table-header-bg: var(--raw-slate-50);
+  --table-header-color: var(--srs-ink-muted);
+  --table-header-padding-y: var(--space-3);
+  --table-header-padding-x: var(--space-4);
+  --table-cell-padding-y: var(--space-3-5);
+  --table-cell-padding-x: var(--space-4);
+  --table-border-color: var(--srs-border);
+  --table-cell-color: var(--srs-ink-secondary);
+}

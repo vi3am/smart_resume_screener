@@ -1,0 +1,714 @@
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  FiCheckCircle,
+  FiFileText,
+  FiInfo,
+  FiRefreshCw,
+  FiRotateCcw,
+  FiSave,
+  FiSliders,
+  FiTrash2,
+  FiX,
+} from "react-icons/fi";
+import { extractApiError } from "../../api/errorMessage.js";
+import {
+  getResumeText,
+  reparseResume,
+  updateResumeSkills,
+} from "../../api/resumesApi.js";
+import { formatJobDate } from "../../utils/jobDomain.js";
+import {
+  MAX_RESUME_SKILLS,
+  MAX_RESUME_SKILL_LENGTH,
+  formatResumeEducation,
+  formatResumeExperience,
+  getResumeActionPermissions,
+  getResumeStatusMeta,
+  parseResumeDataSafe,
+  validateResumeSkills,
+} from "../../utils/resumeDomain.js";
+import { markScoringStale } from "../../utils/scoringState.js";
+import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
+import Badge from "../ui/Badge.jsx";
+import Button from "../ui/Button.jsx";
+import Field from "../ui/Field.jsx";
+import Skeleton from "../ui/Skeleton.jsx";
+import SkillTagInput from "../ui/SkillTagInput.jsx";
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]:not([tabindex="-1"])',
+  'button:not(:disabled):not([tabindex="-1"])',
+  'select:not(:disabled):not([tabindex="-1"])',
+  'input:not(:disabled):not([tabindex="-1"])',
+  'textarea:not(:disabled):not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+const TABS = [
+  { id: "overview", label: "Overview", icon: FiInfo },
+  { id: "text", label: "Extracted text", icon: FiFileText },
+  { id: "skills", label: "Skills review", icon: FiSliders },
+];
+
+function ResumeDetailPanel({
+  jobId,
+  resume,
+  orgContext,
+  titleId,
+  closeButtonRef,
+  onClose,
+  onResumeUpdated,
+  onRequestDelete,
+  onBusyChange,
+}) {
+  const parsed = parseResumeDataSafe(resume.parsed_data);
+  const statusMeta = getResumeStatusMeta(resume.status);
+  const permissions = getResumeActionPermissions(resume, orgContext);
+
+  const [activeTab, setActiveTab] = useState("overview");
+
+  // Lazy-loaded extracted text state
+  const [textReloadToken, setTextReloadToken] = useState(0);
+  const [textState, setTextState] = useState({
+    loadedKey: null,
+    text: "",
+    error: "",
+  });
+  const textFetchKey =
+    activeTab === "text" && permissions.canViewText
+      ? `${resume.id}:${textReloadToken}`
+      : null;
+  const textLoading = Boolean(textFetchKey && textState.loadedKey !== textFetchKey);
+
+  // Skills editor state
+  const [skillsDraft, setSkillsDraft] = useState(() => parsed.skills);
+  const [skillsDirty, setSkillsDirty] = useState(false);
+  const [skillsError, setSkillsError] = useState("");
+  const [skillsSuccess, setSkillsSuccess] = useState("");
+  const [savingSkills, setSavingSkills] = useState(false);
+  const savingSkillsRef = useRef(false);
+
+  // Reparse state
+  const [confirmingReparse, setConfirmingReparse] = useState(false);
+  const [reparsing, setReparsing] = useState(false);
+  const [reparseError, setReparseError] = useState("");
+  const [reparseNotice, setReparseNotice] = useState("");
+  const reparsingRef = useRef(false);
+
+  const displayedSkills = skillsDirty ? skillsDraft : parsed.skills;
+  const isBusy = savingSkills || reparsing;
+
+  useEffect(() => {
+    onBusyChange?.(isBusy);
+  }, [isBusy, onBusyChange]);
+
+  useEffect(() => {
+    if (!textFetchKey) return undefined;
+    let cancelled = false;
+
+    getResumeText(jobId, resume.id)
+      .then((data) => {
+        if (cancelled) return;
+        setTextState({
+          loadedKey: textFetchKey,
+          text: typeof data?.text === "string" ? data.text : "",
+          error: "",
+        });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        const parsedErr = extractApiError(
+          error,
+          "Unable to retrieve extracted resume text.",
+        );
+        setTextState({
+          loadedKey: textFetchKey,
+          text: "",
+          error: parsedErr.message,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, resume.id, textFetchKey]);
+
+  async function handleSaveSkills() {
+    if (!permissions.canEditSkills || savingSkillsRef.current) return;
+
+    const validation = validateResumeSkills(displayedSkills);
+    if (!validation.isValid) {
+      setSkillsError(validation.error);
+      setSkillsSuccess("");
+      return;
+    }
+
+    savingSkillsRef.current = true;
+    setSavingSkills(true);
+    setSkillsError("");
+    setSkillsSuccess("");
+
+    try {
+      const updated = await updateResumeSkills(jobId, resume.id, validation.skills);
+      markScoringStale(jobId);
+      const updatedParsed = parseResumeDataSafe(updated?.parsed_data);
+      setSkillsDraft(updatedParsed.skills);
+      setSkillsDirty(false);
+      setSkillsSuccess("Skills saved and marked as reviewed.");
+      onResumeUpdated?.(updated);
+    } catch (error) {
+      const parsedErr = extractApiError(
+        error,
+        "Unable to save updated skills.",
+      );
+      setSkillsError(parsedErr.message);
+    } finally {
+      savingSkillsRef.current = false;
+      setSavingSkills(false);
+    }
+  }
+
+  async function handleConfirmReparse() {
+    if (!permissions.canReparse || reparsingRef.current) return;
+
+    reparsingRef.current = true;
+    setReparsing(true);
+    setReparseError("");
+    setReparseNotice("");
+
+    try {
+      const updated = await reparseResume(jobId, resume.id);
+      markScoringStale(jobId);
+      const updatedParsed = parseResumeDataSafe(updated?.parsed_data);
+      setSkillsDraft(updatedParsed.skills);
+      setSkillsDirty(false);
+      setConfirmingReparse(false);
+      const nextStatusLabel = getResumeStatusMeta(updated?.status).label;
+      setReparseNotice(
+        `Resume reparsed (server status: ${nextStatusLabel}). Extracted fields have been refreshed.`,
+      );
+      onResumeUpdated?.(updated);
+    } catch (error) {
+      const parsedErr = extractApiError(
+        error,
+        "Unable to reparse this resume right now.",
+      );
+      setReparseError(parsedErr.message);
+    } finally {
+      reparsingRef.current = false;
+      setReparsing(false);
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col bg-surface">
+      {/* Drawer Header */}
+      <div className="px-5 py-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
+        <div className="min-w-0 space-y-1.5">
+          <h2 id={titleId} className="text-base font-bold text-ink break-words">
+            {resume.filename}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+            {parsed.skills_reviewed && (
+              <Badge variant="success" icon={FiCheckCircle}>
+                Skills reviewed
+              </Badge>
+            )}
+          </div>
+        </div>
+        <button
+          ref={closeButtonRef}
+          type="button"
+          disabled={isBusy}
+          onClick={onClose}
+          aria-label="Close resume details"
+          className="min-h-10 min-w-10 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors shrink-0 disabled:opacity-50"
+        >
+          <FiX className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Tab Navigation */}
+      <div
+        role="tablist"
+        aria-label="Resume detail sections"
+        className="px-5 pt-3 border-b border-line flex items-center gap-1 overflow-x-auto shrink-0"
+      >
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`resume-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`resume-tabpanel-${tab.id}`}
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap -mb-px ${
+                selected
+                  ? "border-brand text-brand"
+                  : "border-transparent text-ink-secondary hover:text-ink"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5">
+        {activeTab === "overview" && (
+          <div
+            id="resume-tabpanel-overview"
+            role="tabpanel"
+            aria-labelledby="resume-tab-overview"
+            className="space-y-5"
+          >
+            {reparseNotice && (
+              <GlobalNoticeBanner
+                variant="success"
+                title="Reparse complete"
+                message={reparseNotice}
+                onDismiss={() => setReparseNotice("")}
+              />
+            )}
+
+            {reparseError && (
+              <GlobalNoticeBanner
+                variant="error"
+                title="Reparse failed"
+                message={reparseError}
+                onDismiss={() => setReparseError("")}
+              />
+            )}
+
+            {resume.status === "failed" && resume.failure_reason && (
+              <GlobalNoticeBanner
+                variant="error"
+                title="Processing failed"
+                message={resume.failure_reason}
+              />
+            )}
+
+            <dl className="divide-y divide-line rounded-lg border border-line text-sm">
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Filename</dt>
+                <dd className="sm:col-span-2 text-ink font-medium break-words">
+                  {resume.filename}
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Processing status</dt>
+                <dd className="sm:col-span-2 space-y-1">
+                  <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                  <p className="text-xs text-ink-muted">{statusMeta.description}</p>
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Candidate name</dt>
+                <dd className="sm:col-span-2 text-ink break-words">
+                  {parsed.name || <span className="text-ink-muted">Not extracted</span>}
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Email</dt>
+                <dd className="sm:col-span-2 text-ink-secondary break-words">
+                  {parsed.email || <span className="text-ink-muted">Not extracted</span>}
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Phone</dt>
+                <dd className="sm:col-span-2 text-ink-secondary break-words">
+                  {parsed.phone || <span className="text-ink-muted">Not extracted</span>}
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Experience</dt>
+                <dd className="sm:col-span-2 text-ink">
+                  {formatResumeExperience(parsed.years_experience)}
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Education</dt>
+                <dd className="sm:col-span-2 text-ink">
+                  {formatResumeEducation(parsed.education_level, parsed.education_in_progress)}
+                </dd>
+              </div>
+              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+                <dt className="text-xs font-semibold text-ink-muted">Uploaded</dt>
+                <dd className="sm:col-span-2 text-ink-secondary">
+                  {formatJobDate(resume.uploaded_at)}
+                </dd>
+              </div>
+            </dl>
+
+            {(permissions.canReparse || permissions.canDelete) && (
+              <div className="rounded-lg border border-line bg-surface-subtle/50 p-4 space-y-3">
+                <h3 className="text-xs font-semibold text-ink-secondary">Resume actions</h3>
+
+                {confirmingReparse ? (
+                  <div className="rounded-md border border-warning-border bg-warning-bg p-3.5 space-y-3">
+                    <p className="text-xs text-warning-text leading-relaxed">
+                      Reparsing re-runs field and skill extraction from the stored resume text and resets manual skill edits. Continue?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        loading={reparsing}
+                        loadingLabel="Reparsing..."
+                        onClick={handleConfirmReparse}
+                      >
+                        <FiRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Confirm reparse
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={reparsing}
+                        onClick={() => setConfirmingReparse(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {permissions.canReparse && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setReparseError("");
+                          setConfirmingReparse(true);
+                        }}
+                      >
+                        <FiRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Reparse resume
+                      </Button>
+                    )}
+                    {permissions.canDelete && (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() => onRequestDelete?.(resume)}
+                      >
+                        <FiTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Delete resume
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "text" && (
+          <div
+            id="resume-tabpanel-text"
+            role="tabpanel"
+            aria-labelledby="resume-tab-text"
+            className="space-y-4"
+          >
+            {!permissions.canViewText ? (
+              <GlobalNoticeBanner
+                variant="info"
+                title="Extracted text is not ready yet"
+                message={
+                  resume.status === "failed"
+                    ? "Extracted text is unavailable because processing failed for this resume."
+                    : "Extracted text becomes available once background processing completes."
+                }
+              />
+            ) : textLoading ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-4 w-48" label="Loading extracted resume text" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-11/12" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            ) : textState.error ? (
+              <GlobalNoticeBanner
+                variant="error"
+                title="Unable to load extracted text"
+                message={textState.error}
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setTextReloadToken((token) => token + 1)}
+                  >
+                    <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Retry
+                  </Button>
+                }
+              />
+            ) : !textState.text.trim() ? (
+              <GlobalNoticeBanner
+                variant="warning"
+                title="No extracted text"
+                message="The server returned empty text for this resume."
+              />
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Original uploaded files are deleted after extraction for privacy. Below is the stored plain text extracted by the backend.
+                </p>
+                <div className="rounded-lg border border-line bg-surface-subtle/50 p-4">
+                  <pre className="whitespace-pre-wrap break-words font-sans text-sm text-ink-secondary leading-relaxed m-0">
+                    {textState.text}
+                  </pre>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "skills" && (
+          <div
+            id="resume-tabpanel-skills"
+            role="tabpanel"
+            aria-labelledby="resume-tab-skills"
+            className="space-y-4"
+          >
+            {skillsSuccess && (
+              <GlobalNoticeBanner
+                variant="success"
+                message={skillsSuccess}
+                onDismiss={() => setSkillsSuccess("")}
+              />
+            )}
+
+            {skillsError && (
+              <GlobalNoticeBanner
+                variant="error"
+                title="Unable to save skills"
+                message={skillsError}
+                onDismiss={() => setSkillsError("")}
+              />
+            )}
+
+            {resume.status !== "done" ? (
+              <GlobalNoticeBanner
+                variant="info"
+                title="Skills review unavailable"
+                message={
+                  resume.status === "failed"
+                    ? "Skills cannot be reviewed because resume processing failed."
+                    : "Skills can be reviewed once background processing completes."
+                }
+              />
+            ) : !parsed.hasParsedObject ? (
+              <GlobalNoticeBanner
+                variant="warning"
+                title="No parsed data available"
+                message="This resume has no parsed metadata to edit. Try reparsing the resume if you have write permissions."
+              />
+            ) : permissions.canEditSkills ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-ink-muted">
+                    Review status:{" "}
+                    <strong className="text-ink">
+                      {parsed.skills_reviewed ? "Reviewed" : "Not yet reviewed"}
+                    </strong>
+                  </span>
+                  <span className="text-ink-muted tabular-nums">
+                    {displayedSkills.length} / {MAX_RESUME_SKILLS} skills
+                  </span>
+                </div>
+
+                <Field
+                  id={`resume-skills-input-${resume.id}`}
+                  label="Extracted skills"
+                  helpText={`Add or remove skills (max ${MAX_RESUME_SKILLS} skills, up to ${MAX_RESUME_SKILL_LENGTH} characters each). Saving normalizes skills on the server and marks them reviewed.`}
+                >
+                  <SkillTagInput
+                    id={`resume-skills-input-${resume.id}`}
+                    value={displayedSkills}
+                    disabled={savingSkills}
+                    placeholder="Add a skill and press Enter or comma"
+                    onChange={(next) => {
+                      setSkillsDraft(next);
+                      setSkillsDirty(true);
+                      setSkillsError("");
+                      setSkillsSuccess("");
+                    }}
+                  />
+                </Field>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-line">
+                  {skillsDirty && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={savingSkills}
+                      onClick={() => {
+                        setSkillsDraft(parsed.skills);
+                        setSkillsDirty(false);
+                        setSkillsError("");
+                      }}
+                    >
+                      Reset changes
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={savingSkills}
+                    loadingLabel="Saving skills..."
+                    onClick={handleSaveSkills}
+                  >
+                    <FiSave className="h-3.5 w-3.5" aria-hidden="true" />
+                    Save skills
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <GlobalNoticeBanner
+                  variant="info"
+                  title="Read-only skills view"
+                  message="Your current role or organization status does not permit editing extracted skills."
+                />
+                {parsed.skills.length === 0 ? (
+                  <p className="text-sm text-ink-muted">No skills were extracted for this resume.</p>
+                ) : (
+                  <ul className="flex flex-wrap gap-2">
+                    {parsed.skills.map((skill) => (
+                      <li key={skill} className="max-w-full">
+                        <Badge variant="brand" className="max-w-full whitespace-normal break-words">
+                          {skill}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function ResumeDetailDrawer({
+  open,
+  jobId,
+  resume,
+  orgContext,
+  onClose,
+  onResumeUpdated,
+  onRequestDelete,
+}) {
+  const titleId = useId();
+  const drawerRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const busyRef = useRef(false);
+  const handleBusyChange = useCallback((nextBusy) => {
+    busyRef.current = nextBusy;
+  }, []);
+
+  useEffect(() => {
+    if (!open || !resume) return undefined;
+
+    const previouslyFocused = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        if (!busyRef.current) {
+          event.preventDefault();
+          onClose?.();
+        }
+        return;
+      }
+
+      if (event.key !== "Tab" || !drawerRef.current) return;
+
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll(FOCUSABLE_SELECTOR),
+      );
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (event.shiftKey) {
+        if (active === first || !drawerRef.current.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !drawerRef.current.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused && typeof previouslyFocused.focus === "function") {
+        previouslyFocused.focus();
+      }
+    };
+  }, [open, resume, onClose]);
+
+  if (!open || !resume) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[var(--z-modal)] flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
+      <div
+        className="modal-backdrop fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        aria-hidden="true"
+        onClick={() => {
+          if (!busyRef.current) onClose?.();
+        }}
+      />
+      <aside
+        ref={drawerRef}
+        className="drawer-panel-right relative z-10 w-full max-w-xl h-full border-l border-line shadow-[var(--shadow-drawer)]"
+      >
+        <ResumeDetailPanel
+          key={resume.id}
+          jobId={jobId}
+          resume={resume}
+          orgContext={orgContext}
+          titleId={titleId}
+          closeButtonRef={closeButtonRef}
+          onClose={onClose}
+          onResumeUpdated={onResumeUpdated}
+          onRequestDelete={onRequestDelete}
+          onBusyChange={handleBusyChange}
+        />
+      </aside>
+    </div>
+  );
+}

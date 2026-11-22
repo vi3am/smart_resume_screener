@@ -1,0 +1,495 @@
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
+import ChangeRoleDialog from "../components/organization/ChangeRoleDialog.jsx";
+import InvitationsPanel from "../components/organization/InvitationsPanel.jsx";
+import InviteMemberDialog from "../components/organization/InviteMemberDialog.jsx";
+import MembershipLifecycleSection from "../components/organization/MembershipLifecycleSection.jsx";
+import MembersPanel from "../components/organization/MembersPanel.jsx";
+import TransferOwnershipDialog from "../components/organization/TransferOwnershipDialog.jsx";
+import Badge from "../components/ui/Badge.jsx";
+import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
+import PageHeader from "../components/ui/PageHeader.jsx";
+import { useAuth } from "../hooks/useAuth.js";
+import { useOrganization } from "../hooks/useOrganization.js";
+import {
+  canManageMembers,
+  canViewInvitations,
+  getRoleBadgeVariant,
+  getRoleLabel,
+} from "../utils/organizationDomain.js";
+import {
+  loadOrganizationManagementData,
+  submitCreateInvitation,
+  submitLeaveOrganization,
+  submitRemoveMember,
+  submitRevokeInvitation,
+  submitTransferOwnership,
+  submitUpdateMemberRole,
+} from "../utils/organizationWorkflow.js";
+
+const EMPTY_LIST = [];
+
+export default function OrganizationManagementPage() {
+  const { refreshUser } = useAuth();
+  const orgContext = useOrganization();
+  const {
+    activeOrganization,
+    activeOrganizationId,
+    activeRole,
+    isActiveOrgSuspended,
+    clearOrganizationSelection,
+    refreshOrganizations,
+  } = orgContext;
+  const navigate = useNavigate();
+
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const fetchKey = `${activeOrganizationId ?? "none"}:${activeRole ?? "none"}:${isActiveOrgSuspended ? "suspended" : "active"}:${reloadNonce}`;
+
+  const [dataState, setDataState] = useState({
+    key: null,
+    members: [],
+    membersError: "",
+    invitations: [],
+    invitationsError: "",
+  });
+
+  // One-time invitation token kept strictly in component memory, scoped to org ID.
+  const [ephemeralInvite, setEphemeralInvite] = useState(null);
+  const [successNotice, setSuccessNotice] = useState("");
+
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [inviteSubmitting, setInviteSubmitting] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+
+  const [revokeTarget, setRevokeTarget] = useState(null);
+  const [revokeSubmitting, setRevokeSubmitting] = useState(false);
+  const [revokeError, setRevokeError] = useState("");
+
+  const [roleTargetMember, setRoleTargetMember] = useState(null);
+  const [roleSubmitting, setRoleSubmitting] = useState(false);
+  const [roleError, setRoleError] = useState("");
+
+  const [removeTargetMember, setRemoveTargetMember] = useState(null);
+  const [removeSubmitting, setRemoveSubmitting] = useState(false);
+  const [removeError, setRemoveError] = useState("");
+
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
+  const [transferSubmitting, setTransferSubmitting] = useState(false);
+  const [transferError, setTransferError] = useState("");
+
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [leaveSubmitting, setLeaveSubmitting] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
+
+  const showInvitationsSection = canViewInvitations(orgContext);
+  const canManage = canManageMembers(orgContext);
+
+  // Scoped snapshot for the active fetchKey; prevents stale state flash across org switches.
+  const isCurrentKey = dataState.key === fetchKey;
+  const loadingData = Boolean(activeOrganizationId) && !isCurrentKey;
+  const members = isCurrentKey ? dataState.members : EMPTY_LIST;
+  const membersError = isCurrentKey ? dataState.membersError : "";
+  const invitations = isCurrentKey ? dataState.invitations : EMPTY_LIST;
+  const invitationsError = isCurrentKey ? dataState.invitationsError : "";
+
+  const activeCreatedInvitation =
+    ephemeralInvite && ephemeralInvite.organizationId === activeOrganizationId
+      ? ephemeralInvite.invitation
+      : null;
+
+  useEffect(() => {
+    return () => {
+      setEphemeralInvite(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeOrganizationId) return undefined;
+    let cancelled = false;
+    const snapshotContext = {
+      activeOrganization: { id: activeOrganizationId, role: activeRole },
+      activeRole,
+      isActiveOrgSuspended,
+    };
+
+    loadOrganizationManagementData({
+      organizationId: activeOrganizationId,
+      orgContext: snapshotContext,
+    }).then((result) => {
+      if (cancelled) return;
+      setDataState({
+        key: fetchKey,
+        members: result.members,
+        membersError: result.membersError,
+        invitations: result.invitations,
+        invitationsError: result.invitationsError,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeOrganizationId, activeRole, isActiveOrgSuspended, fetchKey]);
+
+  const triggerReload = useCallback(() => {
+    setReloadNonce((prev) => prev + 1);
+  }, []);
+
+  async function handleCreateInvitation({ email, role }) {
+    setInviteSubmitting(true);
+    setInviteError("");
+    const result = await submitCreateInvitation({
+      organizationId: activeOrganizationId,
+      orgContext,
+      email,
+      role,
+    });
+    setInviteSubmitting(false);
+
+    if (!result.ok) {
+      setInviteError(result.errorMessage);
+      return;
+    }
+
+    setInviteDialogOpen(false);
+    setSuccessNotice(`Invitation created for ${result.createdInvitation?.email ?? email}.`);
+    setEphemeralInvite(
+      result.createdInvitation?.token
+        ? { organizationId: activeOrganizationId, invitation: result.createdInvitation }
+        : null,
+    );
+    setDataState((prev) => ({
+      ...prev,
+      key: fetchKey,
+      invitations: result.invitations,
+      invitationsError: result.invitationsError,
+    }));
+  }
+
+  async function handleConfirmRevokeInvitation() {
+    if (!revokeTarget) return;
+    setRevokeSubmitting(true);
+    setRevokeError("");
+    const result = await submitRevokeInvitation({
+      organizationId: activeOrganizationId,
+      orgContext,
+      invitation: revokeTarget,
+    });
+    setRevokeSubmitting(false);
+
+    if (!result.ok) {
+      setRevokeError(result.errorMessage);
+      return;
+    }
+
+    const revokedEmail = revokeTarget.email;
+    setRevokeTarget(null);
+    setSuccessNotice(`Revoked pending invitation for ${revokedEmail}.`);
+    setDataState((prev) => ({
+      ...prev,
+      key: fetchKey,
+      invitations: result.invitations,
+      invitationsError: result.invitationsError,
+    }));
+  }
+
+  async function handleConfirmChangeRole(nextRole) {
+    if (!roleTargetMember) return;
+    setRoleSubmitting(true);
+    setRoleError("");
+    const result = await submitUpdateMemberRole({
+      organizationId: activeOrganizationId,
+      orgContext,
+      member: roleTargetMember,
+      nextRole,
+    });
+    setRoleSubmitting(false);
+
+    if (!result.ok) {
+      setRoleError(result.errorMessage);
+      return;
+    }
+
+    const targetLabel = roleTargetMember.full_name?.trim() || roleTargetMember.email;
+    setRoleTargetMember(null);
+    setSuccessNotice(`Updated ${targetLabel}'s role to ${getRoleLabel(nextRole)}.`);
+    setDataState((prev) => ({
+      ...prev,
+      key: fetchKey,
+      members: result.members,
+      membersError: result.membersError,
+    }));
+  }
+
+  async function handleConfirmRemoveMember() {
+    if (!removeTargetMember) return;
+    setRemoveSubmitting(true);
+    setRemoveError("");
+    const result = await submitRemoveMember({
+      organizationId: activeOrganizationId,
+      orgContext,
+      member: removeTargetMember,
+    });
+    setRemoveSubmitting(false);
+
+    if (!result.ok) {
+      setRemoveError(result.errorMessage);
+      return;
+    }
+
+    const removedLabel = removeTargetMember.full_name?.trim() || removeTargetMember.email;
+    setRemoveTargetMember(null);
+    setSuccessNotice(`Removed ${removedLabel} from ${activeOrganization?.name || "the organization"}.`);
+    setDataState((prev) => ({
+      ...prev,
+      key: fetchKey,
+      members: result.members,
+      membersError: result.membersError,
+    }));
+  }
+
+  async function handleConfirmTransferOwnership(targetMember) {
+    setTransferSubmitting(true);
+    setTransferError("");
+    const result = await submitTransferOwnership({
+      organizationId: activeOrganizationId,
+      orgContext,
+      targetMember,
+      refreshOrganizations,
+    });
+    setTransferSubmitting(false);
+
+    if (!result.ok) {
+      setTransferError(result.errorMessage);
+      return;
+    }
+
+    const newOwnerLabel = targetMember.full_name?.trim() || targetMember.email;
+    setTransferDialogOpen(false);
+    setSuccessNotice(`Ownership transferred to ${newOwnerLabel}. Your organization role is now Admin.`);
+    setDataState({
+      key: fetchKey,
+      members: result.members,
+      membersError: result.membersError,
+      invitations: result.invitations,
+      invitationsError: result.invitationsError,
+    });
+  }
+
+  async function handleConfirmLeaveOrganization() {
+    setLeaveSubmitting(true);
+    setLeaveError("");
+    const result = await submitLeaveOrganization({
+      organizationId: activeOrganizationId,
+      orgContext,
+      clearOrganizationSelection,
+      refreshUser,
+    });
+    setLeaveSubmitting(false);
+
+    if (!result.ok) {
+      setLeaveError(result.errorMessage);
+      return;
+    }
+
+    setEphemeralInvite(null);
+    setLeaveDialogOpen(false);
+    navigate(result.destination, { replace: true });
+  }
+
+  const orgDisplayName = activeOrganization?.name || "Organization management";
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={orgDisplayName}
+        description={
+          canManage
+            ? "Manage team members, role assignments, pending invitations, and organization ownership."
+            : "Review organization members and manage your membership in this workspace."
+        }
+        badge={
+          <div className="flex flex-wrap items-center gap-2">
+            {activeRole && (
+              <Badge variant={getRoleBadgeVariant(activeRole)}>
+                {getRoleLabel(activeRole)}
+              </Badge>
+            )}
+            <Badge variant={isActiveOrgSuspended ? "warning" : "success"}>
+              {isActiveOrgSuspended ? "Suspended" : "Active"}
+            </Badge>
+          </div>
+        }
+      />
+
+      {!canManage && !isActiveOrgSuspended && (
+        <GlobalNoticeBanner
+          variant="info"
+          title="Standard member view"
+          message="Your organization role can view the team directory and leave this organization. Inviting members, changing roles, and removing members require Owner or Admin access."
+        />
+      )}
+
+      {successNotice && (
+        <GlobalNoticeBanner
+          variant="success"
+          title="Organization updated"
+          message={successNotice}
+          onDismiss={() => setSuccessNotice("")}
+        />
+      )}
+
+      <MembersPanel
+        members={members}
+        loading={loadingData}
+        error={membersError}
+        orgContext={orgContext}
+        onRetry={triggerReload}
+        onRefresh={triggerReload}
+        onRequestChangeRole={(member) => {
+          setRoleError("");
+          setRoleTargetMember(member);
+        }}
+        onRequestRemoveMember={(member) => {
+          setRemoveError("");
+          setRemoveTargetMember(member);
+        }}
+      />
+
+      {showInvitationsSection && (
+        <InvitationsPanel
+          invitations={invitations}
+          loading={loadingData}
+          error={invitationsError}
+          orgContext={orgContext}
+          createdInvitation={activeCreatedInvitation}
+          onDismissCreatedInvitation={() => setEphemeralInvite(null)}
+          onOpenInviteDialog={() => {
+            setInviteError("");
+            setInviteDialogOpen(true);
+          }}
+          onRequestRevokeInvitation={(invitation) => {
+            setRevokeError("");
+            setRevokeTarget(invitation);
+          }}
+          onRefresh={triggerReload}
+          onRetry={triggerReload}
+        />
+      )}
+
+      <MembershipLifecycleSection
+        organizationName={orgDisplayName}
+        members={members}
+        membersLoading={loadingData}
+        orgContext={orgContext}
+        onOpenTransferDialog={() => {
+          setTransferError("");
+          setTransferDialogOpen(true);
+        }}
+        onOpenLeaveDialog={() => {
+          setLeaveError("");
+          setLeaveDialogOpen(true);
+        }}
+      />
+
+      {inviteDialogOpen && (
+        <InviteMemberDialog
+          key={`invite-${activeOrganizationId}`}
+          open
+          orgContext={orgContext}
+          submitting={inviteSubmitting}
+          serverError={inviteError}
+          onSubmit={handleCreateInvitation}
+          onClose={() => {
+            if (!inviteSubmitting) setInviteDialogOpen(false);
+          }}
+        />
+      )}
+
+      {roleTargetMember && (
+        <ChangeRoleDialog
+          key={`role-${roleTargetMember.id}-${roleTargetMember.role}`}
+          open
+          member={roleTargetMember}
+          orgContext={orgContext}
+          submitting={roleSubmitting}
+          serverError={roleError}
+          onConfirm={handleConfirmChangeRole}
+          onClose={() => {
+            if (!roleSubmitting) setRoleTargetMember(null);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        title="Revoke pending invitation?"
+        description={
+          revokeTarget
+            ? `Revoke the ${getRoleLabel(revokeTarget.role)} invitation for ${revokeTarget.email}? The existing token will immediately stop working.`
+            : ""
+        }
+        confirmLabel="Revoke invitation"
+        confirmLoadingLabel="Revoking..."
+        variant="danger"
+        loading={revokeSubmitting}
+        error={revokeError}
+        onConfirm={handleConfirmRevokeInvitation}
+        onCancel={() => {
+          if (!revokeSubmitting) setRevokeTarget(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(removeTargetMember)}
+        title="Remove organization member?"
+        description={
+          removeTargetMember
+            ? `Remove ${removeTargetMember.full_name?.trim() || removeTargetMember.email} (${removeTargetMember.email}) from ${orgDisplayName}? They will immediately lose access to this workspace's jobs and resumes.`
+            : ""
+        }
+        confirmLabel="Remove member"
+        confirmLoadingLabel="Removing..."
+        variant="danger"
+        loading={removeSubmitting}
+        error={removeError}
+        onConfirm={handleConfirmRemoveMember}
+        onCancel={() => {
+          if (!removeSubmitting) setRemoveTargetMember(null);
+        }}
+      />
+
+      {transferDialogOpen && (
+        <TransferOwnershipDialog
+          key={`transfer-${activeOrganizationId}-${members.length}`}
+          open
+          organizationName={orgDisplayName}
+          members={members}
+          orgContext={orgContext}
+          submitting={transferSubmitting}
+          serverError={transferError}
+          onConfirm={handleConfirmTransferOwnership}
+          onClose={() => {
+            if (!transferSubmitting) setTransferDialogOpen(false);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={leaveDialogOpen}
+        title={`Leave ${orgDisplayName}?`}
+        description={`Are you sure you want to leave ${orgDisplayName}? You will immediately lose access to all job postings and resumes in this organization unless an administrator invites you again.`}
+        confirmLabel="Leave organization"
+        confirmLoadingLabel="Leaving..."
+        variant="danger"
+        loading={leaveSubmitting}
+        error={leaveError}
+        onConfirm={handleConfirmLeaveOrganization}
+        onCancel={() => {
+          if (!leaveSubmitting) setLeaveDialogOpen(false);
+        }}
+      />
+    </div>
+  );
+}

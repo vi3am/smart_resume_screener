@@ -1,21 +1,22 @@
-// src/main.jsx
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { AuthProvider } from "./context/AuthContext";
-import { OrganizationProvider } from "./context/OrganizationContext";
-import App from "./App";
+import GlobalErrorBoundary from "./components/feedback/GlobalErrorBoundary.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
+import { OrganizationProvider } from "./context/OrganizationContext.jsx";
+import App from "./App.jsx";
 import "./index.css";
-import "./design-system.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <OrganizationProvider>
-          <App />
-        </OrganizationProvider>
-      </AuthProvider>
-    </BrowserRouter>
-  </React.StrictMode>
+    <GlobalErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <OrganizationProvider>
+            <App />
+          </OrganizationProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </GlobalErrorBoundary>
+  </React.StrictMode>,
 );
