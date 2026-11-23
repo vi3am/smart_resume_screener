@@ -69,6 +69,30 @@ export function validateRegistrationFields({ email, password, confirmPassword })
   };
 }
 
+export function validateEmailOnly({ email }) {
+  const trimmedEmail = typeof email === "string" ? email.trim() : "";
+  if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    return {
+      valid: false,
+      fieldErrors: { email: "Enter a valid email address." },
+      summaryMessage: "Enter a valid email address.",
+    };
+  }
+  return { valid: true, fieldErrors: {}, summaryMessage: "" };
+}
+
+export function validateOtpCode(code) {
+  const cleaned = typeof code === "string" ? code.replace(/\s+/g, "") : "";
+  if (!/^\d{6}$/.test(cleaned)) {
+    return {
+      valid: false,
+      cleanedCode: cleaned,
+      errorMessage: "Enter the 6-digit verification code from your email.",
+    };
+  }
+  return { valid: true, cleanedCode: cleaned, errorMessage: "" };
+}
+
 /**
  * Validates an internal redirect location, rejecting external URLs,
  * protocol-relative URLs, non-path schemes, and auth page loops.

@@ -69,7 +69,7 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
   }
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-2.5 shadow-2xs">
+    <div className="rounded-2xl border border-line bg-surface p-2.5 shadow-2xs">
       <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
         <label
           htmlFor={selectId}
@@ -100,11 +100,11 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
 
       <div className="relative flex items-center">
         <span
-          className={`pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-[5px] flex items-center justify-center text-xs font-bold shrink-0 ${
+          className={`pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
             activeOrganization
               ? isSuspended
                 ? "bg-warning-bg text-warning-text border border-warning-border"
-                : "bg-brand-soft text-brand border border-brand-border"
+                : "bg-[#111111] text-white"
               : "bg-surface-subtle text-ink-muted border border-line"
           }`}
           aria-hidden="true"
@@ -125,7 +125,7 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
           value={activeOrganizationId ?? ""}
           onChange={handleChange}
           disabled={isSwitching}
-          className="control-input w-full min-h-10 appearance-none rounded-lg border border-line bg-surface-subtle/50 hover:bg-surface hover:border-line-strong py-1.5 pr-8 pl-10 text-sm font-semibold text-ink truncate transition-colors"
+          className="control-input w-full min-h-10 appearance-none rounded-xl border border-line bg-surface-subtle/50 hover:bg-surface hover:border-line-strong py-1.5 pr-8 pl-10 text-sm font-semibold text-ink truncate transition-colors"
         >
           <option value="">Select an organization...</option>
           {organizations.map((org) => {

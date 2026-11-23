@@ -77,7 +77,7 @@
   h4 {
     font-family: var(--raw-font-display);
     color: var(--srs-ink);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
     text-wrap: balance;
     scroll-margin-top: var(--scroll-offset-top);
   }
@@ -208,31 +208,99 @@
   .bento-hatch-bar {
     background-image: repeating-linear-gradient(
       -45deg,
-      rgba(22, 56, 50, 0.26),
-      rgba(22, 56, 50, 0.26) 2.5px,
+      rgba(17, 17, 17, 0.22),
+      rgba(17, 17, 17, 0.22) 2.5px,
       transparent 2.5px,
       transparent 6.5px
     );
   }
 
   .bento-hero-card {
-    background: linear-gradient(135deg, #051f20 0%, #0b2b26 54%, #163832 100%);
+    background: linear-gradient(135deg, #0d0d0d 0%, #111111 54%, #1d1d1b 100%);
     color: #ffffff;
     border-radius: var(--card-radius);
-    box-shadow: 0 12px 26px -8px rgba(5, 31, 32, 0.34);
+    box-shadow: 0 12px 26px -8px rgba(17, 17, 17, 0.28);
   }
 
   .bento-dark-widget {
     background:
-      radial-gradient(circle at 85% 18%, rgba(142, 182, 155, 0.22), transparent 52%),
-      radial-gradient(circle at 12% 90%, rgba(35, 83, 71, 0.35), transparent 55%),
-      linear-gradient(160deg, #051f20 0%, #0b2b26 60%, #163832 100%);
+      radial-gradient(circle at 85% 18%, rgba(255, 255, 255, 0.10), transparent 52%),
+      radial-gradient(circle at 12% 90%, rgba(138, 138, 133, 0.16), transparent 55%),
+      linear-gradient(160deg, #0d0d0d 0%, #111111 60%, #1d1d1b 100%);
     color: #ffffff;
     border-radius: 18px;
   }
 
   .dotted-row-divider {
     border-bottom: 1px dotted var(--raw-slate-300);
+  }
+
+  /* Kindred Monochrome Studio & Halftone Utilities */
+  .kd-glow-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .kd-glow-wrap::before {
+    content: "";
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    bottom: -5px;
+    height: 14px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      90deg,
+      #ffcf5a,
+      #7dffa8,
+      #5ad7ff,
+      #9b7bff,
+      #ff6fd8,
+      #ffb36b
+    );
+    filter: blur(9px);
+    opacity: 0.78;
+    pointer-events: none;
+    transition: opacity 0.3s ease, filter 0.3s ease, bottom 0.3s ease;
+    z-index: 0;
+  }
+
+  .kd-glow-wrap:hover::before,
+  .kd-glow-wrap:focus-within::before {
+    opacity: 0.96;
+    filter: blur(12px);
+    bottom: -8px;
+  }
+
+  .kd-glow-wrap > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .kd-dot-surface {
+    background-image: radial-gradient(circle, rgba(13, 13, 13, 0.085) 1px, transparent 1px);
+    background-size: 8px 14px;
+  }
+
+  .kd-dot-corner {
+    background-image: radial-gradient(circle, rgba(13, 13, 13, 0.14) 1px, transparent 1px);
+    background-size: 6px 10px;
+    mask-image: radial-gradient(ellipse at 100% 0%, #000000 0%, transparent 72%);
+    -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000000 0%, transparent 72%);
+  }
+
+  .kd-spectrum-line {
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(
+      90deg,
+      #ffcf5a,
+      #7dffa8,
+      #5ad7ff,
+      #9b7bff,
+      #ff6fd8,
+      #ffb36b
+    );
   }
 
   .control-input {

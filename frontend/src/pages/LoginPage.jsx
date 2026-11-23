@@ -120,13 +120,14 @@ export default function LoginPage() {
       topLinkLabel="Create account"
       footerText="Protected workspace access for authorized recruiting teams."
     >
-      <div className="rounded-[28px] bg-white border border-line/70 shadow-[0_24px_60px_-15px_rgba(5,31,32,0.12)] p-7 sm:p-10">
+      <div className="rounded-3xl bg-white/95 backdrop-blur-sm border border-line shadow-[0_24px_60px_-20px_rgba(17,17,17,0.09)] p-7 sm:p-10">
         <div className="mb-7 text-center">
-          <h1 className="text-2xl sm:text-[26px] font-extrabold text-ink tracking-tight">
-            Recruiter Login
+          <h1 className="text-[28px] sm:text-[32px] font-medium text-ink tracking-[-0.035em] leading-[1.08]">
+            <span className="block text-[#9a9a9a] font-normal">Welcome back,</span>
+            Sign in.
           </h1>
-          <p className="text-xs sm:text-sm text-ink-secondary mt-2 max-w-xs mx-auto leading-relaxed">
-            Hey, enter your details to get signed in to your workspace account
+          <p className="text-xs sm:text-sm text-[#7b7b7b] mt-2.5 max-w-xs mx-auto leading-relaxed">
+            Enter your details to access your hiring workspace.
           </p>
         </div>
 
@@ -228,16 +229,18 @@ export default function LoginPage() {
             />
           </Field>
 
-          <Button
-            type="submit"
-            size="lg"
-            loading={submitting}
-            loadingLabel="Signing in..."
-            className="w-full mt-2"
-          >
-            <span>Sign in</span>
-            <FiArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
+          <div className="kd-glow-wrap w-full mt-2">
+            <Button
+              type="submit"
+              size="lg"
+              loading={submitting}
+              loadingLabel="Signing in..."
+              className="w-full"
+            >
+              <span>Sign in</span>
+              <FiArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
         </form>
 
         <p className="mt-6 pt-5 border-t border-line text-center text-xs text-ink-muted">
@@ -245,7 +248,7 @@ export default function LoginPage() {
           <Link
             to="/register"
             state={preservedAuthState}
-            className="font-semibold text-brand hover:text-brand-hover underline underline-offset-2"
+            className="font-semibold text-ink hover:text-ink-secondary underline underline-offset-2"
           >
             Create an account
           </Link>

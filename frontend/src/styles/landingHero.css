@@ -1,0 +1,287 @@
+/* Kindred-inspired Dot-Matrix Hands Hero — strictly scoped under .kd-* */
+
+.kd-hero {
+  --kd-bg: #f7f7f5;
+  --kd-ink: #111111;
+  --kd-mute: #9a9a9a;
+  --kd-sub: #7b7b7b;
+
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 660px;
+  overflow: hidden;
+  background: var(--kd-bg);
+  color: var(--kd-ink);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.kd-hero *,
+.kd-hero *::before,
+.kd-hero *::after {
+  box-sizing: border-box;
+}
+
+.kd-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* Navigation */
+.kd-nav {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 2.6vw, 40px);
+  padding: 36px 24px 0;
+  font-size: 13.5px;
+}
+
+.kd-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--kd-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.kd-brand svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.kd-nav-link {
+  color: #3a3a3a;
+  text-decoration: none;
+  font-weight: 400;
+  transition: color 0.2s ease;
+  white-space: nowrap;
+}
+
+.kd-nav-link:hover,
+.kd-nav-link:focus-visible {
+  color: #000000;
+}
+
+.kd-signin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #111111;
+  color: #ffffff;
+  padding: 10px 21px;
+  border-radius: 999px;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1;
+  margin-left: 10px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.25s ease, background-color 0.2s ease;
+}
+
+.kd-signin:hover,
+.kd-signin:focus-visible {
+  transform: translateY(-1px);
+  background: #000000;
+}
+
+/* Centered Copy & Rainbow Underglow CTA */
+.kd-copy {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 24.5%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: min(92vw, 720px);
+  margin: 0;
+  padding: 0;
+}
+
+.kd-h1 {
+  margin: 0;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  font-size: clamp(38px, 3.75vw, 68px);
+  color: var(--kd-ink);
+}
+
+.kd-h1-mute {
+  display: block;
+  color: var(--kd-mute);
+}
+
+.kd-sub {
+  margin: 20px auto 0;
+  max-width: 360px;
+  color: var(--kd-sub);
+  font-size: clamp(13px, 1.02vw, 15.5px);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.kd-cta {
+  position: relative;
+  display: inline-block;
+  margin-top: clamp(34px, 3.6vw, 52px);
+}
+
+.kd-cta::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -6px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(
+    90deg,
+    #ffcf5a,
+    #7dffa8,
+    #5ad7ff,
+    #9b7bff,
+    #ff6fd8,
+    #ffb36b
+  );
+  filter: blur(9px);
+  opacity: 0.85;
+  transition: opacity 0.3s ease, filter 0.3s ease, bottom 0.3s ease;
+  pointer-events: none;
+}
+
+.kd-cta:hover::before,
+.kd-cta:focus-within::before {
+  opacity: 1;
+  filter: blur(12px);
+  bottom: -9px;
+}
+
+.kd-cta-btn {
+  position: relative;
+  display: inline-block;
+  background: #111111;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 11px 20px;
+  border-radius: 999px;
+  text-decoration: none;
+  transition: transform 0.3s ease;
+}
+
+.kd-cta:hover .kd-cta-btn,
+.kd-cta-btn:focus-visible {
+  transform: translateY(-1px);
+}
+
+/* Monochrome Bottom Capability Strip */
+.kd-logos {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: clamp(22px, 3.6vh, 44px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: clamp(18px, 3.4vw, 52px);
+  width: min(92vw, 880px);
+}
+
+.kd-logo-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #7c7c79;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  opacity: 0.78;
+  transition: opacity 0.25s ease, color 0.25s ease;
+  user-select: none;
+}
+
+.kd-logo-item:hover {
+  opacity: 1;
+  color: var(--kd-ink);
+}
+
+.kd-logo-item svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Focus outline */
+.kd-hero a:focus-visible {
+  outline: 2px solid var(--kd-ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .kd-nav {
+    flex-wrap: wrap;
+    padding: 22px 16px 0;
+    gap: 12px 18px;
+    font-size: 13px;
+  }
+
+  .kd-brand {
+    margin-right: 4px;
+  }
+
+  .kd-nav-link--hide-sm {
+    display: none;
+  }
+
+  .kd-signin {
+    margin-left: 0;
+    padding: 9px 16px;
+    font-size: 13px;
+  }
+
+  .kd-copy {
+    top: 23%;
+  }
+
+  .kd-logos {
+    gap: 14px 20px;
+    bottom: 20px;
+  }
+
+  .kd-logo-item {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kd-nav-link,
+  .kd-signin,
+  .kd-cta::before,
+  .kd-cta-btn,
+  .kd-logo-item {
+    transition: none;
+  }
+
+  .kd-signin:hover,
+  .kd-cta:hover .kd-cta-btn {
+    transform: none;
+  }
+}

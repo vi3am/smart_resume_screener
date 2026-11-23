@@ -15,7 +15,7 @@
 
   /* Typography families */
   --raw-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --raw-font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --raw-font-display: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --raw-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Typography scale */
@@ -26,33 +26,31 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
 
-  /* Neutral palette — Soft Alabaster Canvas & Obsidian Forest Ink */
+  /* Neutral palette — Kindred Monochrome & Warm Off-White (#f7f7f5 / #111111) */
   --raw-white: #ffffff;
-  --raw-slate-25: #fafbfa;
-  --raw-slate-50: #f5f7f5;
-  --raw-slate-100: #f2f5f3;
-  --raw-slate-150: #e8edea;
-  --raw-slate-200: #e0e6e2;
-  --raw-slate-300: #c6d1ca;
-  --raw-slate-500: #7c8b82;
-  --raw-slate-550: #5a6960;
-  --raw-slate-600: #435249;
-  --raw-slate-700: #163832;
-  --raw-slate-900: #051f20;
+  --raw-slate-25: #ffffff;
+  --raw-slate-50: #fafaf8;
+  --raw-slate-100: #f7f7f5;
+  --raw-slate-150: #efefec;
+  --raw-slate-200: #e6e6e1;
+  --raw-slate-300: #d4d4ce;
+  --raw-slate-500: #8a8a85;
+  --raw-slate-550: #6b6b66;
+  --raw-slate-600: #7b7b7b;
+  --raw-slate-700: #3a3a3a;
+  --raw-slate-900: #111111;
 
-  /* Brand palette — Exact 6-Color Botanical Spruce & Mint Swatch (Image 5)
-   * #051F20 -> #0B2B26 -> #163832 -> #235347 -> #8EB69B -> #DAF1DE
-   */
-  --raw-spruce-50: #edf8ef;
-  --raw-spruce-100: #daf1de;
-  --raw-spruce-200: #8eb69b;
-  --raw-spruce-500: #235347;
-  --raw-spruce-600: #163832;
-  --raw-spruce-700: #0b2b26;
-  --raw-spruce-800: #051f20;
-  --raw-spruce-900: #051f20;
-  --raw-spruce-ring: rgba(22, 56, 50, 0.18);
-  --raw-periwinkle: #8eb69b;
+  /* Brand palette — Monochrome Obsidian Ink (#111111 / #0d0d0d / #4a4a47 / #d8d8d2 / #efefe9) */
+  --raw-spruce-50: #f5f5f2;
+  --raw-spruce-100: #efefe9;
+  --raw-spruce-200: #d8d8d2;
+  --raw-spruce-500: #4a4a47;
+  --raw-spruce-600: #111111;
+  --raw-spruce-700: #111111;
+  --raw-spruce-800: #000000;
+  --raw-spruce-900: #0d0d0d;
+  --raw-spruce-ring: rgba(17, 17, 17, 0.14);
+  --raw-periwinkle: #8a8a85;
 
   /* Status palettes */
   --raw-green-50: #ecfdf5;
@@ -84,21 +82,21 @@
   --space-8: 2rem;
   --space-12: 3rem;
 
-  /* Radii — Donezo Soft Bento Geometry */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 24px;
+  /* Radii — Kindred Studio Pills & Soft Architectural Cards */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
   --radius-full: 9999px;
 
   /* Restrained layered elevation */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.03), 0 1px 1px rgba(15, 23, 42, 0.02);
-  --shadow-sm: 0 2px 8px -2px rgba(15, 23, 42, 0.06), 0 1px 3px -1px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 6px 16px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
-  --shadow-dropdown: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
-  --shadow-drawer: -8px 0 32px -4px rgba(15, 23, 42, 0.14), -2px 0 8px -2px rgba(15, 23, 42, 0.06);
-  --shadow-modal: 0 20px 44px -10px rgba(15, 23, 42, 0.18), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
-  --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-xs: 0 1px 2px rgba(17, 17, 17, 0.03), 0 1px 1px rgba(17, 17, 17, 0.02);
+  --shadow-sm: 0 2px 8px -2px rgba(17, 17, 17, 0.06), 0 1px 3px -1px rgba(17, 17, 17, 0.04);
+  --shadow-md: 0 6px 16px -4px rgba(17, 17, 17, 0.08), 0 2px 6px -2px rgba(17, 17, 17, 0.04);
+  --shadow-dropdown: 0 10px 25px -5px rgba(17, 17, 17, 0.1), 0 4px 10px -4px rgba(17, 17, 17, 0.06);
+  --shadow-drawer: -8px 0 32px -4px rgba(17, 17, 17, 0.14), -2px 0 8px -2px rgba(17, 17, 17, 0.06);
+  --shadow-modal: 0 20px 44px -10px rgba(17, 17, 17, 0.18), 0 6px 16px -4px rgba(17, 17, 17, 0.08);
+  --shadow-control: 0 1px 2px rgba(17, 17, 17, 0.04);
 
   /* Z-index layers */
   --z-base: 0;

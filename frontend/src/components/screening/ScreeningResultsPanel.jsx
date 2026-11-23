@@ -512,6 +512,95 @@ export default function ScreeningResultsPanel({
               )}
             </div>
           </div>
+
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" aria-label="Active screening filters">
+              {filters.query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("query", "")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors"
+                >
+                  <span>Query: &ldquo;{filters.query.trim()}&rdquo;</span>
+                  <FiX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
+              {Boolean(String(filters.minScore).trim()) && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("minScore", "")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors tabular-nums"
+                >
+                  <span>Min score: ≥{String(filters.minScore).trim()}</span>
+                  <FiX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
+              {filters.educationLevel !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("educationLevel", "all")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors"
+                >
+                  <span>
+                    Education:{" "}
+                    {filters.educationLevel === "not_extracted"
+                      ? "Not extracted"
+                      : formatJobEducationLabel(filters.educationLevel)}
+                  </span>
+                  <FiX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
+              {Boolean(filters.matchedSkill) && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("matchedSkill", "")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors"
+                >
+                  <span>Matched skill: {filters.matchedSkill}</span>
+                  <FiX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
+              {filters.skillsReview !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("skillsReview", "all")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors"
+                >
+                  <span>
+                    Skills review:{" "}
+                    {filters.skillsReview === "reviewed" ? "Reviewed only" : "Unreviewed only"}
+                  </span>
+                  <FiX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
+              {filters.sortBy !== "rank" && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("sortBy", "rank")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors"
+                >
+                  <span>
+                    Sort:{" "}
+                    {SORT_OPTIONS.find((opt) => opt.value === filters.sortBy)?.label ?? filters.sortBy}
+                  </span>
+                  <FiX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-xs font-semibold text-danger-text hover:underline px-1.5 py-1"
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Results Body */}
@@ -619,24 +708,23 @@ export default function ScreeningResultsPanel({
                             </div>
                           </td>
                           <td>
-                            <div className="space-y-1.5 min-w-[140px]">
-                              <div className="flex items-baseline justify-between gap-2">
+                            <div className="space-y-1.5 min-w-[148px]">
+                              <div className="flex items-center gap-2.5">
+                                <div
+                                  className="h-2 w-24 rounded-full bg-surface-subtle overflow-hidden shrink-0"
+                                  aria-hidden="true"
+                                >
+                                  <div
+                                    className={`h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)] ${scoreBarColor}`}
+                                    style={{ width: `${numericScore}%` }}
+                                  />
+                                </div>
                                 <p
-                                  className="text-base font-bold font-display text-ink tabular-nums"
+                                  className="text-sm font-bold font-display text-ink tabular-nums"
                                   aria-label={`Overall score ${formatScoreValue(result.overall_score)} out of 100`}
                                 >
                                   {formatScoreValue(result.overall_score)}
-                                  <span className="text-xs font-normal text-ink-muted"> / 100</span>
                                 </p>
-                              </div>
-                              <div
-                                className="h-1.5 w-28 rounded-full bg-surface-subtle overflow-hidden"
-                                aria-hidden="true"
-                              >
-                                <div
-                                  className={`h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)] ${scoreBarColor}`}
-                                  style={{ width: `${numericScore}%` }}
-                                />
                               </div>
                               <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-ink-muted tabular-nums">
                                 <span>Skills {formatScoreValue(result.skills_score)}</span>

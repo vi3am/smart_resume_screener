@@ -26,6 +26,16 @@ async function fetchAuthoritativeUser() {
   return data;
 }
 
+function mapChallengeResponse(data) {
+  return {
+    requiresOtp: true,
+    challengeToken: data.challenge_token,
+    expiresIn: data.expires_in,
+    cooldownSeconds: data.cooldown_seconds,
+    maskedEmail: data.masked_email,
+  };
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
@@ -151,10 +161,36 @@ export function AuthProvider({ children }) {
         { email, password },
         { skipOrgHeader: true, skipAuthRefresh: true },
       );
+      if (data?.requires_otp) {
+        return mapChallengeResponse(data);
+      }
+      const profile = await hydrateFromAccessToken(data.access_token);
+      return { requiresOtp: false, profile };
+    },
+    [hydrateFromAccessToken],
+  );
+
+  const verifyLoginOtp = useCallback(
+    async ({ challenge_token, code }) => {
+      setAuthNotice("");
+      const { data } = await apiClient.post(
+        "/auth/login/verify-otp",
+        { challenge_token, code },
+        { skipOrgHeader: true, skipAuthRefresh: true },
+      );
       return hydrateFromAccessToken(data.access_token);
     },
     [hydrateFromAccessToken],
   );
+
+  const resendLoginOtp = useCallback(async (challenge_token) => {
+    const { data } = await apiClient.post(
+      "/auth/login/resend-otp",
+      { challenge_token },
+      { skipOrgHeader: true, skipAuthRefresh: true },
+    );
+    return mapChallengeResponse(data);
+  }, []);
 
   const register = useCallback(
     async ({ email, password, full_name }) => {
@@ -164,6 +200,82 @@ export function AuthProvider({ children }) {
         payload.full_name = full_name.trim();
       }
       const { data } = await apiClient.post("/auth/register", payload, {
+        skipOrgHeader: true,
+        skipAuthRefresh: true,
+      });
+      return hydrateFromAccessToken(data.access_token);
+    },
+    [hydrateFromAccessToken],
+  );
+
+  const startPasswordRegister = useCallback(async ({ email, password, full_name }) => {
+    setAuthNotice("");
+    const payload = { email, password };
+    if (typeof full_name === "string" && full_name.trim()) {
+      payload.full_name = full_name.trim();
+    }
+    const { data } = await apiClient.post("/auth/register/start", payload, {
+      skipOrgHeader: true,
+      skipAuthRefresh: true,
+    });
+    return mapChallengeResponse(data);
+  }, []);
+
+  const verifyPasswordRegister = useCallback(
+    async ({ challenge_token, code }) => {
+      setAuthNotice("");
+      const { data } = await apiClient.post(
+        "/auth/register/verify",
+        { challenge_token, code },
+        { skipOrgHeader: true, skipAuthRefresh: true },
+      );
+      return hydrateFromAccessToken(data.access_token);
+    },
+    [hydrateFromAccessToken],
+  );
+
+  const resendRegisterOtp = useCallback(async (challenge_token) => {
+    const { data } = await apiClient.post(
+      "/auth/register/resend",
+      { challenge_token },
+      { skipOrgHeader: true, skipAuthRefresh: true },
+    );
+    return mapChallengeResponse(data);
+  }, []);
+
+  const requestEmailOtp = useCallback(async ({ email, purpose }) => {
+    setAuthNotice("");
+    const { data } = await apiClient.post(
+      "/auth/otp/request",
+      { email, purpose },
+      { skipOrgHeader: true, skipAuthRefresh: true },
+    );
+    return data;
+  }, []);
+
+  const verifyEmailOtp = useCallback(
+    async ({ email, code, purpose, full_name }) => {
+      setAuthNotice("");
+      const payload = { email, code, purpose };
+      if (typeof full_name === "string" && full_name.trim()) {
+        payload.full_name = full_name.trim();
+      }
+      const { data } = await apiClient.post("/auth/otp/verify", payload, {
+        skipOrgHeader: true,
+        skipAuthRefresh: true,
+      });
+      return hydrateFromAccessToken(data.access_token);
+    },
+    [hydrateFromAccessToken],
+  );
+
+  const loginWithGoogle = useCallback(
+    async ({ code, id_token, redirect_uri = "postmessage" }) => {
+      setAuthNotice("");
+      const payload = { redirect_uri };
+      if (code) payload.code = code;
+      if (id_token) payload.id_token = id_token;
+      const { data } = await apiClient.post("/auth/google", payload, {
         skipOrgHeader: true,
         skipAuthRefresh: true,
       });
@@ -213,12 +325,38 @@ export function AuthProvider({ children }) {
       isAuthenticated: status === "authenticated" && user?.is_active === true,
       isPlatformAdmin: user?.is_platform_admin === true,
       login,
+      verifyLoginOtp,
+      resendLoginOtp,
       register,
+      startPasswordRegister,
+      verifyPasswordRegister,
+      resendRegisterOtp,
+      requestEmailOtp,
+      verifyEmailOtp,
+      loginWithGoogle,
       logout,
       refreshUser,
       clearAuthNotice,
     }),
-    [user, status, authNotice, sessionRevision, login, register, logout, refreshUser, clearAuthNotice],
+    [
+      user,
+      status,
+      authNotice,
+      sessionRevision,
+      login,
+      verifyLoginOtp,
+      resendLoginOtp,
+      register,
+      startPasswordRegister,
+      verifyPasswordRegister,
+      resendRegisterOtp,
+      requestEmailOtp,
+      verifyEmailOtp,
+      loginWithGoogle,
+      logout,
+      refreshUser,
+      clearAuthNotice,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

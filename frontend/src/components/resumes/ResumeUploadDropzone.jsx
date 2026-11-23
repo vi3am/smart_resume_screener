@@ -177,7 +177,7 @@ export default function ResumeUploadDropzone({
         <div>
           <h3 className="text-sm font-semibold text-ink">Upload resumes</h3>
           <p className="text-xs text-ink-muted mt-0.5">
-            Accepted formats: PDF and DOCX · Max 5 MiB per file · Up to {MAX_RESUME_UPLOAD_FILES} files (100 MiB total) per batch.
+            PDF or DOCX · Max 5 MiB per file · Up to {MAX_RESUME_UPLOAD_FILES} files (100 MiB total)
           </p>
         </div>
       </div>
@@ -216,10 +216,10 @@ export default function ResumeUploadDropzone({
 
           <div className="min-w-0">
             <p className="text-sm font-semibold text-ink">
-              Drag and drop PDF or DOCX resumes here
+              Drop PDF or DOCX resumes here
             </p>
-            <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">
-              Select one file for an individual upload or multiple files for a batch upload.
+            <p className="text-xs text-ink-muted mt-0.5">
+              Single file or batch upload.
             </p>
           </div>
         </div>
@@ -387,8 +387,8 @@ export default function ResumeUploadDropzone({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <p className="text-xs text-ink-muted">
               {selectedFiles.length === 1
-                ? "Single upload mode: validates strictly and queues the file."
-                : "Batch upload mode: valid files are queued even if another file fails server validation."}
+                ? "Validates and queues resume."
+                : "Queues valid files automatically."}
             </p>
             <Button
               type="button"
@@ -423,13 +423,13 @@ export default function ResumeUploadDropzone({
             variant={uploadResult.resume.status === "failed" ? "warning" : "info"}
             title={
               uploadResult.resume.status === "failed"
-                ? "Resume recorded with a failure"
-                : "Resume accepted and queued"
+                ? "Upload failed"
+                : "Resume queued"
             }
             message={
               uploadResult.resume.status === "failed"
-                ? `"${uploadResult.resume.filename}" could not be queued: ${uploadResult.resume.failure_reason || "Unknown error."}`
-                : `"${uploadResult.resume.filename}" was accepted (status: ${getResumeStatusMeta(uploadResult.resume.status).label}). Extraction runs asynchronously in the background — use Refresh in the resume list to check progress.`
+                ? `"${uploadResult.resume.filename}": ${uploadResult.resume.failure_reason || "Unknown error."}`
+                : `"${uploadResult.resume.filename}" queued (${getResumeStatusMeta(uploadResult.resume.status).label}). Click Refresh to update.`
             }
             onDismiss={() => setUploadResult(null)}
           />
@@ -442,19 +442,19 @@ export default function ResumeUploadDropzone({
                 <div className="flex flex-wrap items-center gap-2">
                   <FiCheckCircle className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
                   <h4 className="text-sm font-semibold text-ink">
-                    Batch upload received
+                    Batch queued
                   </h4>
                   <Badge variant={getResumeStatusMeta(uploadResult.batch.status).variant}>
                     {getResumeStatusMeta(uploadResult.batch.status).label}
                   </Badge>
                 </div>
-                <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+                <p className="mt-1 text-xs text-ink-secondary">
                   {uploadResult.batch.queued > 0 || uploadResult.batch.processing > 0
-                    ? `${uploadResult.batch.queued + uploadResult.batch.processing} of ${uploadResult.batch.total} file(s) accepted for asynchronous background processing. Use Refresh below to check updated statuses.`
-                    : `Processed initial submission for ${uploadResult.batch.total} file(s).`}
+                    ? `${uploadResult.batch.queued + uploadResult.batch.processing} of ${uploadResult.batch.total} queued for processing. Click Refresh to update.`
+                    : `Processed ${uploadResult.batch.total} file(s).`}
                   {uploadResult.batch.failed > 0 && (
                     <span className="font-medium text-danger-text">
-                      {" "}{uploadResult.batch.failed} file(s) failed initial validation or enqueueing.
+                      {" "}{uploadResult.batch.failed} failed validation.
                     </span>
                   )}
                 </p>
