@@ -1,7 +1,8 @@
 import logging
+import threading
 import uuid
 
-from redis import Redis
+from redis import ConnectionPool, Redis
 from rq import Queue
 from rq.job import Job
 
@@ -11,9 +12,36 @@ from app.services.resume_processing import mark_item_failed, process_resume
 
 logger = logging.getLogger(__name__)
 
+_redis_pool_lock = threading.Lock()
+_redis_pool: ConnectionPool | None = None
+_redis_pool_url: str | None = None
+
+
+def _get_redis_pool() -> ConnectionPool:
+    global _redis_pool, _redis_pool_url
+    url = settings.RESUME_QUEUE_REDIS_URL
+    if _redis_pool is None or _redis_pool_url != url:
+        with _redis_pool_lock:
+            if _redis_pool is None or _redis_pool_url != url:
+                if _redis_pool is not None:
+                    _redis_pool.disconnect()
+                _redis_pool = ConnectionPool.from_url(url)
+                _redis_pool_url = url
+    return _redis_pool
+
+
+def reset_redis_pool() -> None:
+    """Close and clear the cached Redis connection pool."""
+    global _redis_pool, _redis_pool_url
+    with _redis_pool_lock:
+        if _redis_pool is not None:
+            _redis_pool.disconnect()
+        _redis_pool = None
+        _redis_pool_url = None
+
 
 def get_redis_connection() -> Redis:
-    return Redis.from_url(settings.RESUME_QUEUE_REDIS_URL)
+    return Redis(connection_pool=_get_redis_pool())
 
 
 def get_resume_queue(connection: Redis | None = None) -> Queue:
@@ -105,7 +133,7 @@ def resume_job_killed(job: Job, retpid: int, ret_val: int, rusage) -> None:
     )
 
 
-def enqueue_pending_resume_items() -> int:
+def enqueue_pending_resume_items(connection: Redis | None = None) -> int:
     """Recover DB-committed queued items if the API stopped before enqueueing."""
     from app.database import SessionLocal
 
@@ -121,14 +149,12 @@ def enqueue_pending_resume_items() -> int:
     finally:
         db.close()
 
-    queue = get_resume_queue()
+    queue = get_resume_queue() if connection is None else get_resume_queue(connection)
     enqueued = 0
     for item_id in pending_ids:
         job_id = f"resume-item-{item_id}"
         existing = queue.fetch_job(job_id)
-        if existing is not None and existing.get_status() in {
-            "queued", "started", "deferred", "scheduled"
-        }:
+        if existing is not None and existing.get_status() in ACTIVE_RQ_STATUSES:
             continue
         if existing is not None:
             existing.delete()

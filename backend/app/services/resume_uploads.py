@@ -250,11 +250,16 @@ def submit_resume_batch(
                 db.commit()
                 continue
 
-            existing = db.query(Resume).filter(
-                Resume.job_id == job.id,
-                Resume.filename == filename,
-                Resume.status == "failed",
-            ).first()
+            existing = (
+                db.query(Resume)
+                .filter(
+                    Resume.job_id == job.id,
+                    Resume.filename == filename,
+                    Resume.status == "failed",
+                )
+                .with_for_update()
+                .first()
+            )
             resume = existing or Resume(job_id=job.id, filename=filename)
             resume.status = "queued"
             resume.failure_reason = None
@@ -290,6 +295,20 @@ def submit_resume_batch(
                 ))
                 db.commit()
                 continue
+            except IntegrityError as exc:
+                db.rollback()
+                _delete_stored_file(stored_path, None)
+                conflict_detail = f"A resume named '{filename}' is already active for this job"
+                if strict:
+                    raise HTTPException(409, conflict_detail) from exc
+                db.add(ResumeBatchItem(
+                    batch_id=batch.id,
+                    filename=filename,
+                    status="failed",
+                    failure_reason=conflict_detail,
+                ))
+                db.commit()
+                continue
             except SQLAlchemyError:
                 db.rollback()
                 _delete_stored_file(stored_path, None)
@@ -298,19 +317,24 @@ def submit_resume_batch(
 
             try:
                 enqueue_resume_item(item.id)
-            except (RedisError, ResumeQueueUnavailable):
+            except (RedisError, ResumeQueueUnavailable) as exc:
                 if _mark_enqueue_failed(db, item.id, QUEUE_FAILURE_DETAIL, storage_key):
                     _delete_stored_file(stored_path, item.id)
                 logger.error("Resume queue unavailable for batch_item_id=%s", item.id)
-            except Exception:
+                if strict:
+                    raise HTTPException(503, QUEUE_FAILURE_DETAIL) from exc
+            except Exception as exc:
+                enqueue_failure_detail = "Resume could not be queued. Try uploading again."
                 if _mark_enqueue_failed(
                     db,
                     item.id,
-                    "Resume could not be queued. Try uploading again.",
+                    enqueue_failure_detail,
                     storage_key,
                 ):
                     _delete_stored_file(stored_path, item.id)
                 logger.exception("Could not enqueue resume batch_item_id=%s", item.id)
+                if strict:
+                    raise HTTPException(503, enqueue_failure_detail) from exc
 
     db.refresh(batch)
     return batch

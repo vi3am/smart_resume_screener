@@ -1,3 +1,4 @@
+from datetime import date
 import re
 import zlib
 
@@ -5,8 +6,16 @@ import numpy as np
 import pytest
 
 from app.services.scoring import (
-    DEFAULT_WEIGHTS, education_score, experience_score, match_skills, score_cv,
-    semantic_score, skills_score, split_sections,
+    DEFAULT_WEIGHTS,
+    EXPERIENCE_RELEVANCE_FULL,
+    EXPERIENCE_RELEVANCE_PARTIAL,
+    education_score,
+    experience_score,
+    match_skills,
+    score_cv,
+    semantic_score,
+    skills_score,
+    split_sections,
 )
 from app.services import matcher
 
@@ -259,3 +268,119 @@ def test_weights_must_be_finite_and_sum_to_100_percent(weights):
 def test_empty_weight_configuration_is_rejected():
     with pytest.raises(ValueError):
         score_cv(POSTING, "x", fields=FIELDS, embed=fake_embed, weights={})
+
+
+def _unit_vec(cos_to_axis0: float) -> np.ndarray:
+    cos_val = max(-1.0, min(1.0, cos_to_axis0))
+    return np.asarray([cos_val, np.sqrt(max(0.0, 1.0 - cos_val * cos_val)), 0.0], dtype=float)
+
+
+def _role_similarity_embedder(role_cosines: list[tuple[str, float]]):
+    def embed(texts):
+        vecs = []
+        for text in texts:
+            matched_cos = None
+            for needle, cos_val in role_cosines:
+                if needle in text:
+                    matched_cos = cos_val
+                    break
+            if matched_cos is None:
+                vecs.append(np.asarray([1.0, 0.0, 0.0], dtype=float))
+            else:
+                vecs.append(_unit_vec(matched_cos))
+        return vecs
+
+    return embed
+
+
+def test_experience_excludes_unrelated_career_changer_tenure():
+    posting = {
+        "title": "Junior Backend Developer",
+        "description": "Build Python REST APIs and PostgreSQL services.",
+        "required_skills": ["Python", "PostgreSQL"],
+        "min_years_experience": 2,
+        "min_education_level": "bachelor",
+    }
+    cv = (
+        "EXPERIENCE\n"
+        "Junior Backend Developer — Meadowlark\n"
+        "Jan 2025 – Jan 2026\n"
+        "- Built Python FastAPI endpoints and PostgreSQL queries.\n"
+        "High School History Teacher — Eastgate\n"
+        "Jan 2018 – Jan 2024\n"
+        "- Taught world history and graded student essays.\n"
+    )
+    embed = _role_similarity_embedder([
+        ("Meadowlark", 0.72),
+        ("History Teacher", 0.05),
+    ])
+    result = score_cv(posting, cv, embed=embed, as_of=date(2026, 10, 18))
+    assert result.relevant_experience_years == 1.0
+    assert result.experience == 50.0
+
+
+def test_unrelated_senior_experience_scores_zero_relevant_years():
+    posting = {
+        "title": "Frontend Developer",
+        "description": "Build accessible React and TypeScript interfaces.",
+        "required_skills": ["React", "TypeScript"],
+        "min_years_experience": 2,
+        "min_education_level": "associate",
+    }
+    cv = (
+        "WORK HISTORY\n"
+        "Senior Systems Administrator — Juniper Telecom\n"
+        "Jan 2015 – Jan 2025\n"
+        "- Administered Windows servers, printers, and Active Directory.\n"
+    )
+    embed = _role_similarity_embedder([("Systems Administrator", 0.12)])
+    result = score_cv(posting, cv, embed=embed, as_of=date(2026, 10, 18))
+    assert result.relevant_experience_years == 0.0
+    assert result.experience == 0.0
+
+
+def test_partial_relevant_experience_gets_half_credit_and_merges_overlaps():
+    posting = {
+        "title": "Data Analyst",
+        "description": "Analyze SQL datasets and dashboards.",
+        "required_skills": ["SQL", "Python"],
+        "min_years_experience": 3,
+        "min_education_level": "bachelor",
+    }
+    # Full match: Jan 2024 - Jan 2025 (12m)
+    # Partial match: Jul 2024 - Jul 2026 (24m total, 6m overlaps full -> 18m extra * 0.5 = 9m)
+    # Total relevant = (12 + 9) / 12 = 1.75 -> 1.8 yrs
+    cv = (
+        "EXPERIENCE\n"
+        "Data Analyst — Brightleaf\n"
+        "Jan 2024 – Jan 2025\n"
+        "- Built SQL reports and dashboards.\n"
+        "QA Automation Analyst — Juniper\n"
+        "Jul 2024 – Jul 2026\n"
+        "- Queried SQL test fixtures and automated checks.\n"
+    )
+    partial_cos = (EXPERIENCE_RELEVANCE_PARTIAL + EXPERIENCE_RELEVANCE_FULL) / 2
+    embed = _role_similarity_embedder([
+        ("Brightleaf", 0.65),
+        ("Juniper", partial_cos),
+    ])
+    result = score_cv(posting, cv, embed=embed, as_of=date(2026, 10, 18))
+    assert result.relevant_experience_years == 1.8
+    assert result.experience == 60.0
+
+
+def test_bare_date_cv_falls_back_to_fields_years_experience():
+    cv = "Experience\n2022 - 2024\nSkills\nKotlin"
+    result = score_cv(
+        POSTING,
+        cv,
+        fields={"years_experience": 2.0, "education_level": "bachelor", "education_in_progress": None},
+        embed=fake_embed,
+        as_of=date(2026, 10, 18),
+    )
+    assert result.relevant_experience_years == 2.0
+    assert result.experience == 100.0
+
+
+def test_education_score_handles_unknown_candidate_levels_safely():
+    assert education_score("unknown_level", "bad_progress", "bachelor") == 0.0

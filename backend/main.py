@@ -1,5 +1,6 @@
-from fastapi import FastAPI, Depends
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.config import settings
@@ -13,8 +14,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],   # allow GET, POST, PUT, DELETE, etc.
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Organization-ID"],
 )
 
 
@@ -27,17 +28,13 @@ app.include_router(scoring.router)
 app.include_router(resume_batch.router)
 
 
-# @app.get("/")
-# def read_root():
-#     return {
-#         "message": f"{settings.APP_NAME} API is alive",
-#         "debug_mode": settings.DEBUG,
-#     }
-
 @app.get("/")
 def health_check(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
         return {"status": "ok", "database": "connected"}
     except Exception:
-        return {"status": "degraded", "database": "disconnected"}
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "disconnected"},
+        )

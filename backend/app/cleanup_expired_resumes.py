@@ -1,5 +1,5 @@
 from app.database import SessionLocal
-from app.routers.resumes import UPLOAD_DIR
+from app.services.resume_uploads import UPLOAD_DIR
 from app.services.resume_retention import (
     delete_expired_batches,
     delete_expired_resumes,

@@ -1,7 +1,7 @@
 import pytest
 from datetime import date
 
-from app.services.fields import education_levels, years_of_experience
+from app.services.fields import education_levels, extract_experience_entries, years_of_experience
 
 NOW = date(2026, 10, 18)
 
@@ -167,3 +167,57 @@ def test_education_recognizes_legitimate_associate_degrees(text):
 )
 def test_education_recognizes_legitimate_master_degrees(text):
     assert education_levels(text) == ("master", None)
+
+
+def test_extract_experience_entries_segments_multi_role_formats_and_ignores_bullet_dates():
+    text = (
+        "EXPERIENCE\n"
+        "Junior Backend Contract Developer — Meadowlark EduTech\n"
+        "November 2025 – Present\n"
+        "- Built Python FastAPI REST APIs and PostgreSQL migrations.\n"
+        "High School History Teacher — Eastgate Public Schools\n"
+        "August 2018 – June 2024\n"
+        "- Graded essays prior to 2024 – 2025 retraining break.\n"
+        "QA Analyst — Northbeam | Jan 2017 - Dec 2017\n"
+        "- Tested release builds.\n"
+    )
+    entries = extract_experience_entries(text, as_of=NOW)
+    assert len(entries) == 3
+
+    assert "Junior Backend Contract Developer" in entries[0].text
+    assert "FastAPI" in entries[0].text
+    assert "History Teacher" not in entries[0].text
+    assert entries[0].start_month == 2025 * 12 + 11
+    assert entries[0].end_month == 2026 * 12 + 10
+
+    assert "High School History Teacher" in entries[1].text
+    assert "Meadowlark" not in entries[1].text
+    assert "QA Analyst" not in entries[1].text
+    assert entries[1].start_month == 2018 * 12 + 8
+    assert entries[1].end_month == 2024 * 12 + 6
+
+    assert "QA Analyst" in entries[2].text
+    assert "Tested release builds" in entries[2].text
+    assert entries[2].start_month == 2017 * 12 + 1
+    assert entries[2].end_month == 2017 * 12 + 12
+
+
+def test_extract_experience_entries_bare_date_yields_empty_text_and_skips_future():
+    entries = extract_experience_entries("Experience\n2022 - 2024\n2040 - 2042", as_of=NOW)
+    assert len(entries) == 1
+    assert entries[0].text == ""
+    assert entries[0].start_month == 2022 * 12 + 1
+    assert entries[0].end_month == 2024 * 12 + 1
+
+
+def test_non_month_words_before_year_are_not_parsed_as_months():
+    assert yrs("Experience\nJunior 2021 - 2023") == 2.0
+    assert yrs("Experience\nMarketing 2020 - 2023") == 3.0
+    assert yrs("Experience\nJun 2021 - Jul 2023") == 2.1
+
+
+def test_preceding_in_progress_date_does_not_bleed_into_completed_degree():
+    assert education_levels("Education\n2023 - Present\nBachelor of Science") == (None, "bachelor")
+    assert education_levels(
+        "Education\nAssociate Degree\n2024 - Present\nHigh School Diploma\n2017 - 2023"
+    ) == ("high_school", "associate")

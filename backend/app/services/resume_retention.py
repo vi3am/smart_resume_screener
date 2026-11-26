@@ -23,10 +23,28 @@ def delete_resume_data(db: Session, resume: Resume) -> None:
 def delete_expired_resumes(db: Session, now: datetime | None = None) -> int:
     current_time = now or datetime.now(timezone.utc)
     cutoff = current_time - timedelta(days=settings.RESUME_RETENTION_DAYS)
-    expired = db.query(Resume).filter(Resume.uploaded_at < cutoff).all()
-    for resume in expired:
-        delete_resume_data(db, resume)
-    return len(expired)
+    expired_ids = [
+        resume_id
+        for (resume_id,) in db.query(Resume.id).filter(Resume.uploaded_at < cutoff).all()
+    ]
+    if not expired_ids:
+        return 0
+
+    total_deleted = 0
+    for start in range(0, len(expired_ids), 500):
+        chunk = expired_ids[start : start + 500]
+        db.query(ScoringResult).filter(
+            ScoringResult.resume_id.in_(chunk)
+        ).delete(synchronize_session=False)
+        db.query(MatchScore).filter(
+            MatchScore.resume_id.in_(chunk)
+        ).delete(synchronize_session=False)
+        total_deleted += int(
+            db.query(Resume)
+            .filter(Resume.id.in_(chunk))
+            .delete(synchronize_session=False)
+        )
+    return total_deleted
 
 
 def delete_expired_batches(db: Session, now: datetime | None = None) -> int:
@@ -49,9 +67,13 @@ def delete_expired_upload_files(upload_dir: Path, now: datetime | None = None) -
 
     deleted = 0
     for path in upload_dir.iterdir():
-        if not UPLOAD_NAME.fullmatch(path.name) or not path.is_file():
+        if path.is_symlink() or not UPLOAD_NAME.fullmatch(path.name) or not path.is_file():
             continue
-        if path.stat().st_mtime < cutoff_timestamp:
-            path.unlink()
+        try:
+            mtime = path.stat().st_mtime
+        except FileNotFoundError:
+            continue
+        if mtime < cutoff_timestamp:
+            path.unlink(missing_ok=True)
             deleted += 1
     return deleted

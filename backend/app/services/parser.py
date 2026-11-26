@@ -11,7 +11,9 @@ categories (multi-column layout reordering, domain-vocabulary collisions,
 letter-spaced/stylized header text breaking tokenization).
 """
 
+from datetime import date
 import re
+import threading
 
 import pdfplumber
 import docx
@@ -31,7 +33,18 @@ from app.services.fields import education_levels, years_of_experience
 from app.services.ocr import extract_scanned_pdf
 from app.services.skill_dictionary import SKILL_TERMS, extract_skills
 
-nlp = spacy.load("en_core_web_sm")
+_nlp_lock = threading.Lock()
+_nlp = None
+
+
+def get_nlp():
+    """Lazily load and cache the spaCy English pipeline in a thread-safe manner."""
+    global _nlp
+    if _nlp is None:
+        with _nlp_lock:
+            if _nlp is None:
+                _nlp = spacy.load("en_core_web_sm")
+    return _nlp
 
 # ---------------------------------------------------------------------------
 # Contact-field patterns
@@ -116,7 +129,8 @@ def _extract_phones(text: str) -> list[str]:
     ]
 
 def extract_text(file_path: str) -> str:
-    if file_path.endswith(".pdf"):
+    lower_path = file_path.lower()
+    if lower_path.endswith(".pdf"):
         with pdfplumber.open(file_path) as pdf:
             pages = [page.extract_text() or "" for page in pdf.pages]
         if is_scanned(pages):
@@ -124,7 +138,7 @@ def extract_text(file_path: str) -> str:
                 raise ScannedPdfError(OCR_DISABLED_MESSAGE)
             return extract_scanned_pdf(file_path)
         return "\n".join(pages)
-    elif file_path.endswith(".docx"):
+    elif lower_path.endswith(".docx"):
         d = docx.Document(file_path)
         lines = []
         for block in d.element.body.iterchildren():
@@ -190,19 +204,32 @@ def looks_like_institution(candidate: str) -> bool:
 
 
 def is_title_or_upper_case(candidate: str) -> bool:
-    """Real names are Title Case ('John Smith') or ALL CAPS ('JOHN SMITH') —
-    never fully lowercase, and never just punctuation/layout markers."""
-    if not candidate or not re.search(r"[A-Za-z]", candidate):
+    """Real names are Title Case ('John Smith', 'J. R. Smith', 'José García')
+    or ALL CAPS ('JOHN SMITH') — never lowercase or punctuation/layout markers."""
+    if not candidate or not any(ch.isalpha() for ch in candidate):
         return False
 
-    if re.search(r"[^A-Za-z\s'’-]", candidate):
+    if any(not (ch.isalpha() or ch.isspace() or ch in "'’-.") for ch in candidate):
         return False
 
-    words = re.findall(r"[A-Za-z]+(?:['’-][A-Za-z]+)?", candidate)
-    if not words:
+    tokens = candidate.split()
+    if not tokens:
         return False
 
-    return all(w[:1].isupper() or w.isupper() for w in words)
+    for token in tokens:
+        if "." in token:
+            if not token.endswith("."):
+                return False
+            parts = token[:-1].split(".")
+            if not parts or any(len(p) != 1 or not p.isalpha() or not p.isupper() for p in parts):
+                return False
+            continue
+        parts = re.split(r"['’-]", token)
+        if any(not p or not p.isalpha() for p in parts):
+            return False
+        if not (parts[0][0].isupper() or token.isupper()):
+            return False
+    return True
 
 
 def contains_section_label(candidate: str) -> bool:
@@ -287,7 +314,7 @@ def _header_window(text: str, max_lines: int = 8) -> str:
     return "\n".join(lines[:max_lines])
 
 
-def parse_resume(text: str) -> dict:
+def parse_resume(text: str, *, as_of: date | None = None) -> dict:
     emails = re.findall(EMAIL_PATTERN, text)
     phones = _extract_phones(text)
 
@@ -326,13 +353,13 @@ def parse_resume(text: str) -> dict:
         "phone": phones[0].strip() if phones else None,
         "skills": found_skills,
         "skills_reviewed": False,
-        "years_experience": years_of_experience(text),
+        "years_experience": years_of_experience(text, as_of=as_of),
         "education_level": completed,
         "education_in_progress": in_progress,
     }
 
 def _find_name_in_window(window_text: str) -> str | None:
-    doc = nlp(window_text)
+    doc = get_nlp()(window_text)
     candidates: list[tuple[int, str]] = []
 
     for ent in doc.ents:

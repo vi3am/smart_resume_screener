@@ -195,6 +195,48 @@ def test_batch_embedder_matches_single_scoring_and_encodes_once(monkeypatch):
     assert [r.as_dict() for r in batched_results] == [r.as_dict() for r in single_results]
 
 
+def test_batch_embedder_matches_single_scoring_with_dated_multi_role_cvs(monkeypatch):
+    fake_model = FakeSentenceTransformer()
+    monkeypatch.setattr(matcher, "_model", fake_model)
+
+    dated_cvs = [
+        (
+            "EXPERIENCE\n"
+            "Backend Engineer — CloudCo\n"
+            "Jan 2023 – Jan 2025\n"
+            "- Built Python FastAPI services with PostgreSQL and Docker.\n"
+            "Retail Cashier — Market\n"
+            "Jan 2018 – Jan 2022\n"
+            "- Handled cash register and customer returns.\n"
+        ),
+        (
+            "EXPERIENCE\n"
+            "Marketing Coordinator — Studio\n"
+            "Jan 2019 – Jan 2024\n"
+            "- Designed brochures and social media calendars.\n"
+        ),
+    ]
+    single_results = [score_cv(POSTING, text, fields=FIELDS) for text in dated_cvs]
+    assert len(fake_model.encode_calls) == len(dated_cvs)
+
+    fake_model.encode_calls.clear()
+    embed, tokenizer, max_tokens = build_batch_embedder(build_job_query(POSTING), dated_cvs)
+    batched_results = [
+        score_cv(
+            POSTING,
+            text,
+            fields=FIELDS,
+            embed=embed,
+            tokenizer=tokenizer,
+            max_tokens=max_tokens,
+        )
+        for text in dated_cvs
+    ]
+
+    assert len(fake_model.encode_calls) == 1
+    assert [r.as_dict() for r in batched_results] == [r.as_dict() for r in single_results]
+
+
 def test_concurrent_inference_produces_consistent_outputs(monkeypatch):
     fake_model = FakeSentenceTransformer()
     monkeypatch.setattr(matcher, "_model", fake_model)
@@ -263,3 +305,81 @@ def test_scoring_endpoint_returns_503_and_creates_no_run_on_model_failure(monkey
 
     with SessionLocal() as db:
         assert db.query(ScoringRun).filter(ScoringRun.job_id == job["id"]).count() == 0
+
+
+def test_scoring_fields_recompute_present_tenure_and_409_on_concurrent_delete(monkeypatch, tmp_path):
+    from datetime import date
+    from types import SimpleNamespace
+    from redis.exceptions import ConnectionError as RedisConnectionError
+    from sqlalchemy.exc import IntegrityError
+    from app.services import scoring_runs
+
+    resume_obj = SimpleNamespace(
+        raw_text="Experience\nBackend Developer\nJan 2024 – Present\n",
+        parsed_data='{"years_experience": 1.0, "education_level": "bachelor", "education_in_progress": null}',
+    )
+    fields_2026 = scoring_runs._resume_scoring_fields(resume_obj, date(2026, 1, 1))
+    fields_2027 = scoring_runs._resume_scoring_fields(resume_obj, date(2027, 1, 1))
+    assert fields_2026["years_experience"] == 2.0
+    assert fields_2027["years_experience"] == 3.0
+
+    email = f"ml_conc_{uuid.uuid4().hex}@example.com"
+    token = client.post(
+        "/auth/register",
+        json={"email": email, "password": "Test-Password-123!"},
+    ).json()["access_token"]
+    from tests.org_helpers import provision_owner_organization
+
+    org_id = provision_owner_organization(email)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-ID": str(org_id)}
+    job = client.post(
+        "/jobs/",
+        headers=headers,
+        json={
+            "title": "Backend Engineer",
+            "description": "Build Python APIs.",
+            "required_skills": ["Python"],
+            "min_years_experience": 1,
+            "min_education_level": "associate",
+        },
+    ).json()
+
+    queued_ids: list[int] = []
+    monkeypatch.setattr(resume_uploads, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr("app.services.resume_processing.UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
+    monkeypatch.setattr(parser, "extract_text", lambda _: "Experience\nPython developer Jan 2024 - Jan 2025")
+    monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Alex", "years_experience": 1.0})
+
+    upload = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=headers,
+        files={"file": ("alex.pdf", b"%PDF-1.4\nAlex", "application/pdf")},
+    )
+    assert upload.status_code == 202, upload.text
+    process_resume(queued_ids[0])
+
+    monkeypatch.setattr(matcher, "_model", FakeSentenceTransformer())
+    monkeypatch.setattr(
+        scoring_runs,
+        "score_cv",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            scoring_runs.ScoringConcurrencyError("deleted concurrently")
+        ),
+    )
+    conflict = client.post(f"/jobs/{job['id']}/scoring-runs/", headers=headers)
+    assert conflict.status_code == 409
+
+    # Also verify single strict upload returns 503 if enqueue_resume_item fails with Redis error
+    monkeypatch.setattr(
+        resume_uploads,
+        "enqueue_resume_item",
+        lambda _id: (_ for _ in ()).throw(RedisConnectionError("redis unavailable")),
+    )
+    strict_fail = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=headers,
+        files={"file": ("enqueue_down.pdf", b"%PDF-1.4\nDown", "application/pdf")},
+    )
+    assert strict_fail.status_code == 503

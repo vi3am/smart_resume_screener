@@ -79,7 +79,7 @@ def test_health_endpoint_connected_and_degraded_database():
     app.dependency_overrides[get_db] = _broken_db
     try:
         degraded_res = client.get("/")
-        assert degraded_res.status_code == 200
+        assert degraded_res.status_code == 503
         assert degraded_res.json() == {"status": "degraded", "database": "disconnected"}
     finally:
         app.dependency_overrides.pop(get_db, None)
@@ -537,6 +537,17 @@ def test_resume_upload_limits_validation_roles_isolation_and_deprecated_rankings
     assert (
         client.get(f"/jobs/{job_id}/resumes/rankings", headers=other_org_headers).status_code == 404
     )
+    assert client.get(f"/jobs/{job_id}/resumes/rankings?limit=0", headers=viewer_headers).status_code == 422
+    assert client.get(f"/jobs/{job_id}/resumes/rankings?limit=101", headers=viewer_headers).status_code == 422
+    assert client.get(f"/jobs/{job_id}/resumes/rankings?offset=-1", headers=viewer_headers).status_code == 422
+
+    from app.services.matcher import ModelInferenceError
+
+    def raise_model_error(_jd, _txt):
+        raise ModelInferenceError("model offline")
+
+    monkeypatch.setattr(resumes_router, "score_resume", raise_model_error)
+    assert client.get(f"/jobs/{job_id}/resumes/rankings", headers=viewer_headers).status_code == 503
 
     # Suspend org -> 409 on rankings, then reactivate
     assert client.post(f"/organizations/{org_id}/suspend", headers=pa_headers).status_code == 200

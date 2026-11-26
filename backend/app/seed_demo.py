@@ -53,9 +53,8 @@ APPROVED_DATABASES = ("resume_screener", "resume_screener_test")
 ALLOWED_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
-DEFAULT_CREDENTIALS_PATH = Path(
-    "/Users/macbook/.gemini/antigravity/brain/213c19a5-7103-40a2-aaef-5946236845bc"
-    "/scratch/demo_credentials/demo_credentials.json"
+DEFAULT_CREDENTIALS_PATH = (
+    Path.home() / ".local" / "share" / "smart-resume-screener" / "demo_credentials.json"
 )
 SEED_UUID_NAMESPACE = uuid.UUID("7f4c9a12-4b68-4d91-9e3c-2a8d1f0e6b44")
 REFERENCE_UTC = datetime(2026, 11, 20, 12, 0, 0, tzinfo=timezone.utc)
@@ -1377,6 +1376,7 @@ def _score_job_resumes_in_tx(
             overall_score=r.overall,
             matched_skills=r.matched_skills,
             missing_skills=r.missing_skills,
+            relevant_experience_years=getattr(r, "relevant_experience_years", None),
         )
         db.add(row)
         results.append(row)
@@ -2079,7 +2079,7 @@ def run_seed_for_targets(
 ) -> list[dict[str, Any]]:
     safe_creds_path = validate_credentials_path(credentials_path)
     urls = resolve_database_urls()
-    secrets_bundle = resolve_demo_secrets(safe_creds_path, persist=not dry_run)
+    secrets_bundle = resolve_demo_secrets(safe_creds_path, persist=False)
 
     reports: list[dict[str, Any]] = []
     all_org_ids: dict[str, dict[str, int]] = {}

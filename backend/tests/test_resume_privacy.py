@@ -250,3 +250,57 @@ def test_stale_file_cleanup_only_removes_expired_app_uploads(tmp_path):
     assert not old_upload.exists()
     assert recent_upload.exists()
     assert unrelated.exists()
+
+
+def test_retention_batch_deletes_multiple_resumes_and_skips_symlinks(tmp_path):
+    now = datetime.now(timezone.utc)
+    target = tmp_path / "real-target.txt"
+    target.write_bytes(b"keep")
+    symlink_upload = tmp_path / "12_2123456789abcdef0123456789abcdef.pdf"
+    symlink_upload.symlink_to(target)
+
+    headers = register(f"privacy_batch_{uuid.uuid4().hex}@example.com")
+    job_id = create_job(headers)
+    db = SessionLocal()
+    try:
+        r1 = Resume(
+            job_id=job_id,
+            filename="old1.pdf",
+            status="done",
+            uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 2),
+        )
+        r2 = Resume(
+            job_id=job_id,
+            filename="old2.pdf",
+            status="done",
+            uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 1),
+        )
+        r_fresh = Resume(
+            job_id=job_id,
+            filename="fresh.pdf",
+            status="done",
+            uploaded_at=now,
+        )
+        db.add_all([r1, r2, r_fresh])
+        db.flush()
+        db.add_all([
+            MatchScore(resume_id=r1.id, overall_score=0.5),
+            MatchScore(resume_id=r2.id, overall_score=0.6),
+            MatchScore(resume_id=r_fresh.id, overall_score=0.9),
+        ])
+        db.commit()
+        expired_ids = [r1.id, r2.id]
+        fresh_id = r_fresh.id
+
+        deleted = delete_expired_resumes(db, now=now)
+        db.commit()
+
+        assert deleted == 2
+        assert db.query(Resume).filter(Resume.id.in_(expired_ids)).count() == 0
+        assert db.query(MatchScore).filter(MatchScore.resume_id.in_(expired_ids)).count() == 0
+        assert db.query(Resume).filter(Resume.id == fresh_id).count() == 1
+        assert delete_expired_upload_files(tmp_path, now=now) == 0
+        assert symlink_upload.is_symlink()
+        assert target.exists()
+    finally:
+        db.close()

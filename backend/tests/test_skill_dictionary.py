@@ -163,3 +163,24 @@ def test_ordinary_punctuation_numbers_and_unrelated_abbreviations_do_not_become_
     )
     assert skills_from_prose == []
 
+
+def test_multiple_skill_sections_are_all_captured():
+    skills = extract_skills(
+        "Technical Skills\nPython\n"
+        "Experience\nBackend Developer 2022 - 2024\n"
+        "Soft Skills\nCommunication, Leadership"
+    )
+    assert skills == ["Python", "Communication", "Leadership"]
+
+
+def test_known_skills_are_retained_when_more_than_50_custom_skills_exist():
+    custom_items = ", ".join(f"CustomTool{i}" for i in range(55))
+    text = (
+        f"Technical Skills\n{custom_items}\n"
+        "Experience\nBuilt backend APIs with Python and Docker."
+    )
+    skills = extract_skills(text)
+    assert len(skills) == 50
+    assert "Python" in skills
+    assert "Docker" in skills
+

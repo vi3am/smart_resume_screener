@@ -449,3 +449,99 @@ def test_reparse_rejects_unprocessed_and_marks_scoring_stale(monkeypatch):
     stale = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=headers)
     assert stale.status_code == 404, stale.text
     assert "Resume skills or content changed" in stale.json()["detail"]
+
+
+def test_scoring_run_persists_and_returns_relevant_vs_total_experience(monkeypatch):
+    owner_headers = auth_headers(f"rel_exp_{uuid.uuid4().hex}@example.com")
+    job = create_job(
+        owner_headers,
+        title="Backend Developer",
+        description="Build Python REST APIs with FastAPI and PostgreSQL.",
+    )
+
+    queued_ids = []
+    monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
+
+    cv_text = (
+        "Jane Doe\n"
+        "EXPERIENCE\n"
+        "Junior Backend Developer — Meadowlark\n"
+        "Jan 2025 – Jan 2026\n"
+        "- Built Python FastAPI endpoints and PostgreSQL migrations.\n"
+        "High School History Teacher — Eastgate\n"
+        "Jan 2018 – Jan 2024\n"
+        "- Taught history classes and graded student essays.\n"
+        "EDUCATION\n"
+        "Bachelor of Arts\n"
+    )
+    monkeypatch.setattr(parser, "extract_text", lambda _: cv_text)
+    monkeypatch.setattr(
+        parser,
+        "parse_resume",
+        lambda _: {
+            "name": "Jane Doe",
+            "skills": ["Python", "PostgreSQL"],
+            "skills_reviewed": False,
+            "years_experience": 7.0,
+            "education_level": "bachelor",
+            "education_in_progress": None,
+        },
+    )
+
+    upload = client.post(
+        f"/jobs/{job['id']}/resumes/",
+        headers=owner_headers,
+        files={"file": ("jane.pdf", b"%PDF-1.4\nJane Doe", "application/pdf")},
+    )
+    assert upload.status_code == 202, upload.text
+    process_resume(queued_ids[0])
+
+    import numpy as np
+
+    class RoleMockModel:
+        max_seq_length = 128
+
+        class tokenizer:
+            @staticmethod
+            def encode(text, add_special_tokens=False, **_kwargs):
+                return text.split()
+
+            @staticmethod
+            def decode(tokens, **_kwargs):
+                return " ".join(tokens)
+
+            @staticmethod
+            def num_special_tokens_to_add(pair=False):
+                return 2
+
+    def fake_encode(texts, normalize_embeddings=True, **_kwargs):
+        vecs = []
+        for text in texts:
+            if "History Teacher" in text:
+                v = np.asarray([0.05, 0.9987, 0.0], dtype=float)
+            else:
+                v = np.asarray([1.0, 0.0, 0.0], dtype=float)
+            if normalize_embeddings:
+                v = v / np.linalg.norm(v)
+            vecs.append(v)
+        return np.asarray(vecs, dtype=float)
+
+    from app.services import matcher
+
+    monkeypatch.setattr(matcher, "get_model", lambda: RoleMockModel())
+    monkeypatch.setattr(matcher, "encode_texts", fake_encode)
+
+    created = client.post(f"/jobs/{job['id']}/scoring-runs/", headers=owner_headers)
+    assert created.status_code == 201, created.text
+    row = created.json()["results"][0]
+    assert row["experience_years"] == 1.0
+    assert row["total_experience_years"] == 7.0
+    assert row["experience_score"] == 33.33
+
+    latest = client.get(f"/jobs/{job['id']}/scoring-runs/latest", headers=owner_headers)
+    assert latest.status_code == 200, latest.text
+    latest_row = latest.json()["results"][0]
+    assert latest_row["experience_years"] == 1.0
+    assert latest_row["total_experience_years"] == 7.0
+    assert latest_row["experience_score"] == 33.33

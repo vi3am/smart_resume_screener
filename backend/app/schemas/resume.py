@@ -69,9 +69,3 @@ class ResumeOut(BaseModel):
             except json.JSONDecodeError:
                 return None
         return value
-
-
-class ResumeUploadResponse(BaseModel):
-    id: int
-    filename: str
-    parsed: ParsedResumeData

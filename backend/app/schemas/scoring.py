@@ -16,6 +16,7 @@ class ScoredResumeOut(BaseModel):
     matched_skills: list[str]
     missing_skills: list[str]
     experience_years: float | None
+    total_experience_years: float | None = None
     required_experience_years: int
     education_level: str | None
     education_in_progress: str | None

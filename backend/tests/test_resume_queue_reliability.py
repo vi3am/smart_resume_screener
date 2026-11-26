@@ -1,5 +1,10 @@
 from types import SimpleNamespace
+import threading
 
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import LockNotOwnedError
+
+from app import worker
 from app.config import settings
 from app.services import resume_queue
 from app.services.resume_processing import process_resume
@@ -127,3 +132,94 @@ def test_failure_callbacks_mark_only_batch_item_id(monkeypatch):
 
     assert [item_id for item_id, _ in calls] == [42, 42]
     assert all("resume text" not in reason.lower() for _, reason in calls)
+
+
+def test_redis_connection_reuses_shared_pool_and_resets_on_url_change(monkeypatch):
+    resume_queue.reset_redis_pool()
+    created_pools = []
+
+    class FakePool:
+        def __init__(self, url: str):
+            self.url = url
+            self.connection_kwargs = {}
+            self.disconnected = False
+
+        def disconnect(self):
+            self.disconnected = True
+
+    def fake_from_url(url: str):
+        pool = FakePool(url)
+        created_pools.append(pool)
+        return pool
+
+    monkeypatch.setattr(resume_queue.ConnectionPool, "from_url", fake_from_url)
+    monkeypatch.setattr(settings, "RESUME_QUEUE_REDIS_URL", "redis://localhost:6379/1")
+    try:
+        conn_a = resume_queue.get_redis_connection()
+        conn_b = resume_queue.get_redis_connection()
+        assert conn_a.connection_pool is conn_b.connection_pool
+        assert len(created_pools) == 1
+
+        monkeypatch.setattr(settings, "RESUME_QUEUE_REDIS_URL", "redis://localhost:6379/2")
+        conn_c = resume_queue.get_redis_connection()
+        assert conn_c.connection_pool is created_pools[1]
+        assert created_pools[0].disconnected is True
+    finally:
+        resume_queue.reset_redis_pool()
+
+
+def test_worker_lock_loop_retries_transient_errors_and_signals_on_loss():
+    class FlakyLock:
+        def __init__(self):
+            self.calls = 0
+
+        def extend(self, _ttl, replace_ttl=True):
+            self.calls += 1
+            if self.calls == 1:
+                raise RedisConnectionError("transient drop")
+            if self.calls == 2:
+                stop_ok.set()
+                return True
+            raise LockNotOwnedError("lost")
+
+    stop_ok = threading.Event()
+    lost_events: list[str] = []
+    worker._renew_worker_lock_loop(
+        FlakyLock(),
+        stop_ok,
+        ttl_seconds=10.0,
+        interval_seconds=0.001,
+        retry_delay_seconds=0.001,
+        on_lock_lost=lambda: lost_events.append("lost"),
+    )
+    assert lost_events == []
+
+    class OwnedErrorLock:
+        def extend(self, _ttl, replace_ttl=True):
+            raise LockNotOwnedError("lost lock")
+
+    stop_lost = threading.Event()
+    worker._renew_worker_lock_loop(
+        OwnedErrorLock(),
+        stop_lost,
+        ttl_seconds=10.0,
+        interval_seconds=0.001,
+        retry_delay_seconds=0.001,
+        on_lock_lost=lambda: lost_events.append("owned"),
+    )
+    assert lost_events == ["owned"]
+
+    class AlwaysDownLock:
+        def extend(self, _ttl, replace_ttl=True):
+            raise RedisConnectionError("redis down")
+
+    stop_down = threading.Event()
+    worker._renew_worker_lock_loop(
+        AlwaysDownLock(),
+        stop_down,
+        ttl_seconds=0.01,
+        interval_seconds=0.001,
+        retry_delay_seconds=0.001,
+        on_lock_lost=lambda: lost_events.append("expired"),
+    )
+    assert lost_events == ["owned", "expired"]

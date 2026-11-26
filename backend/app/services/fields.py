@@ -1,11 +1,16 @@
 """Years-of-experience and education-level extraction from CV text. Pure functions."""
+from dataclasses import dataclass
 import re
 from datetime import date
 
 from app.core.education import EDUCATION_RANK
 
 # ---------------------------------------------------------------- experience
-_MON = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+_MON = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
+    r"jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
+)
 _RANGE_RE = re.compile(
     r"(?:\b(?P<m1>" + _MON + r")\s+)?(?P<y1>(?:19|20)\d{2})\s*(?:-|–|—|to)\s*"
     r"(?:\b(?P<m2>" + _MON + r")\s+)?(?P<y2>(?:19|20)\d{2}|present|current|now|ongoing)\b",
@@ -32,10 +37,34 @@ _EDU_WORDS = re.compile(
     r"university|college|school|institute|academy|bachelor|master|diploma|degree|baccalaureate",
     re.IGNORECASE,
 )
+_BULLET_PREFIXES = ("-", "*", "•", "–", "—", "▪", "·")
+_STRIP_PUNCT = " |-–—•·,()[]\t"
+
+
+@dataclass(frozen=True)
+class ExperienceEntry:
+    start_month: int
+    end_month: int
+    text: str
 
 
 def _norm_heading(line: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z&' ]", "", line.lower())).strip()
+
+
+def _is_bullet_line(line: str) -> bool:
+    return line.lstrip().startswith(_BULLET_PREFIXES)
+
+
+def _merge_month_spans(spans: list[list[int]]) -> list[list[int]]:
+    ordered = sorted(spans)
+    merged: list[list[int]] = []
+    for s, e in ordered:
+        if merged and s <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return merged
 
 
 def _experience_lines(lines: list[str]) -> list[str]:
@@ -62,28 +91,64 @@ def _months(year: int, month: str | None) -> int:
     return year * 12 + (_MONTHS[month[:3].lower()] if month else 1)
 
 
-def years_of_experience(text: str, as_of: date | None = None) -> float:
-    """Total years covered by date ranges in the experience section."""
+def extract_experience_entries(
+    text: str,
+    as_of: date | None = None,
+    *,
+    ignore_future: bool = True,
+) -> list[ExperienceEntry]:
+    """Segment experience lines into dated role blocks with merged-ready month spans."""
     as_of = as_of or date.today()
     now = as_of.year * 12 + as_of.month
-    spans: list[list[int]] = []
-    for line in _experience_lines(text.splitlines()):
-        for m in _RANGE_RE.finditer(line):
+    lines = [line.strip() for line in _experience_lines(text.splitlines()) if line.strip()]
+    date_idxs = [i for i, line in enumerate(lines) if _RANGE_RE.search(line)]
+    non_bullet_dates = [i for i in date_idxs if not _is_bullet_line(lines[i])]
+    if non_bullet_dates:
+        date_idxs = non_bullet_dates
+
+    entries: list[ExperienceEntry] = []
+    for pos, idx in enumerate(date_idxs):
+        prev_idx = date_idxs[pos - 1] if pos > 0 else -1
+        stripped_date = _RANGE_RE.sub("", lines[idx]).strip(_STRIP_PUNCT)
+        if len(stripped_date) >= 4:
+            start_i = idx
+        elif idx - 1 > prev_idx and not _is_bullet_line(lines[idx - 1]):
+            start_i = idx - 1
+        else:
+            start_i = idx
+
+        next_idx = date_idxs[pos + 1] if pos + 1 < len(date_idxs) else len(lines)
+        end_i = next_idx
+        if next_idx < len(lines):
+            next_stripped = _RANGE_RE.sub("", lines[next_idx]).strip(_STRIP_PUNCT)
+            if (
+                len(next_stripped) < 4
+                and next_idx - 1 > idx
+                and not _is_bullet_line(lines[next_idx - 1])
+            ):
+                end_i = next_idx - 1
+
+        raw_block = " ".join(lines[start_i:end_i])
+        entry_text = re.sub(r"\s+", " ", _RANGE_RE.sub(" ", raw_block)).strip(_STRIP_PUNCT)
+
+        for m in _RANGE_RE.finditer(lines[idx]):
             start = _months(int(m["y1"]), m["m1"])
             end_raw = m["y2"].lower()
             end = now if not end_raw.isdigit() else _months(int(end_raw), m["m2"])
-            if start >= now:  # starts in the future (template placeholder dates)
-                continue
-            end = min(end, now)
-            if end > start:
-                spans.append([start, end])
-    spans.sort()
-    merged: list[list[int]] = []
-    for s, e in spans:
-        if merged and s <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], e)
-        else:
-            merged.append([s, e])
+            if ignore_future:
+                if start >= now:  # starts in the future (template placeholder dates)
+                    continue
+                end = min(end, now)
+                if end <= start:
+                    continue
+            entries.append(ExperienceEntry(start_month=start, end_month=end, text=entry_text))
+    return entries
+
+
+def years_of_experience(text: str, as_of: date | None = None) -> float:
+    """Total years covered by date ranges in the experience section."""
+    spans = [[e.start_month, e.end_month] for e in extract_experience_entries(text, as_of)]
+    merged = _merge_month_spans(spans)
     return round(sum(e - s for s, e in merged) / 12, 1)
 
 
@@ -152,6 +217,7 @@ def education_levels(text: str) -> tuple[str | None, str | None]:
     """Return (highest completed level, highest in-progress level)."""
     lines = _education_lines(text.splitlines())
     completed = in_progress = None
+    claimed_progress_lines: set[int] = set()
     for i, line in enumerate(lines):
         levels = _levels_in_line(line)
         if not levels:
@@ -162,7 +228,17 @@ def education_levels(text: str) -> tuple[str | None, str | None]:
                 break  # the next degree starts here; its dates belong to it
             if _PROGRESS_RE.search(lines[j]):
                 in_prog = True
+                claimed_progress_lines.add(j)
                 break
+        if (
+            not in_prog
+            and i > 0
+            and (i - 1) not in claimed_progress_lines
+            and not _levels_in_line(lines[i - 1])
+            and _PROGRESS_RE.search(lines[i - 1])
+        ):
+            in_prog = True
+            claimed_progress_lines.add(i - 1)
         for level in levels:
             if in_prog:
                 in_progress = _higher(in_progress, level)

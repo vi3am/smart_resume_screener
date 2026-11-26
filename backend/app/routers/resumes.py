@@ -1,8 +1,8 @@
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, UploadFile, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from sqlalchemy.orm import Session, defer
 
 from app.database import get_db
 from app.models.models import Resume, ResumeBatchItem
@@ -16,7 +16,7 @@ from app.core.organization_access import (
     require_organization_roles,
 )
 from app.schemas.match import RankedCandidate
-from app.services.matcher import score_resume
+from app.services.matcher import ModelInferenceError, score_resume
 from app.services.resume_retention import delete_resume_data
 from app.services.resume_processing import cancel_queued_resume, remove_upload_files
 from app.services.resume_uploads import MAX_FILE_SIZE, UPLOAD_DIR, submit_resume_batch
@@ -102,7 +102,7 @@ def list_resumes(
     access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
     get_job_in_organization(db, job_id, access)
-    return db.query(Resume).filter(Resume.job_id == job_id).all()
+    return db.query(Resume).options(defer(Resume.raw_text)).filter(Resume.job_id == job_id).all()
 
 
 @router.get("/{resume_id}/text", response_model=ResumeTextOut)
@@ -137,7 +137,12 @@ def reparse_resume(
 ):
     get_job_in_organization(db, job_id, access)
 
-    resume = db.query(Resume).filter(Resume.id == resume_id, Resume.job_id == job_id).first()
+    resume = (
+        db.query(Resume)
+        .filter(Resume.id == resume_id, Resume.job_id == job_id)
+        .with_for_update()
+        .first()
+    )
     if not resume:
         raise HTTPException(404, "Resume not found")
     if resume.status != "done" or resume.raw_text is None:
@@ -163,7 +168,12 @@ def update_resume_skills(
     access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
     get_job_in_organization(db, job_id, access)
-    resume = db.query(Resume).filter(Resume.id == resume_id, Resume.job_id == job_id).first()
+    resume = (
+        db.query(Resume)
+        .filter(Resume.id == resume_id, Resume.job_id == job_id)
+        .with_for_update()
+        .first()
+    )
     if resume is None:
         raise HTTPException(404, "Resume not found")
     if resume.status != "done":
@@ -198,8 +208,8 @@ def update_resume_skills(
 )
 def rank_resumes(
     job_id: int,
-    limit: int = 20,
-    offset: int = 0,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
@@ -211,7 +221,13 @@ def rank_resumes(
 
     results = []
     for resume in resumes:
-        score_value = score_resume(job.description, resume.raw_text or "")
+        try:
+            score_value = score_resume(job.description, resume.raw_text or "")
+        except ModelInferenceError as exc:
+            raise HTTPException(
+                503,
+                "Scoring service is temporarily unavailable. Try again later.",
+            ) from exc
         results.append(RankedCandidate(
             resume_id=resume.id,
             filename=resume.filename,

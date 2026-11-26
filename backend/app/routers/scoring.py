@@ -15,7 +15,12 @@ from app.database import get_db
 from app.models.models import Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoringRunOut
 from app.services.matcher import ModelInferenceError
-from app.services.scoring_runs import METHOD, create_run, run_out
+from app.services.scoring_runs import (
+    METHOD,
+    ScoringConcurrencyError,
+    create_run,
+    run_out,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/jobs/{job_id}/scoring-runs", tags=["scoring"])
@@ -32,6 +37,11 @@ def create_scoring_run(job_id: int, db: Session = Depends(get_db),
         raise HTTPException(400, "No processed résumés to score for this job")
     try:
         run = create_run(db, job, resumes)
+    except ScoringConcurrencyError as exc:
+        raise HTTPException(
+            409,
+            "Resumes changed while scoring was in progress. Please run scoring again.",
+        ) from exc
     except ModelInferenceError as exc:
         logger.error("Scoring failed for job_id=%s error=%s", job_id, type(exc).__name__)
         raise HTTPException(

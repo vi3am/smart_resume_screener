@@ -2,11 +2,16 @@
 import json
 from datetime import date, datetime, timezone
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.models import JobPosting, Resume, ScoringResult, ScoringRun
 from app.schemas.scoring import ScoredResumeOut, ScoringRunOut
-from app.services.fields import education_levels, years_of_experience
+from app.services.fields import (
+    education_levels,
+    extract_experience_entries,
+    years_of_experience,
+)
 from app.services.scoring import (
     DEFAULT_WEIGHTS,
     ScoreResult,
@@ -18,6 +23,10 @@ from app.services.scoring import (
 METHOD = "hybrid_v2"
 FIELD_KEYS = ("years_experience", "education_level", "education_in_progress")
 _DEFAULT_SCORE_CV = score_cv
+
+
+class ScoringConcurrencyError(Exception):
+    """Raised when resumes or job state change while scoring is persisted."""
 
 
 def posting_dict(job: JobPosting) -> dict:
@@ -39,11 +48,23 @@ def _parsed(resume: Resume) -> dict:
 
 def _resume_scoring_fields(resume: Resume, as_of: date) -> dict:
     parsed = _parsed(resume)
-    if "years_experience" in parsed:
-        return {key: parsed.get(key) for key in FIELD_KEYS}
-    completed, in_progress = education_levels(resume.raw_text or "")
+    raw_text = resume.raw_text or ""
+    has_cached_years = "years_experience" in parsed
+    if raw_text and (not has_cached_years or extract_experience_entries(raw_text, as_of)):
+        years = years_of_experience(raw_text, as_of)
+    elif has_cached_years:
+        years = parsed.get("years_experience")
+    else:
+        years = years_of_experience(raw_text, as_of)
+
+    if "education_level" in parsed or "education_in_progress" in parsed:
+        completed = parsed.get("education_level")
+        in_progress = parsed.get("education_in_progress")
+    else:
+        completed, in_progress = education_levels(raw_text)
+
     return {
-        "years_experience": years_of_experience(resume.raw_text or "", as_of),
+        "years_experience": years,
         "education_level": completed,
         "education_in_progress": in_progress,
     }
@@ -87,23 +108,28 @@ def create_run(db: Session, job: JobPosting, resumes: list[Resume]) -> ScoringRu
         )
         computed.append((resume, r))
 
-    run = ScoringRun(
-        job_id=job.id,
-        method=METHOD,
-        weights=dict(DEFAULT_WEIGHTS),
-        resume_count=len(resumes),
-    )
-    db.add(run)
-    db.flush()  # gives the run its id
-    for resume, r in computed:
-        db.add(ScoringResult(
-            scoring_run_id=run.id, resume_id=resume.id,
-            skills_score=r.skills, experience_score=r.experience,
-            education_score=r.education, semantic_score=r.semantic,
-            overall_score=r.overall,
-            matched_skills=r.matched_skills, missing_skills=r.missing_skills,
-        ))
-    db.commit()
+    try:
+        run = ScoringRun(
+            job_id=job.id,
+            method=METHOD,
+            weights=dict(DEFAULT_WEIGHTS),
+            resume_count=len(resumes),
+        )
+        db.add(run)
+        db.flush()  # gives the run its id
+        for resume, r in computed:
+            db.add(ScoringResult(
+                scoring_run_id=run.id, resume_id=resume.id,
+                skills_score=r.skills, experience_score=r.experience,
+                education_score=r.education, semantic_score=r.semantic,
+                overall_score=r.overall,
+                matched_skills=r.matched_skills, missing_skills=r.missing_skills,
+                relevant_experience_years=getattr(r, "relevant_experience_years", None),
+            ))
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ScoringConcurrencyError("Resumes changed while scoring was in progress.") from exc
     db.refresh(run)
     return run
 
@@ -125,7 +151,7 @@ def run_out(db: Session, run: ScoringRun) -> ScoringRunOut:
             experience_score=sr.experience_score, education_score=sr.education_score,
             semantic_score=sr.semantic_score,
             matched_skills=list(sr.matched_skills or []), missing_skills=list(sr.missing_skills or []),
-            **_score_evidence(res, job, run.created_at.date()),
+            **_score_evidence(sr, res, job, run.created_at.date()),
         )
         for i, (sr, res) in enumerate(rows, start=1)
     ]
@@ -133,10 +159,17 @@ def run_out(db: Session, run: ScoringRun) -> ScoringRunOut:
                         weights=run.weights, created_at=run.created_at, results=results)
 
 
-def _score_evidence(resume: Resume, job: JobPosting, as_of: date) -> dict:
+def _score_evidence(sr: ScoringResult, resume: Resume, job: JobPosting, as_of: date) -> dict:
     fields = _resume_scoring_fields(resume, as_of)
+    total_years = fields.get("years_experience")
+    relevant_years = (
+        sr.relevant_experience_years
+        if sr.relevant_experience_years is not None
+        else total_years
+    )
     return {
-        "experience_years": fields.get("years_experience"),
+        "experience_years": relevant_years,
+        "total_experience_years": total_years,
         "required_experience_years": job.min_years_experience,
         "education_level": fields.get("education_level"),
         "education_in_progress": fields.get("education_in_progress"),

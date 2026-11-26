@@ -202,7 +202,8 @@ def _skill_section_items(text: str) -> list[str]:
             if capturing:
                 blank_streak += 1
                 if blank_streak >= 2:
-                    break
+                    capturing = False
+                    blank_streak = 0
             continue
         heading = _SKILL_SECTION.match(stripped)
         if heading:
@@ -217,11 +218,15 @@ def _skill_section_items(text: str) -> list[str]:
                 normalized_heading.startswith(f"{section} ")
                 for section in _SECTION_HEADINGS
             ):
-                break
+                capturing = False
+                blank_streak = 0
+                continue
             line_items = _split_items(stripped)
             if blank_streak > 0:
                 if not any(_plausible_custom_skill(item) for item in line_items):
-                    break
+                    capturing = False
+                    blank_streak = 0
+                    continue
                 blank_streak = 0
             items.extend(line_items)
     return items
@@ -247,4 +252,8 @@ def extract_skills(text: str) -> list[str]:
         if pattern.search(text) and canonical.casefold() not in seen:
             skills.append(canonical)
             seen.add(canonical.casefold())
-    return skills[:50]
+    if len(skills) <= 50:
+        return skills
+    known_skills = [skill for skill in skills if skill.casefold() in SKILL_TERMS]
+    custom_skills = [skill for skill in skills if skill.casefold() not in SKILL_TERMS]
+    return (known_skills + custom_skills)[:50]

@@ -1,8 +1,9 @@
 import pytest
 from docx import Document
 
+from app.services import parser
 from app.services.fields import education_levels
-from app.services.parser import extract_text, parse_resume
+from app.services.parser import extract_text, is_title_or_upper_case, parse_resume
 from app.services.scan_check import UNREADABLE_RESUME_MESSAGE, UnreadableResumeError
 
 
@@ -145,3 +146,34 @@ def test_education_recognizes_common_abbreviated_degrees_and_progress():
     )
 
     assert education_levels(text) == ("bachelor", "master")
+
+
+def test_parser_accepts_initials_diacritics_uppercase_extension_and_lazy_nlp(monkeypatch, tmp_path):
+    assert is_title_or_upper_case("J. R. Smith") is True
+    assert is_title_or_upper_case("John A. Doe") is True
+    assert is_title_or_upper_case("José García") is True
+    assert is_title_or_upper_case("Example.Com") is False
+    assert is_title_or_upper_case("john smith") is False
+
+    assert parse_resume("José García\nExperience\nDeveloper 2022 - 2024")["name"] == "José García"
+    assert parse_resume("J. R. Smith\nExperience\nDeveloper 2022 - 2024")["name"] == "J. R. Smith"
+
+    document = Document()
+    document.add_paragraph("Python Developer")
+    upper_path = tmp_path / "RESUME.DOCX"
+    document.save(upper_path)
+    assert "Python Developer" in extract_text(str(upper_path))
+
+    loads = 0
+    sentinel_nlp = object()
+
+    def fake_load(_model_name: str):
+        nonlocal loads
+        loads += 1
+        return sentinel_nlp
+
+    monkeypatch.setattr(parser, "_nlp", None)
+    monkeypatch.setattr(parser.spacy, "load", fake_load)
+    assert parser.get_nlp() is sentinel_nlp
+    assert parser.get_nlp() is sentinel_nlp
+    assert loads == 1
