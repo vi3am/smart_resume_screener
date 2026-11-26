@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-009 — TypeScript application developer
-
-EXPERIENCE
-Software developer, three years. Built client-side features for a customer portal using TypeScript and Angular. Integrated REST endpoints, used Git pull requests, and wrote Jasmine tests. Maintained accessibility labels and responsive layouts.
-
-TECHNOLOGIES
-TypeScript, JavaScript, Angular, HTML, SCSS, REST APIs, Git, Jasmine, accessibility.
-
-EDUCATION
-Bachelor of Computer Science.
-
-SIDE PROJECT
-One small React tutorial completed; no production React work. Has not worked with server-side databases.
+SYN-009 — Junior QA & Test Automation Engineer
 
 SUMMARY
-Frontend engineer comfortable transferring concepts between component frameworks. Interested in learning React.
+Detail-oriented quality assurance engineer writing automated Python test suites and reproducing service defects.
+
+EXPERIENCE
+Junior QA Automation Engineer — Ironwood Systems
+February 2025 – Present
+- Author pytest API regression suites in Python, validate SQL database state in PostgreSQL, and report reproducible Linux bugs.
+- Manage test branches in Git and verify CI checks before release sign-off.
+
+Explicit scope notes: Focused on QA test automation; no production UI development in React/CSS and no machine-learning modeling experience.
+
+SKILLS
+Python, Automated Testing, SQL, PostgreSQL, Git, Linux, Communication
+
+EDUCATION
+Bachelor of Science in Information Technology
+Maplecrest University | 2020 – 2024

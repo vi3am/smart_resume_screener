@@ -1,17 +1,21 @@
-SYNTHETIC PROFILE SYN-005 — Backend project portfolio
+SYN-005 — Junior Data Analyst
 
 SUMMARY
-Self-taught developer with strong practical Python service work through volunteer and personal projects. Dates are not supplied, so duration cannot be established.
-
-PROJECTS
-- Volunteer inventory API: Flask routes, PostgreSQL tables, SQL filters, Git collaboration, and unit tests. A small group used it during a local event.
-- Personal URL status checker: Python, HTTP requests, command-line output, and SQLite.
-
-SKILLS
-Python, Flask, REST APIs, SQL, PostgreSQL, Git, unittest. Has not used pytest, Docker, or Redis. Comfortable reading Linux terminal output.
-
-EDUCATION
-Education details not provided.
+Analytical graduate turning operational datasets into clear reports, quality checks, and visual summaries.
 
 EXPERIENCE
-No formal employment history included. The volunteer project was unpaid and short-term.
+Junior Data Analyst — Cloverfield Retail Group
+April 2025 – Present
+- Query PostgreSQL and SQL tables, perform data cleaning and validation in Python and Pandas, and build weekly Tableau dashboards.
+- Summarize statistical trends, confidence caveats, and seasonal anomalies in clear written memos for store managers.
+
+PROJECTS
+Transit Delay Study (Academic Project, 2024)
+- Cleaned 120,000 trip records in Jupyter using Python and statistics tests, presenting findings with charts.
+
+SKILLS
+SQL, Python, Data Cleaning, Data Visualization, Statistics, Communication, Pandas, Tableau, Jupyter
+
+EDUCATION
+Bachelor of Science in Statistics
+Ashford University | 2021 – 2025

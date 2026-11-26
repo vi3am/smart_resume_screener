@@ -1,0 +1,29 @@
+SYN-037 — Career Changer Exploring Applied ML
+
+SUMMARY
+Marketing specialist self-studying Python and machine learning through personal notebook projects while aiming to transition out of content marketing.
+
+PROJECTS
+Customer Review Sentiment Notebook (Personal Project, 2026)
+- Built a Jupyter notebook in Python using Pandas and scikit-learn to train a TF-IDF logistic regression classifier on public review text.
+- Plotted confusion matrices; experiments tracked locally without collaborative Git branches, Docker containers, or formal statistical significance testing.
+
+House Price Regression Practice Notebook (Personal Project, 2025)
+- Explored missing-value imputation and decision tree baselines in scikit-learn.
+
+WORK HISTORY
+Digital Marketing Specialist — Bramble Media
+(Employment dates omitted)
+- Managed paid ad copy, email drip campaigns, and Google Analytics traffic summaries for retail clients.
+
+Freelance Content Writer — Independent
+(Employment dates omitted)
+- Drafted product blog posts and SEO landing pages.
+
+TECHNICAL SKILLS
+Self-taught project exposure: Python, Jupyter, scikit-learn, Pandas, Data Preparation
+Reading familiarity: PyTorch, Machine Learning, Statistics (no commercial ML engineering or production deployment experience)
+
+EDUCATION
+Bachelor of Arts in Marketing
+Eastgate State University | 2016 – 2020

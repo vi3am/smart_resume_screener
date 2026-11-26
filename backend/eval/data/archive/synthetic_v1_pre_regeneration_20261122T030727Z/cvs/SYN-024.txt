@@ -1,0 +1,13 @@
+SYNTHETIC PROFILE SYN-024 — Hardware repair technician
+
+WORK
+Electronics repair technician, four years. Diagnosed laptop power, display, keyboard, and storage faults; replaced components and recorded repair outcomes.
+
+TOOLS
+Hardware diagnostics, component replacement, device imaging basics, inventory spreadsheets, customer handoff. Limited Windows configuration and no network troubleshooting or ticketing platform use.
+
+EDUCATION
+Technical certificate in electronics repair.
+
+SUMMARY
+Hands-on repair background. Has not supported office accounts, Microsoft Office, or business networks.

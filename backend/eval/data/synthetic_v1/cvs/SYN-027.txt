@@ -1,13 +1,21 @@
-SYNTHETIC PROFILE SYN-027 — Data engineer
+SYN-027 — Senior Data & Analytics Lead
+
+SUMMARY
+Senior data leader with 7+ years spanning SQL data modeling, Python analytics, statistical experimentation, and ML evaluation.
 
 EXPERIENCE
-Data engineer, three years. Built Python ingestion jobs, maintained SQL transformations, checked data contracts, and scheduled batch workflows. Added unit tests and Git-based reviews. Most model work was handed to analytics colleagues.
+Lead Data Scientist & Analyst — Harborcrest Logistics
+March 2021 – Present
+- Architect SQL and PostgreSQL analytics datasets, Python/Pandas data cleaning workflows, and executive Tableau dashboards.
+- Design statistical A/B experiments, train baseline scikit-learn models with rigorous model evaluation, and present limitations to executives.
+
+Data Analyst — Pinecrest Financial
+May 2019 – February 2021
+- Built automated Python reporting pipelines, Jupyter analyses, and data visualization scorecards.
 
 SKILLS
-Python, SQL, PostgreSQL, data pipelines, data preparation, Git, Docker, Linux, automated testing.
+SQL, Python, Data Cleaning, Data Visualization, Statistics, Communication, Pandas, Tableau, Jupyter, Machine Learning, Data Preparation, Model Evaluation, Git, scikit-learn
 
 EDUCATION
-Bachelor's degree in Software Engineering.
-
-INTEREST
-Completed an introductory machine learning course. Has not trained or evaluated a predictive model beyond tutorials.
+Master of Science in Applied Statistics
+Brookhaven University | 2017 – 2019

@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-010 — Content coordinator
+SYN-010 — Junior UI & Visual Designer
 
-PROFILE
-Three years coordinating web content and product announcements for a retail organization.
+SUMMARY
+Visual designer creating responsive web mockups, static HTML/CSS prototypes, and brand style guides.
 
-EXPERIENCE
-Prepared page copy, maintained a CMS, checked links, and coordinated approvals. Used simple HTML snippets and spreadsheet exports. No JavaScript application work, React components, or API integrations.
+WORK EXPERIENCE
+Junior UI Designer — Fernwood Creative
+March 2025 – Present
+- Design accessible wireframes and static HTML5/CSS3 page layouts for client review; check responsive design breakpoints.
+- Collaborate with developers via Git asset commits and maintain design tokens.
+
+Explicit scope notes: Visual and static HTML/CSS work only; has not built JavaScript/React state logic, REST API integrations, or backend services.
 
 SKILLS
-Content management, proofreading, scheduling, spreadsheet reporting, basic HTML, stakeholder communication.
+HTML, CSS, Responsive Design, Accessibility, Git, Communication
 
 EDUCATION
-Bachelor's degree in Communications.
-
-PROJECT
-Helped select a new CMS theme by comparing visual mockups. No development artifacts were owned.
+Associate Degree in Graphic Design
+Brookside College | 2023 – 2025

@@ -1,16 +1,18 @@
-SYNTHETIC PROFILE SYN-004 — Database operations specialist
+SYN-004 — Junior Frontend Engineering Intern
 
-WORK HISTORY
-Database operations technician, five years. Monitored PostgreSQL backups, investigated slow queries, managed user permissions, and prepared weekly availability reports. Works mostly from runbooks and escalates application-code changes.
+SUMMARY
+Final-year computer science student building interactive browser interfaces and automated UI checks.
 
-TOOLS
-PostgreSQL, SQL, Linux shell, monitoring dashboards, ticket queues, backup tooling. Reads Python scripts and can edit simple configuration, but has not built an API or written an automated application test suite.
+EXPERIENCE
+Frontend Engineering Intern — Suncrest Media
+May 2025 – October 2025
+- Built responsive React components with JavaScript, TypeScript, HTML, and CSS3; connected views to JSON REST API endpoints.
+- Wrote Jest component tests, verified WCAG keyboard navigation, and submitted changes through Git pull requests.
 
-TRAINING
-Vendor-neutral database administration certificate. Completed secondary school.
+PROJECTS
+Campus Transit Tracker (Team Project, 2025)
+- Candidate owned the ReactJS map sidebar, responsive layout, and REST API polling client while teammates built the backend.
 
-PROJECT
-Personal spreadsheet that tracks query incidents and response time. No Git repository or software delivery experience described.
-
-LAYOUT NOTE
-This profile intentionally has work history before its skills list and no summary section.
+EDUCATION
+Bachelor of Science in Software Engineering
+Riverbend University | Expected June 2027 (In Progress)

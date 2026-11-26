@@ -1,6 +1,31 @@
 {
-  "dev": ["synthetic_job_01", "synthetic_job_02"],
-  "test": ["synthetic_job_03", "synthetic_job_04", "synthetic_job_05"],
-  "split_method": "Whole-job holdout; declared before any scoring on this dataset.",
-  "historical_test_jobs_excluded": ["p3"]
+  "dataset_version": "synthetic-it-roles-v2",
+  "status": "finalized",
+  "approved_date": "2026-11-22",
+  "split_type": "job_disjoint_shared_cv_pool",
+  "dev": [
+    "synthetic_job_02",
+    "synthetic_job_03"
+  ],
+  "test": [
+    "synthetic_job_01",
+    "synthetic_job_04",
+    "synthetic_job_05"
+  ],
+  "split_method": "Approved job-disjoint (Approach A) holdout over the shared 40-CV pool, finalized prior to human labeling and prior to any hybrid_v3 development. Dev includes one web/UI software role requiring associate education (synthetic_job_02) and one analytical role requiring bachelor education (synthetic_job_03). Held-out test comprises backend engineering (synthetic_job_01, associate), IT operations/support (synthetic_job_04, high_school), and applied ML (synthetic_job_05, bachelor).",
+  "historical_test_jobs_excluded": [
+    "p3"
+  ],
+  "counts": {
+    "dev_jobs": 2,
+    "test_jobs": 3,
+    "total_jobs": 5,
+    "unique_candidates": 40,
+    "dev_candidates_evaluated_per_job": 40,
+    "test_candidates_evaluated_per_job": 40,
+    "dev_pairs": 80,
+    "test_pairs": 120,
+    "total_pairs": 200
+  },
+  "leakage_notes": "Job-disjoint split (Approach A): zero job-ID overlap and zero (posting_id, cv_id) pair overlap between dev and test splits. Because the same 40 synthetic candidate profiles appear in both splits, this evaluation measures generalization to unseen job postings within a shared synthetic candidate pool and does not test unseen-candidate generalization or broad real-world generalization."
 }

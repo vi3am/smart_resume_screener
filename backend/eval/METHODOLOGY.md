@@ -1,168 +1,157 @@
-# Ranking evaluation protocol
+# Ranking Evaluation Protocol
 
-## Dataset and scope
+## Dataset and Scope
 
-The active benchmark dataset is `eval/data/synthetic_v1/` (`synthetic-it-roles-v1`),
-containing **5 fictional English job postings, 30 distinct synthetic resume
-profiles, and 150 owner-reviewed posting/resume pairs** in
-`labels_owner_review_v2.csv` with attestations in
-`review_status_owner_review_v2.json`. The whole-job split places
-`synthetic_job_01` and `synthetic_job_02` in `dev` and `synthetic_job_03`,
-`synthetic_job_04`, and `synthetic_job_05` in `test`; historical test job `p3`
-is excluded. Persisted JSON results are stored in
-`eval/data/synthetic_v1/results/dev_latest.json` and
-`eval/data/synthetic_v1/results/test_latest.json` (note: the `2026-11-19`
-`--again` run in `test_runs.log` was an authorized reproducibility run to
-recover the JSON artifact previously written to `/tmp`, with identical
-`hybrid_v2` code, weights, dataset SHA-256 `f5724c4c...`, and metrics
-`P@5=0.667`, `MRR=1.000`). Synthetic profiles support controlled evaluation
-with a single human reviewer (`reviewer_count: 1`), and do **not** establish
-real-world hiring accuracy, fairness, or generalization.
+The active benchmark directory is `eval/data/synthetic_v1/`, currently housing **`synthetic-it-roles-v2`** (Schema `2.0`, generated `2026-11-22`):
 
-The legacy dataset directly under `eval/data/` (**3 job postings, 20 resume
-texts, and 60 labels**, with only 1 held-out posting `p3`) is preserved as a
-historical exploratory development record and must not be reported as a
-validated benchmark.
+- **5 frozen fictional English job postings** (`synthetic_job_01` through `synthetic_job_05`; `postings.json` SHA-256 `0606e8c6990adc5ca3639e63e7898595b3d97fe9670fdc149d6fa6f8d88820ef`), unchanged from `v1`.
+- **40 newly authored synthetic resume profiles** (`SYN-001` through `SYN-040`; 12 junior/early-career, 12 mid-level, 8 senior, 8 career changers/nontraditional paths).
+- **200 candidate-job pairs** in `labels_review_template.csv` (`status: "pending_human_review"` in `review_status.json`, `0/200` reviewed).
+- **Pinned experience reference date (`as_of`):** `2026-11-22` (explicitly declared in `manifest.json` as `"experience_reference_date": "2026-11-22"` and documented in `eval/data/synthetic_v1/RUBRIC.md`).
 
-Include resumes with missing contact details, missing skills/education or
-experience, and non-standard text layouts (tables, columns, tabs, and bullets).
-The parser regression suite already exercises these cases in
-`../tests/test_parser_fields_regression.py`; these are parser tests, not
-additional labelled ranking examples. Scanned PDFs are outside the English,
-text-based PDF/DOCX MVP and must be rejected rather than included as a parsing
-success.
+### Preserved Historical Records (Strictly Isolated)
 
-## Human reference judgements
+1. **Archived `synthetic-it-roles-v1`:** Preserved completely in `eval/data/archive/synthetic_v1_pre_regeneration_20261122T030727Z/` (43 original files: 5 jobs, 30 profiles, 150 owner-reviewed pairs, original SHA-256 fingerprint `f5724c4c4a3e6d0a7d11fe5316b1d977f897e22541256a4bbec49ddf9ca03b85`, `as_of=2026-10-20`). Pre-existing result files in `eval/data/synthetic_v1/results/{dev,test}_latest.json` belong solely to this archived `v1` benchmark and must never be cited for `synthetic-it-roles-v2`.
+2. **Legacy exploratory dataset (`eval/data/`):** 3 job postings (`p1`, `p2`, `p3`), 20 anonymized resumes (`cv_01`–`cv_20`), and 60 labels (`legacy-3-posting-20-resume-v1`, `as_of=2026-10-20`). Preserved as a historical exploratory record and must not be reported as a validated benchmark.
 
-Each posting is one ranking query. The student/project owner is the primary
-human reviewer. Review every posting/resume pair without looking at system
-scores, using the binary rubric in [`data/RUBRIC.md`](./data/RUBRIC.md), and
-record a short evidence-based rationale. The rubric's labels are the human
-reference: `1` means suitable for an interview shortlist; `0` means not
-suitable. This defines relevance groups, not an exact human ordering among
-resumes with the same label. The system is evaluated on whether relevant
-resumes appear early, not on a made-up tie-break among equally labelled
-candidates.
+---
 
-Use the blind review command to revisit labels without displaying their
-current values:
+## Finalized Job-Disjoint Split (`Approach A`) and Limitations
+
+`eval/data/synthetic_v1/split.json` is finalized (`status: "finalized"`, `approved_date: "2026-11-22"`, `split_type: "job_disjoint_shared_cv_pool"`):
+
+- **Development split (`dev` — 2 jobs, 80 pairs):** `synthetic_job_02` (Frontend Developer, `associate`), `synthetic_job_03` (Data Analyst, `bachelor`).
+- **Held-out test split (`test` — 3 jobs, 120 pairs):** `synthetic_job_01` (Junior Backend Developer, `associate`), `synthetic_job_04` (IT Support Officer, `high_school`), `synthetic_job_05` (Junior AI/ML Engineer, `bachelor`).
+- **Excluded historical test job:** `p3`.
+
+**Mandatory scope and research limitations:**
+
+> The same 40 candidate profiles appear in both development and held-out test splits. Therefore, this evaluation measures generalization to unseen job postings within a shared synthetic candidate pool. It does not establish generalization to unseen candidates, real-world resumes, or real hiring populations.
+
+- The development split contains only **two** job postings and the held-out test split contains **three**. Results must always be reported **per job as well as in aggregate**, and no claims of statistical significance or broad real-world generalization may be made.
+- All five frozen postings specify `min_years_experience: 1` and omit explicit education-optional levels; `hybrid_v2` evaluates only `required_skills`, `min_years_experience`, `min_education_level`, and semantic similarity (`title + description + required_skills`), ignoring `preferred_skills` and `responsibilities`.
+- **Production date-cache caveat:** Benchmark evaluation reads each dataset's pinned `experience_reference_date` (`2026-11-22` for `synthetic-it-roles-v2`, `2026-10-20` fallback for `v1`/legacy). Production upload-time parsing (`app/services/parser.py`) computes `years_experience` against upload-time `date.today()` and caches it in `Resume.parsed_data`, which production `scoring_runs.py` currently reuses when present.
+
+---
+
+## Human Reference Judgements & Readiness Gates
+
+- `eval/data/synthetic_v1/RUBRIC.md` defines the finalized blind-review rules across 8 skill-evidence tiers, required vs. preferred skill treatment, academic vs. commercial projects, irrelevant tenure/career changers, `2026-11-22` `Present` / missing-date rules, missing/varied education handling, unsupported summary claims, and exact Schema `2.0` enum definitions (`label`, `confidence`, `review_status`, `disagreement_status`, `adjudication_status`).
+- `synthetic-it-roles-v2` currently holds `status: "pending_human_review"` with **zero inherited labels**. Before any benchmark evaluation can execute:
+  1. Dual-review, agreement, adjudication, and readiness validation tooling (`eval/dual_review.py`, `eval/review_synthetic.py`, `eval/agreement.py`, `eval/adjudicate.py`, `eval/synthetic_dataset.py`) is implemented; no real reviewer labels or reviewer assignments have been created.
+  2. Two distinct independent human reviewers must score all 200 pairs blindly against `RUBRIC.md` (`as_of = 2026-11-22`).
+  3. Observed agreement, 2×2 confusion matrix, positive-class agreement, Cohen's kappa, and PABAK must be computed; every disagreement must be explicitly adjudicated; final labels must be consolidated and frozen; and `review_status.json` attestations, `label_provenance_record`, and `manifest.json` `file_hashes` must pass `eval.validate`.
+
+---
+
+## Dual-Reviewer Tooling, Isolation & Adjudication Workflow
+
+All dual-review CLIs require explicit `--data-dir` selection (run from `backend/`). Use explicit non-empty human reviewer identifiers (`<REVIEWER_A_ID>`, `<REVIEWER_B_ID>`, `<ADJUDICATOR_ID>`) supplied at invocation time rather than hardcoded identities.
+
+### 1. Independent File Layout
+
+Under `<data-dir>/reviews/`:
+- `reviews/reviewer_a.csv` & `reviews/reviewer_a_history.csv`: Independent Schema `2.0` (`13` columns) submissions and reconsideration history for slot `reviewer_a`.
+- `reviews/reviewer_b.csv` & `reviews/reviewer_b_history.csv`: Independent Schema `2.0` submissions and reconsideration history for slot `reviewer_b`.
+- `reviews/agreement_report.json`: Machine-readable inter-rater agreement report generated by `eval.agreement` (referencing SHA-256 digests and identities of both independent files).
+- `reviews/adjudication.csv` & `reviews/adjudication_history.csv`: Explicit human adjudication records (preserving both reviewers' original labels, confidences, and `review_id`s alongside adjudicator identity, date, UTC timestamp, and rationale).
+- Consolidated active review CSV (`labels_review_template.csv`): Written via `eval.adjudicate --consolidate --output ...` only after both independent files are complete and all disagreements are adjudicated.
+
+### 2. Blind Review Commands & Isolation
+
+Each reviewer runs `eval.review_synthetic` with `--reviewer-slot` (`reviewer_a` or `reviewer_b`) and their distinct `--reviewer <ID>`:
 
 ```sh
-cd backend
-python -m eval.label --review
+# Reviewer A: list remaining pending pairs (read-only)
+python -m eval.review_synthetic --data-dir eval/data/synthetic_v1 --reviewer-slot reviewer_a --reviewer <REVIEWER_A_ID> --list-pending
+
+# Reviewer A: start or safely resume blind review (press 'r' to view RUBRIC.md, 'q' to save and stop anytime)
+python -m eval.review_synthetic --data-dir eval/data/synthetic_v1 --reviewer-slot reviewer_a --reviewer <REVIEWER_A_ID> --fresh
+
+# Review a single pending pair, or reconsider an already-reviewed pair (retains prior row in *_history.csv)
+python -m eval.review_synthetic --data-dir eval/data/synthetic_v1 --reviewer-slot reviewer_a --reviewer <REVIEWER_A_ID> --fresh --job synthetic_job_02 --resume-id SYN-001
+python -m eval.review_synthetic --data-dir eval/data/synthetic_v1 --reviewer-slot reviewer_a --reviewer <REVIEWER_A_ID> --reconsider --job synthetic_job_02 --resume-id SYN-001
+
+# Reviewer B uses --reviewer-slot reviewer_b and their own distinct <REVIEWER_B_ID>
+python -m eval.review_synthetic --data-dir eval/data/synthetic_v1 --reviewer-slot reviewer_b --reviewer <REVIEWER_B_ID> --fresh
 ```
 
-At each prompt, enter `s <fresh reason>` only after re-deciding the label from
-the rubric, or enter `0 <reason>` / `1 <reason>` to change it. The CLI writes
-the rationale to `labels.csv`. The current CSV has 60 labels but no rationales;
-the existing labels therefore cannot be treated as independently auditable
-ground truth. A mentor may audit a sample if available, but until a second
-reviewer has independently labelled pairs, do not report inter-rater
-agreement.
+**What reviewers see:** Dataset identity (`dataset_version`, `schema_version`, `as_of=2026-11-22`), posting title/description/skills/experience/education/responsibilities, anonymized CV text, and `RUBRIC.md` (via `r`), in a slot-seeded deterministic random order per job.
+**What reviewers never see via the CLI:** The other reviewer's file/decisions, model scores, candidate rankings, model explanations, evaluation `results/`, `dev`/`test` split membership, or archived `synthetic-it-roles-v1` labels.
+**Security and operational limitation:** This isolation is **application-level separation** enforced by the CLI tools, not OS-level filesystem ACLs or cryptographic encryption. Two reviewers working directly on the same local machine account must not inspect `<data-dir>/reviews/` or `<data-dir>/results/` manually outside the CLI; for stricter separation, run independent sessions in separate user accounts or working copies and merge the two independent CSVs only at agreement time.
 
-## Split and comparison
+### 3. Completeness Validation & Agreement Calculation
 
-Split by **whole posting**, never by individual resume/posting pair, so resumes
-for one job cannot leak between tuning and evaluation. Use at least 2 dev
-postings and 3 untouched test postings in the 5-posting target. Select and
-record the split before tuning. Do not tune against test results; if test
-results are inspected and used to change the system, acquire and document a
-new held-out set before claiming confirmation.
-
-For each held-out posting, compare the ranked output from:
-
-* exact expected random-order baseline;
-* required-skill overlap;
-* semantic-only scoring;
-* the weighted hybrid; and
-* hybrid ablations that remove one component at a time.
-
-Report **Precision@3**, **Precision@5**, and reciprocal rank (RR) for each
-posting, plus their macro averages (MRR is mean reciprocal rank across
-postings). P@K is the count of human-labelled relevant resumes in the first K
-positions divided by K. RR is the inverse position of the first relevant
-resume. The JSON report includes each scored method's top-five anonymized
-resume IDs and their human relevance labels, so the prediction can be checked
-directly against the reference. The random baseline is an exact expected score
-and therefore has no single top-five list. These metrics evaluate shortlist
-relevance; they do not prove fairness, hiring quality, or suitability for
-autonomous hiring.
-
-## Current evidence limitations
-
-The existing set does not meet the reporting target: 3 postings x 20 CVs,
-only 1 held-out posting, no recorded label rationales, and unresolved candidate
-independence, source quality, blind-review, and split-provenance checks. The
-held-out posting has only 2 relevant labels. Results from it are **exploratory**
-and must not be presented as a validated accuracy estimate or evidence of
-generalization.
-
-`data/review_status.json` records whether review conditions have actually
-been verified. Do not change its flags to `true` without evidence in
-[`data/PROVENANCE.md`](./data/PROVENANCE.md). Do not manufacture labels,
-provenance, or reviewer evidence. No real candidate data may be committed.
-
-## Commands
-
-From the repository root, run from `backend/`:
+A reviewer file is complete only when all 200 `(posting_id, cv_id)` pairs exist once with `review_status="reviewed"`, valid strict Schema `2.0` enums (`label` in `{"0", "1"}`, `confidence` in `{"high", "medium", "low"}`, ISO `YYYY-MM-DD` date, UTC/offset ISO-8601 `review_timestamp`, non-empty rationale and unique `review_id`), exact `dataset_version="synthetic-it-roles-v2"`, and a single consistent reviewer identity. Pending, missing, or duplicate rows block completion.
 
 ```sh
-python -m eval.validate
+python -m eval.agreement --data-dir eval/data/synthetic_v1 --output eval/data/synthetic_v1/reviews/agreement_report.json
+```
+
+The report records overall and per-job counts of valid overlapping pairs, agreements, disagreements, observed agreement (`p_o`), 2×2 confusion matrix, per-reviewer positive/negative distributions, positive-class agreement, expected chance agreement (`p_e`), Cohen's kappa (returning `None` with explicit `kappa_status` when `p_e == 1.0` or zero overlapping pairs occur), PABAK (`2 * p_o - 1`), pair-level disagreements, and statistical-honesty caveats (high agreement reflects consistency under `RUBRIC.md`, not external correctness or statistical significance). Both original reviewer CSVs remain unmodified.
+
+### 4. Disagreement Adjudication & Readiness Verification
+
+Only after both `reviewer_a.csv` and `reviewer_b.csv` are 100% complete under distinct reviewer identities:
+
+```sh
+# Inspect conflicting pairs and adjudication status
+python -m eval.adjudicate --data-dir eval/data/synthetic_v1 --list-disagreements
+
+# Interactively adjudicate conflicts with explicit adjudicator rationale (never auto-selects A or B)
+python -m eval.adjudicate --data-dir eval/data/synthetic_v1 --adjudicate --adjudicator <ADJUDICATOR_ID>
+
+# Consolidate agreed + adjudicated rows into the active Schema 2.0 template
+python -m eval.adjudicate --data-dir eval/data/synthetic_v1 --consolidate --output eval/data/synthetic_v1/labels_review_template.csv
+```
+
+Verify readiness before any benchmark evaluation:
+
+```sh
+python -m eval.validate --data-dir eval/data/synthetic_v1
+```
+
+`eval.validate` keeps `EVALUATION: blocked` until both independent submissions pass 200-pair Schema `2.0` completeness with distinct reviewer IDs, `reviews/agreement_report.json` matches both current file SHA-256 digests, all conflicting pairs have valid non-stale records in `reviews/adjudication.csv`, the consolidated CSV matches agreed/adjudicated decisions, `split.json` is `finalized`, `review_status.json` carries approved status + `labels_frozen: true` + `label_provenance_record` + all four owner attestations, and `manifest.json` `file_hashes` match on disk.
+
+---
+
+## Evaluation Metrics & Comparison Baselines
+
+For each evaluated posting, compare ranked output from:
+* Exact expected random-order baseline (no sampling);
+* Required-skill overlap;
+* Semantic-only scoring;
+* Weighted hybrid (`DEFAULT_WEIGHTS`);
+* Single-component ablations removing one component at a time.
+
+Report **Precision@3**, **Precision@5**, and **reciprocal rank (RR)** per job, plus macro averages (`mean P@3`, `mean P@5`, `MRR`). Never tune against held-out test postings (`synthetic_job_01`, `04`, `05`).
+
+---
+
+## Explicit Dataset Selection Commands
+
+All evaluation, validation, tuning, inspection, and evidence CLIs **require explicit `--data-dir` selection** and refuse silent fallback to the legacy 60-pair dataset. Run from `backend/`:
+
+```sh
+# Validate active v2 benchmark (must report pending/blocked until dual review completes)
+python -m eval.validate --data-dir eval/data/synthetic_v1
+
+# Explicitly inspect archived synthetic-it-roles-v1 (read-only historical check)
+python -m eval.validate --data-dir eval/data/archive/synthetic_v1_pre_regeneration_20261122T030727Z
+
+# Explicitly validate legacy exploratory dataset
+python -m eval.validate --data-dir eval/data
+
+# Isolated evaluation unit tests (offline, no database)
 python -m pytest -q eval/tests
-python -m eval.run --output /tmp/smart-resume-eval-dev.json
 ```
 
-`eval.run` evaluates dev postings by default. `python -m eval.run --final`
-refuses to score or log a test run while any readiness warning remains. Only
-after establishing a fresh, untouched test split and documenting all review
-evidence will it proceed. The test-run log blocks repeat final runs unless
-`--again` is supplied; a repeated test run must be disclosed as test-set reuse,
-not used as fresh confirmation. The `--output` option allows checking a dev
-report without replacing the checked-in `eval/results/*_latest.json` artifact.
-
-## Versioned synthetic review set
-
-The legacy `eval/data/synthetic_v1/labels.csv` and its prior review status are
-preserved as historical records. Fresh decisions go to the separate
-`labels_owner_review_v2.csv`; the fresh-review command does not open the legacy
-labels or status files. Its first run presents all 150 job/profile pairs.
-After an interruption, rerun the same command: it resumes pending pairs and
-skips decisions already saved to the v2 file.
+Once dual human review and owner attestations are complete (`EVALUATION: ready`):
 
 ```sh
-cd backend
-python -m eval.review_synthetic --dataset synthetic_v1 --fresh --reviewer "project owner"
+python -m eval.run --data-dir eval/data/synthetic_v1 --output /tmp/smart-resume-eval-dev.json
+python -m eval.peek --data-dir eval/data/synthetic_v1
+python -m eval.tune --data-dir eval/data/synthetic_v1
+python -m eval.evidence --data-dir eval/data/synthetic_v1
+python -m eval.run --data-dir eval/data/synthetic_v1 --final
 ```
-
-At each prompt, enter `1` or `0` using `data/synthetic_v1/RUBRIC.md`, followed
-by a short reason citing evidence in that job and resume. Enter `q` at either
-prompt to stop; every accepted decision is saved immediately. The tool shows
-the full job requirements and resume. It does not display old labels, old
-rationales, scores, or rankings, and it does not generate the decision or
-rationale.
-
-To review only one job, add `--job synthetic_job_01`. A deliberate
-reconsideration requires `--reconsider`, `--job`, and `--resume-id`, for
-example:
-
-```sh
-python -m eval.review_synthetic --dataset synthetic_v1 --reconsider --job synthetic_job_01 --resume-id SYN-001 --reviewer "project owner"
-```
-
-The current v2 row is replaced only after a new valid label and rationale are
-entered; the superseded v2 decision is first preserved in
-`labels_owner_review_v2_history.csv`. This history is not displayed during the
-reconsideration.
-
-Validate the v2 review output and its separate attestation file with:
-
-```sh
-python -m eval.validate --data-dir eval/data/synthetic_v1 --review-file labels_owner_review_v2.csv --review-status-file review_status_owner_review_v2.json
-```
-
-Structural readiness, row-level review completion, owner attestations, and
-evaluation readiness are reported separately. The workflow never sets owner
-attestations. Only after the owner confirms the candidate set was reviewed and
-labels were entered without consulting scores may those claims be attested in
-`review_status_owner_review_v2.json`. No ranking evaluation should be run
-before that check and separate approval.

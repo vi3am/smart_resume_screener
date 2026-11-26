@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-025 — Junior machine learning engineer
+
+SUMMARY
+Early-career engineer with a year in an applied ML internship and a completed computing degree.
+
+EXPERIENCE
+ML intern, 12 months. Prepared tabular data, compared logistic regression and tree baselines, measured precision/recall on held-out samples, and recorded experiment settings. Worked with a senior engineer to package a batch scoring script.
+
+SKILLS
+Python, scikit-learn, pandas, statistics, data preparation, model evaluation, Git, Jupyter. Basic PyTorch exposure; no production model-serving ownership.
+
+EDUCATION
+Bachelor of Computer Science, completed.
+
+PROJECT
+Documented class imbalance and error patterns for a small text classification exercise.

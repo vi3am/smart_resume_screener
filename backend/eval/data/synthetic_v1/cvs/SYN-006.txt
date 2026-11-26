@@ -1,19 +1,21 @@
-SYNTHETIC PROFILE SYN-006 — Network engineer with Python keywords
+SYN-006 — Junior IT Support Technician
 
 SUMMARY
-Network engineer with six years supporting routers, switches, and connectivity incidents. Interested in automation but has not transitioned into application development.
+Customer-focused support technician experienced with Windows workstations, office suites, and helpdesk ticketing.
 
-EXPERIENCE
-Configured VLANs, investigated packet loss, maintained network diagrams, and coordinated maintenance windows. Used Python in a short vendor workshop to print interface status; no web services or database work.
+WORK EXPERIENCE
+IT Helpdesk Technician — Pineview Medical Clinic
+January 2025 – Present
+- Resolve 25+ weekly Windows 11 laptop, printer, and Microsoft Office incidents logged in the ticketing system.
+- Troubleshoot local Wi-Fi networking issues, reset Active Directory passwords, and document clear resolution notes for staff.
+
+Customer Technical Representative — Beacon Telecom
+July 2024 – December 2024
+- Guided home users through router networking diagnostics and escalated hardware faults accurately.
 
 SKILLS
-TCP/IP, routing, switching, network troubleshooting, Linux administration, Python basics, documentation, incident response.
+Troubleshooting, Windows, Customer Support, Networking, Ticketing, Microsoft Office, Active Directory, Hardware Support
 
 EDUCATION
-Associate degree in Network Technology.
-
-CERTIFICATION
-Entry-level networking certificate.
-
-NOTE
-The word “API” appears in a vendor console description, not as experience designing REST services.
+High School Diploma
+Oakwood Secondary School | 2020 – 2024

@@ -1,0 +1,29 @@
+SYN-033 — Career Changer: Junior Backend Python Developer
+
+SUMMARY
+Former secondary school teacher who completed an intensive software engineering retraining program in 2025 and now works as a contract junior Python backend developer. Brings strong written communication alongside emerging production API and PostgreSQL experience.
+
+EXPERIENCE
+Junior Backend Contract Developer — Meadowlark EduTech
+November 2025 – Present
+- Implement student assignment submission REST API endpoints in Python and FastAPI, adding Pydantic schema checks and clear HTTP error responses.
+- Write SQL queries and PostgreSQL migration scripts for grading rubrics, verify changes with pytest integration tests, and submit daily Git pull requests.
+
+High School History Teacher — Eastgate Public Schools
+August 2018 – June 2024
+- Planned curriculum, graded essays, and coordinated parent-teacher conferences for 140 students annually. (Six years of non-technical classroom teaching prior to 2024–2025 software retraining break.)
+
+PROJECTS
+Job Board REST Service (Bootcamp Capstone, Team of 3, July 2025 – September 2025)
+- Built the saved-search API routes, PostgreSQL schema, and pytest suite; teammates created the CSS styling and static landing pages.
+
+Community Pantry Scheduler (Personal Project, 2025)
+- Built a small FastAPI and SQLite booking prototype with Git version history and basic Docker container setup.
+
+TECHNICAL SKILLS
+Python, FastAPI, REST API, SQL, PostgreSQL, pytest, Automated Testing, Git
+Familiarity: Docker, Linux (command line)
+
+EDUCATION & TRAINING
+Backend Engineering Intensive Certificate — Redwood Civic Labs Training Program (2025)
+Bachelor of Arts in History — Eastgate State University | September 2014 – May 2018

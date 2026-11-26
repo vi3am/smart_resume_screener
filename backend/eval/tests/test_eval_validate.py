@@ -119,8 +119,54 @@ def test_final_evaluation_is_blocked_while_readiness_gates_fail(
         lambda _: ["human review is not confirmed"],
     )
     monkeypatch.setattr(run, "TEST_LOG", test_log)
-    monkeypatch.setattr("sys.argv", ["eval.run", "--final"])
+    monkeypatch.setattr("sys.argv", ["eval.run", "--data-dir", str(tmp_path), "--final"])
 
     assert run.main() == 1
     assert "Final evaluation blocked" in capsys.readouterr().out
     assert not test_log.exists()
+
+
+def test_readiness_scales_max_relevant_with_cv_pool_size(tmp_path):
+    from eval.synthetic_dataset import _resolve_declared_review_files
+
+    cvs = {f"cv_{i:02}": "synthetic resume" for i in range(40)}
+    postings = {f"p{i}": {} for i in range(5)}
+    labels = {(pid, cid): ("1" if idx < 12 else "0") for pid in postings for idx, cid in enumerate(cvs)}
+    dataset = Dataset(
+        postings=postings,
+        cvs=cvs,
+        labels=labels,
+        split={"dev": ["p0", "p1"], "test": ["p2", "p3", "p4"]},
+        label_notes={k: "reviewed" for k in labels},
+        review_status={
+            "candidate_set_reviewed": True,
+            "label_blinding_confirmed": True,
+            "split_provenance_confirmed": True,
+        },
+    )
+    reasons = evaluation_readiness_reasons(dataset)
+    assert not any("relevant CVs out of 40" in r for r in reasons)
+
+    # Exceeding 40% (17/40 > 16) still triggers the imbalance gate.
+    too_many = {(pid, cid): ("1" if idx < 17 else "0") for pid in postings for idx, cid in enumerate(cvs)}
+    dataset_imbalanced = Dataset(
+        postings=postings,
+        cvs=cvs,
+        labels=too_many,
+        split={"dev": ["p0", "p1"], "test": ["p2", "p3", "p4"]},
+        label_notes={k: "reviewed" for k in too_many},
+        review_status=dataset.review_status,
+    )
+    assert any("17 relevant CVs out of 40" in r for r in evaluation_readiness_reasons(dataset_imbalanced))
+
+    # Manifest with explicit labeling.review_file agrees across dataset and synthetic_dataset resolvers.
+    syn_dir = tmp_path / "syn_defaults"
+    syn_dir.mkdir()
+    (syn_dir / "manifest.json").write_text(
+        '{"dataset_version": "synthetic-test-v2", "labeling": {"review_file": "labels_review_template.csv", "review_status_file": "review_status.json"}}',
+        encoding="utf-8",
+    )
+    assert _resolve_declared_review_files(syn_dir) == (
+        "labels_review_template.csv",
+        "review_status.json",
+    )

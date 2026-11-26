@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-026 — Deep learning researcher
+SYN-026 — Senior Frontend Architect
 
-EDUCATION
-Master's student in Computational Science; bachelor's degree completed.
-
-PROJECTS
-Trained image classifiers in PyTorch, implemented data augmentation, compared validation curves, and presented research posters. Reproduced a published experiment for coursework. Code is available in personal Git repositories.
-
-SKILLS
-Python, PyTorch, deep learning, linear algebra, experiment tracking, Jupyter, Git.
+SUMMARY
+Senior frontend engineer with 8+ years leading accessible React/TypeScript design systems and web performance initiatives.
 
 EXPERIENCE
-No industry role. Statistical testing and data quality workflows are less developed than model architecture work. No scikit-learn listed.
+Staff Frontend Engineer — Sunstone Cloud
+February 2021 – Present
+- Lead company-wide React and TypeScript component libraries with strict WCAG accessibility, responsive design, and CSS3 architecture.
+- Establish Jest automated testing patterns, optimize REST API client caching, and mentor UI teams via Git reviews.
 
-FORMAT
-Long academic CV with projects ahead of experience; publication section contains fictional course reports only.
+Frontend Engineer — Meadowview Media
+June 2018 – January 2021
+- Delivered high-traffic JavaScript and HTML5 web applications.
+
+SKILLS
+JavaScript, TypeScript, React, HTML5, CSS3, REST API, Git, Accessibility, Jest, Responsive Design
+
+EDUCATION
+Bachelor of Science in Computer Science
+Westgate University | 2014 – 2018

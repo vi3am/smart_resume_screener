@@ -1,8 +1,18 @@
 {
-  "candidate_set_reviewed": true,
-  "label_blinding_confirmed": true,
-  "split_provenance_confirmed": true,
-  "reviewer_count": 1,
-  "review_completion_confirmed": true,
-  "notes": "All 150 pair rows are marked reviewed by one reviewer. Owner attestations for blind review, candidate-set review, and review completion remain pending."
+  "dataset_version": "synthetic-it-roles-v2",
+  "status": "pending_human_review",
+  "candidate_set_reviewed": false,
+  "label_blinding_confirmed": false,
+  "split_provenance_confirmed": false,
+  "review_completion_confirmed": false,
+  "reviewer_count": 0,
+  "min_required_reviewers": 2,
+  "independent_reviewers": [],
+  "independent_reviews_completed": 0,
+  "agreement_computed": false,
+  "disagreements_identified": null,
+  "adjudication_complete": false,
+  "labels_frozen": false,
+  "label_provenance_record": null,
+  "notes": "Pending independent dual blind human review across all 200 (posting_id, cv_id) pairs under finalized RUBRIC.md (as_of=2026-11-22)."
 }

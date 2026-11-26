@@ -42,7 +42,7 @@ def test_repeated_dev_evaluation_is_reproducible_and_records_manifest(
     reports = []
     for index in (1, 2):
         output = tmp_path / f"run-{index}.json"
-        monkeypatch.setattr("sys.argv", ["eval.run", "--output", str(output)])
+        monkeypatch.setattr("sys.argv", ["eval.run", "--data-dir", str(tmp_path), "--output", str(output)])
         assert run.main() == 0
         reports.append(json.loads(output.read_text(encoding="utf-8")))
 
@@ -74,3 +74,48 @@ def test_repeated_dev_evaluation_is_reproducible_and_records_manifest(
               for component, value in DEFAULT_WEIGHTS.items()}
         for key in run.ablation_configs()
     }
+    assert not reports[0]["dataset"]["directory"].startswith("/")
+
+
+def test_components_compute_batches_embeddings_and_evidence_respects_as_of(monkeypatch):
+    from datetime import date
+    from eval import components, evidence
+
+    batch_calls = []
+
+    def fake_build_batch_embedder(query, cv_texts):
+        batch_calls.append((query, list(cv_texts)))
+        return (lambda texts: [[1.0, 0.0]] * len(texts)), None, None
+
+    scored_calls = []
+
+    def fake_score_cv(posting, text, *, embed=None, as_of=None, tokenizer=None, max_tokens=None):
+        scored_calls.append((posting["id"], as_of, embed is not None))
+        return SimpleNamespace(skills=50, experience=50, education=50, semantic=50)
+
+    monkeypatch.setattr("app.services.scoring.build_batch_embedder", fake_build_batch_embedder)
+    monkeypatch.setattr(components, "build_batch_embedder", fake_build_batch_embedder)
+    monkeypatch.setattr(components, "score_cv", fake_score_cv)
+
+    ds = Dataset(
+        postings={
+            "p1": {"id": "p1", "title": "Role 1", "description": "Desc", "required_skills": ["Python"]},
+        },
+        cvs={
+            "cv_01": "Experience\nDeveloper 2022 - Present",
+            "cv_02": "Experience\nDeveloper 2023 - Present",
+        },
+        labels={("p1", "cv_01"): "1", ("p1", "cv_02"): "0"},
+        split={"dev": ["p1"], "test": []},
+        as_of=date(2025, 1, 1),
+    )
+
+    out = components.compute(ds, ["p1"])
+    assert len(batch_calls) == 1
+    assert len(batch_calls[0][1]) == 2
+    assert set(out["p1"]) == {"cv_01", "cv_02"}
+    assert scored_calls == [("p1", date(2025, 1, 1), True), ("p1", date(2025, 1, 1), True)]
+
+    lines = evidence.parsing_section(ds)
+    assert "| cv_01 | 35 | 3.0 |" in "\n".join(lines)
+    assert "| cv_02 | 35 | 2.0 |" in "\n".join(lines)

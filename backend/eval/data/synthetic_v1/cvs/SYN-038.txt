@@ -1,0 +1,24 @@
+Candidate ID: SYN-038
+Visual & Web Designer
+
+PROFILE
+Graphic and web designer with seven years of brand, layout, and HTML/CSS styling experience, now exploring frontend application development.
+
+WORK EXPERIENCE
+Visual & Web Designer — Aurelia Textiles
+April 2019 – Present
+- Design seasonal lookbooks, product photography layouts, and promotional email banners using Adobe Photoshop and Adobe Illustrator.
+- Build static marketing landing pages in HTML and CSS with responsive media queries and basic jQuery accordion toggles.
+- Collaborate with external developers on storefront colors and typography; have not written React components, TypeScript, Jest tests, or REST API data-fetching integrations.
+
+PROJECTS
+- Company Style Guide Page: Designed layout and exported assets.
+- Portfolio Draft: Started HTML page for design work.
+
+SKILLS
+Graphic Design, Adobe Photoshop, Adobe Illustrator, HTML, CSS, Responsive Design
+Not covered in work history: JavaScript frameworks (React), TypeScript, REST API integration, Jest, Git branching workflows
+
+EDUCATION
+Vocational Diploma in Graphic Design
+Lakeshore Technical Institute | September 2017 – June 2019

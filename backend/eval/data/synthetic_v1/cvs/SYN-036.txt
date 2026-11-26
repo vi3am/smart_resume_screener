@@ -1,0 +1,23 @@
+SYN-036 | Healthcare Data Reporting Coordinator
+
+SUMMARY
+Former registered clinic nurse who transitioned into healthcare operations data reporting in 2025 after completing an analytics certificate. Combines frontline clinical workflow knowledge with SQL querying, Power BI dashboarding, and practical data cleaning skills.
+
+EXPERIENCE
+Healthcare Data Reporting Coordinator — Solstice Health Services
+March 2025 – Present
+- Query daily appointment, triage delay, and no-show tables in SQL to monitor regional clinic capacity trends.
+- Standardize inconsistent clinic intake reason codes using Excel and basic Python cleaning scripts before publishing weekly Power BI operational dashboards.
+- Explain metric definitions, missing intake fields, and sample-size caveats clearly to non-technical clinic managers during weekly operational reviews.
+
+Clinic Intake Nurse — Oakridge Clinic
+July 2019 – December 2024
+- Conducted patient intake triage, verified clinical documentation completeness, and maintained electronic health record accuracy across busy outpatient shifts.
+
+SKILLS
+SQL, Power BI, Data Cleaning, Data Visualization, Excel, Communication
+Coursework exposure: Python, Statistics (introductory certificate modules only)
+
+EDUCATION
+Data Analytics Professional Certificate — Midland Polytechnic (2025)
+Associate Degree in Nursing — Bridgeport Community College | 2017 – 2019

@@ -1,0 +1,17 @@
+SYNTHETIC PROFILE SYN-005 — Backend project portfolio
+
+SUMMARY
+Self-taught developer with strong practical Python service work through volunteer and personal projects. Dates are not supplied, so duration cannot be established.
+
+PROJECTS
+- Volunteer inventory API: Flask routes, PostgreSQL tables, SQL filters, Git collaboration, and unit tests. A small group used it during a local event.
+- Personal URL status checker: Python, HTTP requests, command-line output, and SQLite.
+
+SKILLS
+Python, Flask, REST APIs, SQL, PostgreSQL, Git, unittest. Has not used pytest, Docker, or Redis. Comfortable reading Linux terminal output.
+
+EDUCATION
+Education details not provided.
+
+EXPERIENCE
+No formal employment history included. The volunteer project was unpaid and short-term.

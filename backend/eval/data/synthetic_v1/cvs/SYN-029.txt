@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-029 — AI product researcher
+SYN-029 — Senior Quantitative & Scientific Modeling Researcher
+
+SUMMARY
+Computational physicist with 7 years modeling experimental sensor data in Python, statistics, and scientific ML notebooks.
 
 EXPERIENCE
-Product researcher, five years. Studied user needs for software features, ran interviews, summarized feedback, and coordinated pilot evaluations. Has not implemented machine-learning systems.
+Senior Research Scientist — Meridian Optics Lab
+January 2020 – Present
+- Conduct statistical signal analysis and Python machine-learning experiments in Jupyter notebooks using scikit-learn and PyTorch.
+- Evaluate model error bounds and publish peer-reviewed calibration studies.
+
+Explicit scope notes: Academic/research modeling focus; minimal Git team workflow experience and no production web API, React, or IT support background.
 
 SKILLS
-Research design, qualitative analysis, survey writing, product discovery, communication, spreadsheets.
+Python, Machine Learning, Statistics, Data Preparation, Model Evaluation, scikit-learn, PyTorch, Jupyter, Communication
 
 EDUCATION
-Bachelor's degree in Psychology.
-
-COURSEWORK
-Completed an online introduction to artificial intelligence. No Python, statistics, data preparation, or model evaluation evidence is provided.
-
-NOTE
-“Model” in prior work means a customer journey diagram, not a trained predictive model.
+PhD in Applied Physics
+Stonebridge University | 2015 – 2019

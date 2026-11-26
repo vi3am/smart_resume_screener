@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-007 — React frontend developer
+SYN-007 — Junior AI/ML Engineer
 
-PROFILE
-Frontend developer with two years on a small web product team. Builds responsive React interfaces and integrates backend endpoints.
-
-SKILLS
-JavaScript (JS), React, HTML5, CSS, REST/JSON APIs, Git, Jest, responsive design, keyboard accessibility.
+SUMMARY
+Computer science graduate prototyping supervised machine-learning pipelines and reproducible evaluation scripts.
 
 EXPERIENCE
-Frontend developer, two years. Created reusable form and table components, connected views to REST APIs, fixed layout defects across mobile widths, and added Jest interaction tests. Worked with a designer and backend engineer in weekly reviews.
+Junior Machine Learning Developer — Meadowbrook Labs
+May 2025 – Present
+- Prepare labeled datasets, engineer tabular features in Python, and train baseline scikit-learn (sklearn) and PyTorch classifiers.
+- Track model evaluation metrics (precision, recall, calibration), apply statistical error checks, and version experiments in Git and Docker.
+
+PROJECTS
+Ticket Priority Classifier (Capstone, 2024)
+- Built data preparation notebooks in Jupyter and evaluated baseline ML models with reproducible train/validation splits.
+
+SKILLS
+Python, Machine Learning, ML, Statistics, Data Preparation, Model Evaluation, Git, scikit-learn, sklearn, PyTorch, Jupyter, Docker
 
 EDUCATION
-Associate diploma in web development.
-
-PROJECT
-Built a small React budgeting interface as a capstone and documented setup instructions.
+Bachelor of Science in Computer Science
+Hillcrest University | September 2021 – May 2025

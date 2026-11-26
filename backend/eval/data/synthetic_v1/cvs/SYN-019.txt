@@ -1,13 +1,17 @@
-SYNTHETIC PROFILE SYN-019 — IT help desk technician
+SYN-019 — Mid-Level Frontend Developer
 
-EXPERIENCE
-Service desk technician, two years. Resolved account, printer, Microsoft 365, and Windows laptop incidents for a 200-person office. Logged steps and outcomes in a ticketing system, escalated network faults, and explained fixes to users.
+SUMMARY
+Self-directed frontend developer with 4 years building single-page React applications and REST integrations.
+
+WORK EXPERIENCE
+Frontend Software Engineer — Silverleaf Publishing
+January 2023 – Present
+- Built modular ReactJS and TypeScript editorial tools, semantic HTML forms, and responsive CSS grids.
+- Connected screens to REST API services, added Jest tests, and audited keyboard accessibility.
+
+Web Developer — Brightpath Studio
+August 2022 – December 2022
+- Implemented JavaScript interactive charts and Git release branches for client portals.
 
 SKILLS
-Windows, Microsoft Office, customer support, troubleshooting, ticketing, basic TCP/IP, workstation setup, account administration.
-
-EDUCATION
-High school certificate and an introductory IT support course.
-
-PROJECT
-Helped document a new laptop setup checklist. No server administration or programming work described.
+JavaScript, React, ReactJS, TypeScript, HTML, CSS, REST API, Git, Accessibility, Jest, Responsive Design

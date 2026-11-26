@@ -1,0 +1,23 @@
+SYN-039 — Career Changer: Desktop & Hardware Support Technician
+
+SUMMARY
+Former municipal fleet maintenance technician who retrained in IT networking and PC hardware support during 2023–2024 and completed a campus desktop support contract.
+
+EXPERIENCE
+Contract Desktop Support Technician — Midland Polytechnic
+Part-time semester contract (explicit start and end months omitted; duration unspecified)
+- Assisted campus IT staff with workstation imaging, classroom projector cabling, Windows 11 updates, and Active Directory password resets.
+- Logged user hardware incidents in the ticketing system and explained basic troubleshooting steps to lecturers.
+
+Equipment & Fleet Maintenance Technician — Compass Transit Authority
+March 2017 – November 2022
+- Diagnosed mechanical and electrical faults on transit service vehicles, documented maintenance work orders, and followed lockout safety checklists.
+- Left role in late 2022 for a 1.5-year technical retraining break in networking and workstation support.
+
+TECHNICAL SKILLS
+Hardware Support, Troubleshooting, Windows, Networking, Ticketing, Customer Support, Microsoft Office
+Basic familiarity: Active Directory (guided resets), Cybersecurity Basics (certificate coursework)
+
+EDUCATION & CERTIFICATIONS
+Network Technician Vocational Certificate — Crestview Vocational College (Completed May 2024)
+High School Equivalency (GED) — Completed 2016

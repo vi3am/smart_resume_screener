@@ -1,13 +1,17 @@
-SYNTHETIC PROFILE SYN-015 — Business intelligence developer
+SYN-015 — Mid-Level Data & Operations Analyst
+
+SUMMARY
+Data analyst with 4+ years turning SQL Server and PostgreSQL operational data into executive dashboards and statistical analyses.
 
 EXPERIENCE
-BI developer, four years. Maintained SQL Server reporting tables, built Power BI dashboards, reconciled finance totals, and trained department users. Presented monthly findings to managers.
+Data Analyst — Redbud Healthcare Network
+August 2022 – Present
+- Write complex SQL queries across PostgreSQL and SQL Server, automate data cleaning in Python and Pandas, and publish Power BI and Tableau dashboards.
+- Run hypothesis and cohort statistics checks in Jupyter notebooks and present clear findings and limitations to clinic directors.
 
 SKILLS
-SQL, Power BI, DAX, data modeling, Excel, data quality checks, stakeholder communication. Python exposure limited to simple scripts; statistics training not described.
+SQL, SQL Server, Python, Data Cleaning, Data Visualization, Statistics, Communication, Pandas, Power BI, Tableau, Jupyter
 
 EDUCATION
-Bachelor of Business Information Systems.
-
-PROJECT
-Created a report showing sales by region and product. Familiar with chart selection but has not documented inferential analysis.
+Bachelor of Science in Data Analytics
+Glenwood University | 2018 – 2022

@@ -1,0 +1,19 @@
+SYNTHETIC PROFILE SYN-006 — Network engineer with Python keywords
+
+SUMMARY
+Network engineer with six years supporting routers, switches, and connectivity incidents. Interested in automation but has not transitioned into application development.
+
+EXPERIENCE
+Configured VLANs, investigated packet loss, maintained network diagrams, and coordinated maintenance windows. Used Python in a short vendor workshop to print interface status; no web services or database work.
+
+SKILLS
+TCP/IP, routing, switching, network troubleshooting, Linux administration, Python basics, documentation, incident response.
+
+EDUCATION
+Associate degree in Network Technology.
+
+CERTIFICATION
+Entry-level networking certificate.
+
+NOTE
+The word “API” appears in a vendor console description, not as experience designing REST services.

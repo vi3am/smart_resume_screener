@@ -14,7 +14,6 @@ from pathlib import Path
 from app.services.scoring import DEFAULT_WEIGHTS
 from eval.components import compute
 from eval.config import (
-    AS_OF,
     DATASET_VERSION,
     EVALUATOR_VERSION,
     SCORING_METHOD_VERSION,
@@ -22,6 +21,7 @@ from eval.config import (
 from eval.dataset import (
     DATA_DIR,
     evaluation_readiness_reasons,
+    format_dataset_identity,
     load,
     resolve_review_files,
     validate,
@@ -105,8 +105,8 @@ def main() -> int:
     ap.add_argument(
         "--data-dir",
         type=Path,
-        default=DATA_DIR,
-        help="evaluation dataset directory (defaults to the legacy dataset)",
+        required=True,
+        help="evaluation dataset directory (required; e.g. eval/data/synthetic_v1)",
     )
     ap.add_argument(
         "--review-file",
@@ -190,8 +190,21 @@ def main() -> int:
 
     evaluation_status = "exploratory" if readiness_reasons else "ready for reporting"
     print(
+        format_dataset_identity(
+            data_dir,
+            dataset_version=ds.dataset_version or DATASET_VERSION,
+            schema_version=ds.schema_version or "legacy",
+            as_of=ds.as_of,
+            postings_count=len(ds.postings),
+            profiles_count=len(ds.cvs),
+            pairs_count=len(ds.labels),
+            review_file=ds.review_file,
+            review_status_file=ds.review_status_file,
+        )
+    )
+    print(
         f"split={split}  evaluation_status={evaluation_status}  "
-        f"commit={git_commit()}  as_of={AS_OF}  weights={DEFAULT_WEIGHTS}"
+        f"commit={git_commit()}  as_of={ds.as_of}  weights={DEFAULT_WEIGHTS}"
     )
     for reason in readiness_reasons:
         print(f"  limitation: {reason}")
@@ -221,14 +234,25 @@ def main() -> int:
     else:
         output_path = data_dir / "results" / f"{split}_latest.json"
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    repo_root = Path(__file__).resolve().parents[2]
+    try:
+        reported_directory = data_dir.resolve().relative_to(repo_root).as_posix()
+    except ValueError:
+        reported_directory = data_dir.name
     payload = {
         "split": split,
         "commit": git_commit(),
         "dataset": {
-            "directory": str(data_dir),
-            "version": json.loads((data_dir / "manifest.json").read_text(encoding="utf-8")).get(
-                "dataset_version", DATASET_VERSION
-            ) if (data_dir / "manifest.json").exists() else DATASET_VERSION,
+            "directory": reported_directory,
+            "version": (
+                json.loads((data_dir / "manifest.json").read_text(encoding="utf-8")).get(
+                    "dataset_version", ds.dataset_version or DATASET_VERSION
+                )
+                if (data_dir / "manifest.json").exists()
+                else (ds.dataset_version or DATASET_VERSION)
+            ),
+            "schema_version": ds.schema_version or "legacy",
+            "experience_reference_date": str(ds.as_of),
             "review_file": ds.review_file,
             "review_status_file": ds.review_status_file,
             "sha256": shared_dataset_fingerprint(
@@ -256,9 +280,9 @@ def main() -> int:
             "weights": DEFAULT_WEIGHTS,
             "ablations": ablation_configs(),
             "metrics": ["precision@3", "precision@5", "reciprocal_rank", "mean_reciprocal_rank"],
-            "as_of": str(AS_OF),
+            "as_of": str(ds.as_of),
         },
-        "as_of": str(AS_OF), "weights": DEFAULT_WEIGHTS,
+        "as_of": str(ds.as_of), "weights": DEFAULT_WEIGHTS,
         "evaluation_status": evaluation_status,
         "readiness_reasons": readiness_reasons,
         "postings": {pid: {"title": ds.postings[pid]["title"], "n_relevant": len(ds.relevant(pid))} for pid in pids},

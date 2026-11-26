@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-007 — React frontend developer
+
+PROFILE
+Frontend developer with two years on a small web product team. Builds responsive React interfaces and integrates backend endpoints.
+
+SKILLS
+JavaScript (JS), React, HTML5, CSS, REST/JSON APIs, Git, Jest, responsive design, keyboard accessibility.
+
+EXPERIENCE
+Frontend developer, two years. Created reusable form and table components, connected views to REST APIs, fixed layout defects across mobile widths, and added Jest interaction tests. Worked with a designer and backend engineer in weekly reviews.
+
+EDUCATION
+Associate diploma in web development.
+
+PROJECT
+Built a small React budgeting interface as a capstone and documented setup instructions.

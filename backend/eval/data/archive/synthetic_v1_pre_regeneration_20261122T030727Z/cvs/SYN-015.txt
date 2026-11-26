@@ -1,0 +1,13 @@
+SYNTHETIC PROFILE SYN-015 — Business intelligence developer
+
+EXPERIENCE
+BI developer, four years. Maintained SQL Server reporting tables, built Power BI dashboards, reconciled finance totals, and trained department users. Presented monthly findings to managers.
+
+SKILLS
+SQL, Power BI, DAX, data modeling, Excel, data quality checks, stakeholder communication. Python exposure limited to simple scripts; statistics training not described.
+
+EDUCATION
+Bachelor of Business Information Systems.
+
+PROJECT
+Created a report showing sales by region and product. Familiar with chart selection but has not documented inferential analysis.

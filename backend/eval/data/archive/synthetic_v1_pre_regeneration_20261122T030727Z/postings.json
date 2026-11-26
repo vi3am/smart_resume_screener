@@ -1,0 +1,57 @@
+[
+  {
+    "id": "synthetic_job_01",
+    "title": "Junior Backend Developer",
+    "description": "Build and maintain Python web services for a small product team. Implement REST APIs, work with PostgreSQL, write tests, review code, and help operate services in a Linux environment. Applicants should show practical programming ability; coursework and substantial projects count alongside employment.",
+    "required_skills": ["Python", "REST API", "SQL", "PostgreSQL", "Git", "Automated Testing"],
+    "preferred_skills": ["FastAPI", "Docker", "Linux", "Redis"],
+    "min_years_experience": 1,
+    "min_education_level": "associate",
+    "responsibilities": ["Implement API endpoints", "Write database queries and tests", "Debug application issues", "Collaborate through code review"],
+    "synthetic": true
+  },
+  {
+    "id": "synthetic_job_02",
+    "title": "Frontend Developer",
+    "description": "Develop accessible, responsive interfaces for a browser-based business application. Translate product designs into reusable components, connect screens to JSON APIs, test interactions, and improve page performance. The team uses JavaScript and React; equivalent frontend project work is considered.",
+    "required_skills": ["JavaScript", "React", "HTML", "CSS", "REST API", "Git"],
+    "preferred_skills": ["TypeScript", "Accessibility", "Jest", "Responsive Design"],
+    "min_years_experience": 1,
+    "min_education_level": "associate",
+    "responsibilities": ["Build reusable UI components", "Integrate API data", "Check accessibility and responsive behavior", "Write and review frontend tests"],
+    "synthetic": true
+  },
+  {
+    "id": "synthetic_job_03",
+    "title": "Data Analyst",
+    "description": "Turn operational data into clear reports that help managers make decisions. Prepare datasets, query relational databases, validate data quality, build dashboards, and explain findings to non-technical colleagues. Candidates should be careful with assumptions and communicate limitations.",
+    "required_skills": ["SQL", "Python", "Data Cleaning", "Data Visualization", "Statistics", "Communication"],
+    "preferred_skills": ["Pandas", "Power BI", "Tableau", "Jupyter"],
+    "min_years_experience": 1,
+    "min_education_level": "bachelor",
+    "responsibilities": ["Prepare and validate datasets", "Analyze trends", "Build reports and dashboards", "Present evidence and caveats"],
+    "synthetic": true
+  },
+  {
+    "id": "synthetic_job_04",
+    "title": "IT Support Officer",
+    "description": "Provide first-line support to staff using Windows laptops, office applications, accounts, printers, and a small business network. Record incidents, troubleshoot methodically, explain solutions clearly, and escalate issues with useful notes. Customer service and safe handling of access are important.",
+    "required_skills": ["Troubleshooting", "Windows", "Customer Support", "Networking", "Ticketing", "Microsoft Office"],
+    "preferred_skills": ["Active Directory", "Hardware Support", "Cybersecurity Basics", "Scripting"],
+    "min_years_experience": 1,
+    "min_education_level": "high_school",
+    "responsibilities": ["Resolve user incidents", "Set up and maintain workstations", "Document tickets", "Escalate network and account problems"],
+    "synthetic": true
+  },
+  {
+    "id": "synthetic_job_05",
+    "title": "Junior AI/ML Engineer",
+    "description": "Help prototype and evaluate machine-learning features with guidance from senior engineers. Prepare data, train baseline models, measure results, write Python code, and package experiments so teammates can reproduce them. A solid grasp of statistics and responsible evaluation matters more than familiarity with one named model.",
+    "required_skills": ["Python", "Machine Learning", "Statistics", "Data Preparation", "Model Evaluation", "Git"],
+    "preferred_skills": ["scikit-learn", "PyTorch", "Jupyter", "Docker"],
+    "min_years_experience": 1,
+    "min_education_level": "bachelor",
+    "responsibilities": ["Prepare training and evaluation data", "Build baseline models", "Measure and document model behavior", "Make experiments reproducible"],
+    "synthetic": true
+  }
+]

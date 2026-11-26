@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-028 — Quantitative analyst
+SYN-028 — Senior IT Support & Desktop Infrastructure Specialist
 
 SUMMARY
-Quantitative analyst with four years building statistical forecasts for inventory planning.
-
-SKILLS
-Python, statistics, time-series analysis, pandas, SQL, data cleaning, model evaluation, report writing.
+Senior IT support specialist with 9 years managing enterprise Windows fleets, Active Directory, networking, and security hygiene.
 
 EXPERIENCE
-Compared forecast baselines, measured error on rolling holdout periods, investigated missing data, and explained uncertainty to planning managers. Python and SQL are used weekly. No deep learning framework or model deployment work.
+Lead IT Support Officer — Bridgerow Healthcare
+April 2020 – Present
+- Oversee Windows workstation provisioning, Active Directory group policies, LAN/Wi-Fi networking, and Microsoft Office enterprise deployments.
+- Manage escalation ticketing workflows, hardware support vendor repairs, PowerShell automation scripting, and cybersecurity basics training.
+
+IT Support Technician — Birchfield Legal
+August 2017 – March 2020
+- Delivered hands-on customer support, laptop imaging, and incident resolution.
+
+SKILLS
+Troubleshooting, Windows, Customer Support, Networking, Ticketing, Microsoft Office, Active Directory, Hardware Support, Cybersecurity Basics, Scripting
 
 EDUCATION
-Master's degree in Applied Statistics.
-
-PROJECT
-Internal report compares seasonal baseline and regression forecast; assumptions and exclusions are documented.
+Associate Degree in Network Technology
+Rivervalley Community College | 2015 – 2017

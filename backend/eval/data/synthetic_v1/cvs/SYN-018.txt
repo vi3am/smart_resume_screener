@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-018 — Customer researcher
+SYN-018 — Mid-Level Java Backend Engineer
 
 SUMMARY
-Customer insights researcher with five years conducting interviews and preparing qualitative research reports.
+Backend engineer specializing in Java Spring Boot APIs, relational databases, and containerized deployments.
 
 EXPERIENCE
-Designed interview guides, coded open-ended responses, summarized themes, and presented recommendations. Occasionally used spreadsheet pivots for counts. No relational database queries or statistical modeling described.
+Backend Engineer — Foxglove Payments
+September 2022 – Present
+- Build high-throughput Java REST API services backed by PostgreSQL and SQL migrations.
+- Write JUnit automated testing suites, review Git pull requests, and package services with Docker on Linux.
+
+Explicit scope notes: Production stack is Java and Spring Boot; only minor familiarity with Python syntax and zero Python web service delivery.
 
 SKILLS
-Interview research, thematic analysis, report writing, facilitation, spreadsheets, stakeholder communication.
+REST API, SQL, PostgreSQL, Git, Automated Testing, Docker, Linux
 
 EDUCATION
-Bachelor's degree in Sociology.
-
-LAYOUT
-Short one-page resume with no technical skills section and no dates on education.
+Bachelor of Engineering in Software Engineering
+Pinehill University | 2018 – 2022

@@ -1,0 +1,6 @@
+{
+  "dev": ["synthetic_job_01", "synthetic_job_02"],
+  "test": ["synthetic_job_03", "synthetic_job_04", "synthetic_job_05"],
+  "split_method": "Whole-job holdout; declared before any scoring on this dataset.",
+  "historical_test_jobs_excluded": ["p3"]
+}

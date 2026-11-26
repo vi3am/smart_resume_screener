@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-013 — Operations data analyst
+SYN-013 — Mid-Level Backend Python Engineer
 
 SUMMARY
-Data analyst with two years preparing service-operation reports for non-technical managers.
-
-SKILLS
-SQL, Python, pandas, data cleaning, descriptive statistics, Power BI, chart design, written communication.
+Backend engineer with 4 years of production experience building reliable Python microservices and PostgreSQL schemas.
 
 EXPERIENCE
-Analyst, two years. Joined monthly service exports, corrected inconsistent category values, checked totals against source reports, and presented trend dashboards. Used SQL for extracts and Python notebooks for repeatable cleaning. Documented exclusions and known gaps.
+Backend Software Engineer — Northstar Ledger
+February 2023 – Present
+- Design and ship FastAPI REST API services in Python, optimizing PostgreSQL indexes, Redis caching, and Docker containers on Linux.
+- Maintain 90%+ automated testing coverage with pytest and enforce code quality through Git pull request reviews.
+
+Junior Python Developer — Willow Creek Apps
+November 2022 – January 2023
+- Implemented SQL reporting endpoints and fixed API serialization bugs in Python.
+
+SKILLS
+Python, FastAPI, REST API, SQL, PostgreSQL, Redis, Docker, Linux, Git, Automated Testing
 
 EDUCATION
-Bachelor's degree in Applied Mathematics.
-
-PROJECT
-Compared seasonal call volume with staffing levels; described correlation without claiming causation.
+Bachelor of Science in Computer Science
+Lakeside University | 2018 – 2022

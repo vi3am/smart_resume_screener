@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-020 — Desktop support with network exposure
+SYN-020 — Mid-Level Data Pipeline Engineer
 
-PROFILE
-IT support assistant, 14 months, supporting a campus computer lab.
+SUMMARY
+Data engineer focused on ETL orchestration, SQL warehousing, and Linux container reliability.
 
-TASKS
-Reimaged Windows PCs, replaced keyboards and memory, checked wired connectivity, reset accounts, and guided students through office applications. Entered incidents into a shared ticket queue.
+EXPERIENCE
+Data Engineer — Oakhollow Logistics
+October 2022 – Present
+- Build batch data preparation and data cleaning jobs in Python and SQL loading into PostgreSQL.
+- Containerize ETL workers in Docker on Linux and maintain Git CI pipelines with pytest checks.
+
+Explicit scope notes: Infrastructure and ETL focused; does not build business intelligence dashboards (Power BI/Tableau) or lead statistical stakeholder presentations.
 
 SKILLS
-Windows, hardware support, customer service, basic networking, Microsoft Office, troubleshooting. No Active Directory administration or formal network certification.
+Python, SQL, PostgreSQL, Data Cleaning, Data Preparation, Linux, Docker, Git, Automated Testing
 
 EDUCATION
-Associate diploma in Information Technology, completed.
-
-FORMAT NOTE
-Experience dates are shown as month/year ranges in a two-column layout.
+Bachelor of Science in Computer Engineering
+Rockford Institute of Technology | 2018 – 2022

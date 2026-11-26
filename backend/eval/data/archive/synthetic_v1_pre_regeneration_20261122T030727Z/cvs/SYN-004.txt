@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-004 — Database operations specialist
+
+WORK HISTORY
+Database operations technician, five years. Monitored PostgreSQL backups, investigated slow queries, managed user permissions, and prepared weekly availability reports. Works mostly from runbooks and escalates application-code changes.
+
+TOOLS
+PostgreSQL, SQL, Linux shell, monitoring dashboards, ticket queues, backup tooling. Reads Python scripts and can edit simple configuration, but has not built an API or written an automated application test suite.
+
+TRAINING
+Vendor-neutral database administration certificate. Completed secondary school.
+
+PROJECT
+Personal spreadsheet that tracks query incidents and response time. No Git repository or software delivery experience described.
+
+LAYOUT NOTE
+This profile intentionally has work history before its skills list and no summary section.

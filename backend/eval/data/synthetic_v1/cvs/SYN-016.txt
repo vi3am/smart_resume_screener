@@ -1,16 +1,23 @@
-SYNTHETIC PROFILE SYN-016 — Research statistician
+SYN-016 — Mid-Level IT Systems & Support Specialist
 
-PROFILE
-Research assistant with three years analyzing survey and laboratory datasets.
+SUMMARY
+Experienced IT support specialist returning after a 2024 family sabbatical, skilled in Windows administration, networking, and security.
 
-METHODS
-Applied regression, hypothesis tests, sampling checks, and reproducible analysis in R. Cleaned data, described missingness, and prepared figures for research reports.
+EXPERIENCE
+IT Support Specialist — Stonebridge Financial
+March 2024 – Present
+- Administer Windows workstations, Active Directory user lifecycle, VPN networking troubleshooting, and PowerShell scripting.
+- Manage escalation ticketing SLAs, endpoint cybersecurity basics, and clear staff onboarding guides.
 
-TOOLS
-R, statistics, data cleaning, ggplot, spreadsheets, research communication. SQL knowledge is introductory; no Python or pandas use is described. Has not created operational dashboards.
+(Sabbatical / Caregiving Break: June 2023 – February 2024, excluded from active work history.)
+
+Helpdesk Analyst — Riverstone Manufacturing
+January 2021 – May 2023
+- Resolved hardware support incidents, printer queues, and Microsoft Office configuration tickets.
+
+SKILLS
+Troubleshooting, Windows, Customer Support, Networking, Ticketing, Microsoft Office, Active Directory, Hardware Support, Cybersecurity Basics, Scripting
 
 EDUCATION
-Master's degree in Social Research Methods.
-
-PROJECT
-Co-authored an internal methods note explaining limits of a small observational sample.
+Associate Degree in Information Systems
+Clearwater Technical College | 2018 – 2020

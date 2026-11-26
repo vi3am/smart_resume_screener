@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-002 — Backend hobbyist, limited tenure
+SYN-002 — Junior Frontend Developer
 
-ABOUT
-Recent computing graduate. Strong evidence of Python and SQL practice in coursework, but no full-time software role and no year-long placement.
+SUMMARY
+Frontend developer focused on accessible, responsive React interfaces connected to REST APIs.
+
+WORK EXPERIENCE
+Junior Frontend Developer — Harborline Digital
+June 2025 – Present
+- Built reusable React UI components in JavaScript, HTML5, and CSS3 with responsive design across desktop and mobile viewports.
+- Integrated REST API endpoints, fixed keyboard accessibility issues, and collaborated via Git code reviews.
 
 PROJECTS
-Built a FastAPI service for tracking community garden plots. Implemented CRUD routes, PostgreSQL persistence, basic input checks, Git branches, and a handful of pytest tests. The service was deployed for a class demonstration only.
+Community Event Calendar (Personal Project, 2024)
+- Created an accessible ReactJS schedule browser using HTML, CSS, and mock JSON APIs.
 
 SKILLS
-Python, FastAPI, PostgreSQL, SQL, Git, pytest, HTML, basic Linux. Familiar with REST concepts. Has not used Redis or Docker beyond following a tutorial.
+JavaScript, JS, React, HTML, CSS, REST API, Git, Accessibility, Responsive Design
 
 EDUCATION
-Bachelor of Information Technology, completed this year.
-
-EXPERIENCE
-Part-time computer lab assistant; installed course software and helped classmates troubleshoot login and printer issues. No commercial backend duties.
+Associate Diploma in Web Development
+Northgate Technical Institute | September 2023 – May 2025

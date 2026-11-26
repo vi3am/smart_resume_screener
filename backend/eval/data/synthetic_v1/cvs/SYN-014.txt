@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-014 — Machine learning student, analytics focus
+SYN-014 — Mid-Level Frontend React Engineer
 
-EDUCATION
-Final-year bachelor's student in Data Science. Expected to graduate next year.
-
-PROJECTS
-Analyzed an open transport dataset using Python, pandas, SQL, and Jupyter. Cleaned missing values, summarized distributions, used basic confidence intervals, and presented charts with written caveats. No formal analyst employment.
-
-SKILLS
-Python, pandas, SQL, statistics, data preparation, Matplotlib, Jupyter, presentation.
+SUMMARY
+Frontend engineer with over 4 years of experience delivering accessible React and TypeScript web applications.
 
 EXPERIENCE
-Part-time teaching assistant for introductory programming. Has not owned a recurring business dashboard or Power BI report.
+Frontend Developer — Briarwood SaaS
+April 2023 – Present
+- Architect reusable React and TypeScript components, responsive CSS3 layouts, and accessible ARIA patterns for enterprise workflows.
+- Integrate REST API endpoints, maintain Jest unit/integration tests, and mentor junior developers in Git reviews.
 
-FORMAT
-Compact section headings; dates for projects are not listed.
+Junior Frontend Developer — Harborline Digital
+July 2022 – March 2023
+- Built JavaScript and HTML5 reporting screens and resolved cross-browser responsive design defects.
+
+SKILLS
+JavaScript, TypeScript, React, HTML, CSS, REST API, Git, Accessibility, Jest, Responsive Design
+
+EDUCATION
+Bachelor of Science in Software Engineering
+Summit State University | 2018 – 2022

@@ -1,16 +1,18 @@
-SYNTHETIC PROFILE SYN-023 — Security operations trainee
+SYN-023 — Mid-Level Python API Developer
+
+SUMMARY
+Backend developer with 3+ years building REST services, database schemas, and automated test suites.
+
+WORK EXPERIENCE
+Backend Developer — Windmill Health Tech
+June 2023 – Present
+- Developed Python and FastAPI REST API microservices backed by Postgres and Redis queues on Linux.
+- Maintained comprehensive pytest automated testing suites, wrote SQL performance patches, and reviewed team code in Git.
+
+Junior Developer — Crestline Software
+May 2023 – June 2023
+- Assisted with Python scripting and SQL schema validation.
 
 EDUCATION
-Associate diploma in Cybersecurity. Coursework included operating systems, basic networking, and safe account practices.
-
-PRACTICUM
-Four-month supervised placement. Reviewed endpoint alerts, documented suspicious behavior, reset compromised test accounts, and escalated incidents using a queue. Limited direct printer or office software support.
-
-SKILLS
-Windows, basic networking, ticket documentation, cybersecurity fundamentals, customer communication, command-line basics.
-
-EXPERIENCE
-No independent responsibility for a production IT help desk. No scripting beyond classroom exercises.
-
-LAYOUT
-Skills are shown in a compact two-column table in the original synthetic text structure.
+Bachelor of Science in Computer Science
+Eastbrook University | Completed (dates omitted)

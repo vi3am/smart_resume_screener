@@ -1,16 +1,17 @@
-SYNTHETIC PROFILE SYN-011 — Frontend capstone graduate
+SYN-011 — Junior IT Support Assistant
 
 SUMMARY
-New software graduate with substantial team project work and a short internship.
+Entry-level support assistant helping staff with workstation setup, printers, and day-to-day ticket triage.
 
-PROJECTS
-In a four-person capstone, built React search and detail pages, consumed a REST API, handled loading/error states, and added CSS breakpoints. Used Git branches and code review. The API was supplied by teammates.
-
-INTERNSHIP
-Ten-week frontend internship. Fixed HTML/CSS defects and wrote JavaScript form validation under supervision. No automated tests were assigned.
+WORK EXPERIENCE
+IT Support Assistant — Crestview Logistics
+Recent six-month support contract (dates omitted in contract summary).
+- Assisted employees with Windows desktop setup, Microsoft Office troubleshooting, printer cables, and basic hardware support.
+- Logged user requests in the ticketing queue and escalated complex networking outages.
 
 SKILLS
-React, JavaScript, HTML, CSS, Git, REST/JSON basics. Familiar with accessibility checks. No TypeScript experience.
+Troubleshooting, Windows, Customer Support, Ticketing, Microsoft Office, Hardware Support
 
 EDUCATION
-Bachelor of Software Engineering, recently completed.
+High School Diploma
+Cedar Ridge High School | Completed

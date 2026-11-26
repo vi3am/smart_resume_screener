@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-022 — Customer service representative
+
+SUMMARY
+Customer service specialist with three years answering product and billing questions by chat and telephone.
+
+SKILLS
+Active listening, case notes, de-escalation, scheduling, customer satisfaction, office software.
+
+EXPERIENCE
+Resolved account and order inquiries using a cloud CRM. Escalated technical questions to an internal support group. Has not diagnosed computers, configured Windows, maintained printers, or troubleshot local networks.
+
+EDUCATION
+Secondary school completion.
+
+NOTE
+“Ticket” in this profile refers to customer order cases rather than IT service desk incidents.

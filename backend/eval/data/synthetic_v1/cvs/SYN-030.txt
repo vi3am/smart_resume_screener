@@ -1,16 +1,25 @@
-SYNTHETIC PROFILE SYN-030 — ML project graduate, missing dates
+SYN-030 — Senior Brand & Campaign Marketing Director
 
-PROJECTS
-Built a Python notebook to classify public-domain product reviews. Used pandas to clean text, compared a TF-IDF baseline with a small neural model, and reported accuracy and class-level recall. Repository includes setup notes and a fixed train/test split.
-
-SKILLS
-Python, pandas, scikit-learn, basic PyTorch, statistics fundamentals, data preparation, model evaluation, Git, Jupyter.
-
-EDUCATION
-Degree and completion date not supplied. No formal employment section.
+SUMMARY
+Senior marketing executive with 11 years leading brand positioning, agency budgets, and cross-channel campaigns.
 
 EXPERIENCE
-Dates and duration for all projects are missing, so recency and total experience cannot be determined.
+Marketing Director — Cresthaven Consumer Goods
+February 2020 – Present
+- Direct regional brand campaigns, vendor contracts, and quarterly marketing presentations in Microsoft Office.
+- Lead a 14-person creative and communications team across trade shows and digital media.
 
-FORMAT
-Short, project-first resume with bullet fragments and no conventional summary.
+(Sabbatical: June 2019 – January 2020, professional leadership leave.)
+
+Brand Manager — Clearwater Retail
+March 2015 – May 2019
+- Managed product launch messaging, media buying, and partner communications.
+
+Explicit scope notes: Non-technical leadership background; familiar with high-level analytics concepts only and has never built software, SQL queries, ML models, or IT support systems.
+
+SKILLS
+Communication, Microsoft Office, Project Management, Leadership
+
+EDUCATION
+Master of Business Administration (MBA)
+Fairview University | 2013 – 2015

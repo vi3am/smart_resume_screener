@@ -1,16 +1,21 @@
-SYNTHETIC PROFILE SYN-003 — Java application engineer
+SYN-003 — Junior Full-Stack & Backend Trainee
 
-PROFILE
-Application developer with three years maintaining internal business software. Most work has been in Java and Microsoft SQL Server. Looking to move toward Python services.
+SUMMARY
+Early-career developer combining a part-time product role and concurrent freelance API maintenance.
 
-EMPLOYMENT
-Application developer, three years. Delivered REST resources using Spring, wrote SQL Server procedures, handled production defects, and participated in code review. Used Git daily and wrote JUnit tests. Linux experience is limited to reading service logs.
+EXPERIENCE
+Junior Software Developer (Part-Time) — Linden Civic Labs
+June 2025 – Present
+- Develop Python backend endpoints, write SQL reports against Postgres, and maintain pytest automated tests.
+- Collaborate through Git branches and assist with Linux deployment checks.
+
+Freelance Web Support Contractor
+September 2025 – Present
+- Updated HTML, CSS, and JavaScript dashboard widgets consuming REST API data.
 
 SKILLS
-Java, Spring, REST API design, SQL Server, Git, JUnit, requirements analysis. Completed an introductory Python course; no Python framework or PostgreSQL project yet.
+Python, JavaScript, REST API, SQL, PostgreSQL, Postgres, Git, Automated Testing, HTML, CSS
 
 EDUCATION
-Bachelor's degree in Information Systems.
-
-PROJECT
-Small command-line Python exercise that reads a CSV and reports totals.
+Bachelor of Science in Computer Science
+Westbrook University | 2021 – 2025

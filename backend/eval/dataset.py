@@ -2,14 +2,17 @@
 import csv
 import json
 from dataclasses import dataclass, field
+from datetime import date
 from itertools import product
 from pathlib import Path
 
 from app.core.education import EDUCATION_LEVELS
+from eval.config import AS_OF, DATASET_VERSION
 from eval.fingerprint import dataset_fingerprint
 from eval.pii import find_pii
 
 DATA_DIR = Path(__file__).parent / "data"
+ACTIVE_BENCHMARK_DIR = DATA_DIR / "synthetic_v1"
 MIN_POSTINGS = 3
 MIN_CVS = 20
 REPORTING_POSTINGS = 5
@@ -34,9 +37,80 @@ class Dataset:
     review_file: str = "labels.csv"
     review_status_file: str = "review_status.json"
     historical_test_jobs_excluded: set[str] = field(default_factory=set)
+    as_of: date = AS_OF
+    dataset_version: str = ""
+    schema_version: str = ""
+    data_dir: Path | None = None
 
     def relevant(self, posting_id: str) -> set[str]:
         return {cv for (pid, cv), y in self.labels.items() if pid == posting_id and y == "1"}
+
+
+def resolve_experience_reference_date(
+    data_dir: Path,
+    manifest: dict | None = None,
+) -> date:
+    """Return the dataset's pinned experience reference date (YYYY-MM-DD)."""
+    if manifest is None:
+        manifest_path = Path(data_dir) / "manifest.json"
+        manifest = (
+            json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest_path.is_file()
+            else {}
+        )
+    if not isinstance(manifest, dict):
+        raise ValueError("manifest.json must contain a JSON object")
+    raw = manifest.get("experience_reference_date")
+    if raw is None:
+        if str(manifest.get("schema_version", "")) == "2.0":
+            raise ValueError(
+                "schema 2.0 manifest must declare ISO experience_reference_date (YYYY-MM-DD)"
+            )
+        return AS_OF
+    if not isinstance(raw, str):
+        raise ValueError(
+            f"invalid experience_reference_date {raw!r}; expected ISO YYYY-MM-DD"
+        )
+    try:
+        parsed = date.fromisoformat(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"invalid experience_reference_date {raw!r}; expected ISO YYYY-MM-DD"
+        ) from exc
+    if parsed.isoformat() != raw:
+        raise ValueError(
+            f"invalid experience_reference_date {raw!r}; expected ISO YYYY-MM-DD"
+        )
+    return parsed
+
+
+def format_dataset_identity(
+    data_dir: Path,
+    *,
+    dataset_version: str,
+    schema_version: str,
+    as_of: date,
+    postings_count: int,
+    profiles_count: int,
+    pairs_count: int,
+    review_file: str,
+    review_status_file: str,
+) -> str:
+    """Format a concise, unambiguous dataset-identity banner for CLI stdout."""
+    resolved = Path(data_dir).resolve()
+    if "archive" in resolved.parts:
+        kind = "ARCHIVE"
+    elif resolved == DATA_DIR.resolve():
+        kind = "LEGACY"
+    elif resolved == ACTIVE_BENCHMARK_DIR.resolve():
+        kind = "ACTIVE"
+    else:
+        kind = "CUSTOM"
+    return (
+        f"DATASET [{kind}]: {dataset_version} | schema={schema_version} | "
+        f"as_of={as_of.isoformat()} | {postings_count} postings, {profiles_count} profiles, "
+        f"{pairs_count} pairs | review={review_file} ({review_status_file}) | path={resolved}"
+    )
 
 
 def evaluation_readiness_reasons(ds: Dataset) -> list[str]:
@@ -63,15 +137,41 @@ def evaluation_readiness_reasons(ds: Dataset) -> list[str]:
         reasons.append("blind human review of the active labels has not been confirmed")
     if not ds.review_status.get("split_provenance_confirmed", False):
         reasons.append("the held-out split's independence from prior tuning has not been confirmed")
+    if ds.review_status.get("status") == "pending_human_review":
+        reasons.append("dataset review status is still pending_human_review")
+    if (
+        "min_required_reviewers" in ds.review_status
+        and ds.review_status.get("reviewer_count", 0) < ds.review_status["min_required_reviewers"]
+    ):
+        reasons.append(
+            f"dataset requires at least {ds.review_status['min_required_reviewers']} independent "
+            f"reviewers; found {ds.review_status.get('reviewer_count', 0)}"
+        )
+    if ds.review_status.get("agreement_computed") is False:
+        reasons.append("inter-rater agreement has not been computed")
+    if ds.review_status.get("adjudication_complete") is False:
+        reasons.append("disagreement adjudication is not complete")
+    if ds.review_status.get("labels_frozen") is False:
+        reasons.append("reviewed labels have not been adjudicated and frozen")
+    if ds.schema_version == "2.0" and ds.data_dir is not None and (ds.data_dir / "manifest.json").is_file():
+        from eval.synthetic_dataset import validate_synthetic
+
+        syn = validate_synthetic(ds.data_dir, ds.review_file, ds.review_status_file)
+        if not syn["test_evaluation_ready"]:
+            summary = "dual-review and Schema 2.0 readiness gates are incomplete"
+            if syn["errors"]:
+                summary += f" ({syn['errors'][0]})"
+            reasons.append(summary)
     test_count = len(ds.split.get("test", []))
     if test_count < 3:
         reasons.append(
             f"the held-out split has {test_count} posting(s); results cannot establish "
             "generalization across jobs"
         )
+    max_relevant = max(10, int(0.4 * len(ds.cvs)))
     for pid in ds.postings:
         relevant_count = len(ds.relevant(pid))
-        if relevant_count < 3 or relevant_count > 10:
+        if relevant_count < 3 or relevant_count > max_relevant:
             reasons.append(
                 f"{pid} has {relevant_count} relevant CVs out of {len(ds.cvs)}"
             )
@@ -84,32 +184,63 @@ FRESH_REVIEW_FILE = "labels_owner_review_v2.csv"
 FRESH_REVIEW_STATUS_FILE = "review_status_owner_review_v2.json"
 
 
-def resolve_review_files(
+def select_review_filenames(
     data_dir: Path,
+    manifest: dict | None = None,
     review_file: str | None = None,
     review_status_file: str | None = None,
-) -> tuple[str, str]:
-    """Select review inputs explicitly, defaulting synthetic manifests to v2."""
+    *,
+    default_synthetic_review: str = FRESH_REVIEW_FILE,
+) -> tuple[str, str, str, bool]:
+    """Resolve review and status filenames from manifest or dataset defaults without I/O checks."""
     data_dir = Path(data_dir)
-    manifest_path = data_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    if manifest is None:
+        manifest_path = data_dir / "manifest.json"
+        if manifest_path.is_file():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                manifest = {}
+        else:
+            manifest = {}
+
     dataset_version = manifest.get("dataset_version", "")
     is_synthetic = isinstance(dataset_version, str) and dataset_version.startswith("synthetic-")
+    labeling = manifest.get("labeling", {}) if isinstance(manifest.get("labeling"), dict) else {}
+    manifest_review = labeling.get("review_file")
+    manifest_status = labeling.get("review_status_file")
 
-    default_review = FRESH_REVIEW_FILE if is_synthetic else LEGACY_REVIEW_FILE
+    default_review = manifest_review or (
+        default_synthetic_review if is_synthetic else LEGACY_REVIEW_FILE
+    )
     selected_review = review_file or default_review
-    default_status = (
+    default_status = manifest_status or (
         FRESH_REVIEW_STATUS_FILE
         if selected_review == FRESH_REVIEW_FILE
         else LEGACY_REVIEW_STATUS_FILE
     )
     selected_status = review_status_file or default_status
+    return selected_review, selected_status, default_review, is_synthetic
+
+
+def resolve_review_files(
+    data_dir: Path,
+    review_file: str | None = None,
+    review_status_file: str | None = None,
+) -> tuple[str, str]:
+    """Select review inputs explicitly, honoring manifest labeling or synthetic v2 defaults."""
+    data_dir = Path(data_dir)
+    selected_review, selected_status, default_review, is_synthetic = select_review_filenames(
+        data_dir,
+        review_file=review_file,
+        review_status_file=review_status_file,
+    )
 
     for selected in (selected_review, selected_status):
         if Path(selected).name != selected or selected in {"", ".", ".."}:
             raise ValueError("review input options must be filenames inside the dataset directory")
-    if is_synthetic and review_file is None and selected_review != FRESH_REVIEW_FILE:
-        raise ValueError("synthetic datasets must use the fresh v2 review file by default")
+    if is_synthetic and review_file is None and selected_review != default_review:
+        raise ValueError("synthetic datasets must use their declared review file by default")
     if not (data_dir / selected_review).is_file():
         raise FileNotFoundError(f"selected review file is missing: {selected_review}")
     if not (data_dir / selected_status).is_file():
@@ -155,6 +286,17 @@ def load(
     review_status = json.loads((data_dir / review_status_file).read_text(encoding="utf-8"))
     manifest_path = data_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    as_of = resolve_experience_reference_date(data_dir, manifest)
+    dataset_version = (
+        manifest.get("dataset_version")
+        if isinstance(manifest, dict) and manifest.get("dataset_version")
+        else DATASET_VERSION
+    )
+    schema_version = (
+        str(manifest.get("schema_version") or "1.0")
+        if isinstance(manifest, dict) and manifest
+        else "legacy"
+    )
     return Dataset(
         postings,
         cvs,
@@ -168,6 +310,10 @@ def load(
         review_file,
         review_status_file,
         set(manifest.get("historical_test_jobs_excluded", [])),
+        as_of,
+        dataset_version,
+        schema_version,
+        data_dir,
     )
 
 
@@ -254,10 +400,11 @@ def validate(ds: Dataset) -> tuple[list[str], list[str]]:
         if len(labelled) < len(ds.cvs):
             continue  # unfinished posting, already reported above
         n_rel, n_all = len(ds.relevant(pid)), len(ds.cvs)
+        max_relevant = max(10, int(0.4 * n_all))
         if n_rel == 0 or n_rel == n_all:
             errors.append(f"posting {pid}: {n_rel}/{n_all} relevant, ranking metrics would be meaningless")
-        elif n_rel < 3 or n_rel > 10:
-            warnings.append(f"posting {pid}: {n_rel} relevant of {n_all}; 3-10 gives a more informative P@5/MRR")
+        elif n_rel < 3 or n_rel > max_relevant:
+            warnings.append(f"posting {pid}: {n_rel} relevant of {n_all}; 3-{max_relevant} gives a more informative P@5/MRR")
 
     dev, test = ds.split.get("dev", []), ds.split.get("test", [])
     if not dev or not test:

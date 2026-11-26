@@ -1,13 +1,19 @@
-SYNTHETIC PROFILE SYN-021 — Systems administrator
+SYN-021 — Mid-Level Linux & Cloud Support Engineer
 
-EMPLOYMENT
-Systems administrator, six years. Managed Linux servers, automated account provisioning, monitored storage, and supported internal web services. Rotated on incident response and maintained technical runbooks.
+SUMMARY
+Infrastructure support engineer managing Linux servers, container diagnostics, and network reliability.
+
+EXPERIENCE
+Site Reliability Support Engineer — Bluejay Cloud
+November 2022 – Present
+- Diagnose Linux networking outages, automate log checks via Bash scripting, and manage ticketing escalations.
+- Harden SSH/TLS cybersecurity basics and track configuration changes in Git.
+
+Explicit scope notes: Focused on Linux servers and cloud tooling rather than Windows desktop support or Microsoft Office user troubleshooting.
 
 SKILLS
-Linux, Bash, networking, server monitoring, access management, virtualization, incident troubleshooting. Windows desktop support and customer-facing ticket triage are occasional duties, not primary work. Little Microsoft Office support.
+Networking, Troubleshooting, Ticketing, Linux, Scripting, Cybersecurity Basics, Git
 
 EDUCATION
-Bachelor's degree in Network Engineering.
-
-CERTIFICATION
-Linux administration certificate.
+Bachelor of Science in Network Administration
+Harborview University | 2018 – 2022

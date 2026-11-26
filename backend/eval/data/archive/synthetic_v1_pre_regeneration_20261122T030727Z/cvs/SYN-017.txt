@@ -1,0 +1,13 @@
+SYNTHETIC PROFILE SYN-017 — Data cleaning specialist
+
+EXPERIENCE
+Data quality assistant, 18 months. Reviewed duplicate customer records, corrected category mappings, and prepared weekly spreadsheet summaries. Escalated uncertain records to a supervisor.
+
+SKILLS
+Excel, data cleaning, quality assurance, careful documentation, basic SQL SELECT statements. No Python, statistical analysis, or visualization software experience provided.
+
+EDUCATION
+Associate degree in Business Administration.
+
+PROJECT
+Created a checklist for consistent manual import of monthly files. Has not built automated data pipelines.

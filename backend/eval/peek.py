@@ -1,23 +1,54 @@
 """Component scores for the DEV postings only. Refuses the test posting."""
+import argparse
 import sys
+from pathlib import Path
 
 from app.services.scoring import score_cv
-from eval.config import AS_OF
-from eval.dataset import load
+from eval.dataset import format_dataset_identity, load, validate
 from eval.metrics import precision_at_k, reciprocal_rank
 
 
 def main() -> int:
-    ds = load()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        required=True,
+        help="evaluation dataset directory (required; e.g. eval/data/synthetic_v1)",
+    )
+    parser.add_argument("--review-file", help="review CSV filename inside the dataset directory")
+    parser.add_argument("--review-status-file", help="review-status JSON filename inside the dataset directory")
+    parser.add_argument("postings", nargs="*", help="dev posting IDs to inspect (default: all dev postings)")
+    args = parser.parse_args()
+
+    data_dir = args.data_dir.resolve()
+    ds = load(data_dir, args.review_file, args.review_status_file)
+    errors, _ = validate(ds)
+    if errors:
+        print("Dataset is not valid:", *errors[:5], sep="\n  ")
+        return 1
+    print(
+        format_dataset_identity(
+            data_dir,
+            dataset_version=ds.dataset_version,
+            schema_version=ds.schema_version,
+            as_of=ds.as_of,
+            postings_count=len(ds.postings),
+            profiles_count=len(ds.cvs),
+            pairs_count=len(ds.labels),
+            review_file=ds.review_file,
+            review_status_file=ds.review_status_file,
+        )
+    )
     dev = ds.split["dev"]
-    wanted = sys.argv[1:] or dev
+    wanted = args.postings or dev
     for pid in wanted:
         if pid not in dev:
             print(f"Refusing {pid}: it is not a dev posting. The test posting is looked at once, at the end.")
             return 1
     for pid in wanted:
         posting, rel = ds.postings[pid], ds.relevant(pid)
-        rows = sorted(((score_cv(posting, text, as_of=AS_OF), cv_id)
+        rows = sorted(((score_cv(posting, text, as_of=ds.as_of), cv_id)
                        for cv_id, text in ds.cvs.items()),
                       key=lambda row: (-row[0].overall, row[1]))
         print(f"\n{pid} {posting['title']}  ({len(rel)} relevant)")

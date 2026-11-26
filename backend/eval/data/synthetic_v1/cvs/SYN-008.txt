@@ -1,19 +1,21 @@
-SYNTHETIC PROFILE SYN-008 — UI designer transitioning to development
+SYN-008 — Junior Web & Backend Developer
 
 SUMMARY
-Visual designer with four years creating web and print assets. Recently started learning frontend coding; professional programming experience is not shown.
-
-SKILLS
-Figma, design systems, typography, Photoshop, Illustrator, HTML basics, CSS basics, JavaScript fundamentals.
-
-PROJECTS
-Converted a personal portfolio mockup into static HTML and CSS. A tutorial exercise uses React components, but no API integration or tests are described.
-
-EDUCATION
-Bachelor of Visual Communication.
+Junior engineer with overlapping internship and freelance experience across Python APIs and React frontends.
 
 EXPERIENCE
-Graphic designer, four years. Prepared design files and collaborated with marketing teams. No software engineering role.
+Junior Web Developer — Silverpine Analytics
+April 2025 – Present
+- Implemented FastAPI REST API routes and PostgreSQL queries alongside automated testing in pytest.
+- Built companion React and TypeScript tables consuming API payloads and reviewed code via Git.
 
-FORMAT
-Two-column resume export; some dates are omitted from the project section.
+Freelance Frontend Developer
+January 2025 – August 2025
+- Delivered responsive HTML5 and CSS3 marketing and admin pages with JavaScript form validation.
+
+SKILLS
+Python, FastAPI, JavaScript, TypeScript, TS, React, HTML5, CSS3, REST API, SQL, PostgreSQL, Git, Automated Testing
+
+EDUCATION
+Bachelor of Technology in Information Systems
+Bayview Polytechnic | 2021 – 2025

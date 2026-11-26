@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-022 — Customer service representative
+SYN-022 — Mid-Level Business & Reporting Analyst
 
 SUMMARY
-Customer service specialist with three years answering product and billing questions by chat and telephone.
-
-SKILLS
-Active listening, case notes, de-escalation, scheduling, customer satisfaction, office software.
+Business operations analyst producing weekly executive KPI decks and Excel/Power BI workbooks.
 
 EXPERIENCE
-Resolved account and order inquiries using a cloud CRM. Escalated technical questions to an internal support group. Has not diagnosed computers, configured Windows, maintained printers, or troubleshot local networks.
+Business Analyst — Parkside Insurance
+May 2022 – Present
+- Query SQL databases, clean spreadsheet exports in Excel, and present monthly Power BI dashboards to regional managers.
+- Facilitate cross-team communication workshops and document reporting assumptions.
+
+Explicit scope notes: Have not written Python code or built machine-learning models in any role; rely on SQL and BI/spreadsheet tools.
+
+SKILLS
+SQL, Data Cleaning, Data Visualization, Communication, Power BI, Microsoft Office
 
 EDUCATION
-Secondary school completion.
-
-NOTE
-“Ticket” in this profile refers to customer order cases rather than IT service desk incidents.
+Bachelor of Arts in Economics
+Greystone University | 2018 – 2022

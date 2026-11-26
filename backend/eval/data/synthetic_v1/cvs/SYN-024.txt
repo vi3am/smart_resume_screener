@@ -1,13 +1,17 @@
-SYNTHETIC PROFILE SYN-024 — Hardware repair technician
-
-WORK
-Electronics repair technician, four years. Diagnosed laptop power, display, keyboard, and storage faults; replaced components and recorded repair outcomes.
-
-TOOLS
-Hardware diagnostics, component replacement, device imaging basics, inventory spreadsheets, customer handoff. Limited Windows configuration and no network troubleshooting or ticketing platform use.
-
-EDUCATION
-Technical certificate in electronics repair.
+SYN-024 — Mid-Level IT Support & Service Desk Lead
 
 SUMMARY
-Hands-on repair background. Has not supported office accounts, Microsoft Office, or business networks.
+Service desk lead with 5 years resolving Windows endpoints, Active Directory permissions, and user support queues.
+
+EXPERIENCE
+Senior Helpdesk Specialist — Alderwood Schools
+September 2021 – Present
+- Lead first- and second-line Windows 10/11 troubleshooting, workstation imaging, printer networking, and Microsoft Office (MS Office) rollouts.
+- Triage and document 150+ monthly tickets in the ticketing system, manage Active Directory groups, and coach staff with clear communication.
+
+SKILLS
+Troubleshooting, Windows, Customer Support, Networking, Ticketing, Microsoft Office, MS Office, Active Directory, Hardware Support, Communication
+
+EDUCATION
+High School Diploma & CompTIA A+ Preparation
+Lakeside High School | 2017 – 2021

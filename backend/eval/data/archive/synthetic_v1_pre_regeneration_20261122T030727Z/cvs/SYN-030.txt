@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-030 — ML project graduate, missing dates
+
+PROJECTS
+Built a Python notebook to classify public-domain product reviews. Used pandas to clean text, compared a TF-IDF baseline with a small neural model, and reported accuracy and class-level recall. Repository includes setup notes and a fixed train/test split.
+
+SKILLS
+Python, pandas, scikit-learn, basic PyTorch, statistics fundamentals, data preparation, model evaluation, Git, Jupyter.
+
+EDUCATION
+Degree and completion date not supplied. No formal employment section.
+
+EXPERIENCE
+Dates and duration for all projects are missing, so recency and total experience cannot be determined.
+
+FORMAT
+Short, project-first resume with bullet fragments and no conventional summary.

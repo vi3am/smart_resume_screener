@@ -1,0 +1,24 @@
+SYN-031 — Senior Embedded & Mobile C++ Engineer
+
+PROFESSIONAL SUMMARY
+Senior systems and mobile application engineer with 10 years of experience building real-time embedded C++ firmware and cross-platform Android/Flutter field diagnostics tools.
+
+EXPERIENCE
+Senior Embedded & Mobile Engineer — Copperfield Manufacturing
+March 2020 – Present
+- Architect BLE telemetry firmware in C++ on embedded Linux controllers and companion technician diagnostic apps in Kotlin and Flutter.
+- Maintain hardware-in-the-loop automated tests (GoogleTest), Git release tags, and static code analysis across embedded toolchains.
+- Coordinate CAN-bus protocol specifications with mechanical and electrical engineering teams.
+
+Firmware Developer — Sandstone Construction
+August 2016 – February 2020
+- Developed C++ sensor polling loops and serial logging tools for heavy-equipment monitors; used Git and CMake daily.
+
+Explicit scope notes: Career focus is embedded C++ and Kotlin/Flutter mobile apps; no professional experience in Python web backends, PostgreSQL, React web frontends, BI analytics dashboards, or Windows corporate IT helpdesk.
+
+TECHNICAL SKILLS
+C++, Kotlin, Flutter, Linux (embedded), Git, Automated Testing (GoogleTest), Firebase (mobile crash logs)
+
+EDUCATION
+Bachelor of Engineering in Computer Engineering
+Midland Polytechnic | September 2012 – May 2016

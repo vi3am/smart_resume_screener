@@ -1,0 +1,23 @@
+SYN-034 | Self-Taught Frontend Web Developer (Career Transition)
+
+PROJECTS
+Neighborhood Tool Library Web App (Personal Project, August 2025 – March 2026)
+- Designed and built a responsive catalog and reservation UI using React, JavaScript, semantic HTML, and CSS Grid.
+- Integrated JSON REST API mock endpoints, added keyboard-accessible filter drawers, and wrote component tests using Jest.
+
+Independent Cafe Menu & Ordering Prototype (Personal Project, 2024)
+- Created a mobile-first ordering interface in HTML, CSS, and JavaScript with cart state persistence and Git version tracking.
+
+TECHNICAL SKILLS
+JavaScript, React, HTML, CSS, REST API, Responsive Design, Accessibility, Jest, Git
+Familiarity: TypeScript (introductory self-study, not yet used in shipped client work)
+
+WORK EXPERIENCE
+Freelance Frontend Web Developer — Independent Local Clients
+January 2024 – Present
+- Build responsive brochure and booking sites for small local businesses using React, HTML, CSS, and REST API form integrations.
+- Audit mobile readability and alt-text accessibility, pushing versioned updates through Git.
+
+Retail Store Supervisor — Silverpine Hospitality Gift Shop
+May 2018 – February 2024
+- Managed shift rosters, point-of-sale cash reconciliation, and customer service escalations for a six-person retail team (overlapping briefly with early freelance work in Jan–Feb 2024).

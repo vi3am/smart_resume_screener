@@ -1,16 +1,19 @@
-SYNTHETIC PROFILE SYN-012 — Mobile application developer
-
-EMPLOYMENT
-Mobile developer, four years. Built Android applications with Kotlin, consumed JSON services, maintained offline storage, and released updates through app stores.
-
-SKILLS
-Kotlin, Android, Java, mobile UI, JSON, REST client integration, Git, unit tests.
-
-EDUCATION
-Bachelor of Information Technology.
-
-WEB EXPOSURE
-Completed a short React and JavaScript course. Has not delivered browser-based HTML/CSS interfaces professionally.
+SYN-012 — Retail Operations Coordinator
 
 SUMMARY
-Strong application development background centered on native mobile products.
+Organized retail coordinator seeking an entry-level technology transition after completing introductory online tutorials.
+
+EXPERIENCE
+Shift Supervisor — Evergreen Mart
+March 2023 – October 2026
+- Scheduled cashier shifts, reconciled daily register totals, trained new retail associates, and handled customer refunds.
+- Prepared weekly store attendance spreadsheets in Microsoft Office Excel.
+
+Explicit scope notes: Technical terms listed below reflect self-study reading and basic familiarity only; zero paid work or completed coding projects in Python, SQL, React, or machine learning.
+
+SKILLS
+Customer Support, Communication, Microsoft Office, Python, SQL, React, Machine Learning
+
+EDUCATION
+Associate Degree in Business Studies
+Valley View College | 2021 – 2023

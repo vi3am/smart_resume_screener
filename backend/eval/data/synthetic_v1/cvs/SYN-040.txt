@@ -1,0 +1,23 @@
+SYN-040 | QA Automation & SQL Support Analyst
+
+PROFESSIONAL SUMMARY
+IT graduate with seven years in software quality assurance, automated API test scripting, SQL troubleshooting, and customer escalation triage. Bridges technical testing, relational data investigation, and operational support without owning full backend architecture or predictive ML modeling.
+
+EXPERIENCE
+QA Automation & Support Analyst — Juniper Telecom
+September 2019 – Present
+- Write automated regression suites in Python and pytest against existing REST API staging endpoints to verify billing and provisioning responses.
+- Investigate customer escalation tickets by querying PostgreSQL tables with SQL, inspecting Linux server logs, and documenting reproducible defect reports in Git.
+- Coordinate with backend engineers and tier-1 support agents to triage recurring integration failures and data-sync anomalies.
+- Note: Author API test harnesses and diagnostic SQL queries rather than designing production backend services or frontend React interfaces.
+
+Part-Time Freelance SQL Reporting Consultant — Regional Clinics
+June 2024 – May 2026
+- Cleaned appointment export CSVs and wrote recurring SQL data-validation scripts for two small clinics alongside full-time QA duties.
+
+SKILLS
+Python, pytest, Automated Testing, SQL, PostgreSQL, Git, Linux, Data Cleaning, Ticketing, Troubleshooting, REST API (test scripting)
+
+EDUCATION
+Bachelor of Information Technology
+Midland Polytechnic | September 2015 – June 2019

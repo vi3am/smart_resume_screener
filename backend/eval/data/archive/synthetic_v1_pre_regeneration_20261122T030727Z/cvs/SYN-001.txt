@@ -1,0 +1,16 @@
+SYNTHETIC PROFILE SYN-001 — Junior backend developer
+
+SUMMARY
+Early-career Python developer with a year of supervised product work and several small service projects. Interested in reliable APIs and data storage.
+
+TECHNICAL SKILLS
+Python; FastAPI; REST endpoints; PostgreSQL; SQL joins; pytest; Git; Linux command line. Has read about Docker and Redis but has not operated either in a production setting.
+
+EXPERIENCE
+Software developer trainee, four-month placement. Added validation to two JSON endpoints, fixed SQL query defects, wrote pytest cases, and documented a local setup. Worked from reviewed tickets with a mentor.
+
+PROJECTS
+Course team built a library checkout API with Python and PostgreSQL. Candidate implemented search and overdue-item endpoints; integration tests were shared across the team.
+
+EDUCATION
+Associate diploma in software development, completed.
