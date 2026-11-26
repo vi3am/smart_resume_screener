@@ -14,15 +14,13 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 
 | Area | Mandatory MVP (Project Plan baseline) | Implemented extensions in this branch |
 |---|---|---|
-| Access model | Single recruiter authentication & job isolation | Multi-organization workspaces with 4-tier RBAC (`owner`, `admin`, `recruiter`, `viewer`) and 7-day single-use invite tokens |
+| Access model | Single recruiter authentication & job isolation | Multi-organization workspaces with 4-tier RBAC (`owner`, `admin`, `recruiter`, `viewer`), 7-day single-use invite tokens, Google OAuth, passwordless Email OTP, optional Email 2FA (`/security`), role-tailored Bento dashboards, and split-screen Auth UI |
 | Resume uploads | Text-based English PDF & DOCX (5-file plan baseline) | Asynchronous Redis/RQ batches up to 100 files / 100 MiB total with live polling and per-file retry |
 | Scanned PDFs | Reject scanned/image-only PDFs (default `RESUME_OCR_ENABLED=False`) | Optional local Tesseract OCR (`RESUME_OCR_ENABLED=True`, capped at 5 pages and 15 s/page) |
 | Job & skill review | Job CRUD + deterministic skill extraction & normalization | Non-destructive job archiving (`PATCH /jobs/{id}/archive`), recruiter skill editing (`PUT /resumes/{id}/skills`), and extracted-text viewer |
 
-See [MVP acceptance criteria](./MVP_ACCEPTANCE.md) for verified behavior,
-non-functional targets, and outstanding verification work.
-See its [submission deliverables and proposal cleanup checklist](./MVP_ACCEPTANCE.md#submission-deliverables-15-and-proposal-cleanup-16)
-for the contents currently available in this repository and items still to prepare.
+See [technical architecture & verified scope](./docs/final/TECHNICAL_ARCHITECTURE.md), the [hybrid_v2 scoring specification](./docs/final/HYBRID_V2_FINAL_SPECIFICATION.md), and the [final QA report](./docs/final/FINAL_QA_REPORT.md) for verified behavior, non-functional details, and test results.
+See the [mentor requirements compliance matrix](./docs/final/MENTOR_REQUIREMENTS_COMPLIANCE.md) and [final submission checklist](./docs/final/FINAL_SUBMISSION_CHECKLIST.md) for graduation deliverables and current repository readiness.
 
 ## Resume parsing support
 
@@ -65,14 +63,9 @@ entered job criteria and is not a conclusion about that candidate's overall
 ability. The system has not been evaluated for fairness, so no claim is made
 that it removes or reduces bias.
 
-See [MVP scope and acceptance criteria](./MVP_ACCEPTANCE.md) for the current
-scoring formula, skill-matching behavior, out-of-scope features, and test
-evidence.
-That document also describes the current resume/candidate data model and its
-MVP limitations: resumes belong directly to jobs, and the app does not yet
-create a persistent candidate identity across jobs.
-See the [resume privacy policy](./backend/PRIVACY.md) for role-based access,
-upload validation, retention/deletion, and deployment security requirements.
+See the [hybrid_v2 specification](./docs/final/HYBRID_V2_FINAL_SPECIFICATION.md), [technical architecture](./docs/final/TECHNICAL_ARCHITECTURE.md), and [final QA report](./docs/final/FINAL_QA_REPORT.md) for the current scoring formula, skill-matching behavior, out-of-scope features, and test evidence.
+The [database schema section](./docs/final/TECHNICAL_ARCHITECTURE.md#3-database-schema--data-management-backendappmodelsmodelspy) also describes the current resume/candidate data model and its MVP limitations: resumes belong directly to jobs, and the app does not yet create a persistent candidate identity across jobs.
+See the [resume privacy policy](./backend/PRIVACY.md) for role-based access, upload validation, retention/deletion, and deployment security requirements.
 
 The frontend uses the authenticated job CRUD routes, resume batch/list/delete/
 reparse routes, and the scoring-runs routes. A single resume is uploaded as a
@@ -113,9 +106,11 @@ JWT_SECRET_KEY=replace-with-a-long-random-secret
 DATABASE_URL=postgresql://admin:change-me@localhost:5433/resume_screener
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
+REFRESH_TOKEN_EXPIRE_DAYS=30
 INVITE_DAYS=7
 RESUME_RETENTION_DAYS=180
 RESUME_QUEUE_REDIS_URL=redis://localhost:6379/0
+RESUME_QUEUE_NAME=resume-processing
 RESUME_BATCH_MAX_FILES=100
 RESUME_BATCH_MAX_BYTES=104857600
 RESUME_BATCH_CHUNK_SIZE=10
@@ -131,6 +126,20 @@ POSTGRES_PASSWORD=change-me
 POSTGRES_DB=resume_screener
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+OTP_EXPIRE_SECONDS=300
+OTP_MAX_ATTEMPTS=5
+OTP_RESEND_COOLDOWN_SECONDS=60
+OTP_MAX_REQUESTS_PER_WINDOW=5
+OTP_RATE_LIMIT_WINDOW_SECONDS=900
+EMAIL_PROVIDER=console
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_USE_TLS=True
+RESEND_API_KEY=
+EMAIL_FROM=no-reply@smart-resume-screener.local
+AUTH_REQUIRE_2FA_DEFAULT=False
 ```
 
 Use the same username, password, and database name in `DATABASE_URL` and the `POSTGRES_*` values. If the password contains URL-reserved characters, percent-encode it in `DATABASE_URL`. Keep `.env` local and do not commit secrets.
@@ -278,10 +287,11 @@ jobs are returned as not found.
 | Viewer | Read jobs, resumes, processing progress, and scoring results; filter and export a selected CSV shortlist. Cannot change data or run scoring. |
 
 Invitations are created by an owner or admin, expire after `INVITE_DAYS` days (default 7; must be a positive integer), and can
-only be accepted by an account with the invited email address. Email delivery
-is not configured: the inviter shares the one-time token manually. Ownership
-transfer is not currently supported, and the owner cannot be removed or
-demoted.
+only be accepted by an account with the invited email address. Organization
+invitations do not send emails automatically: the inviter shares the one-time
+token manually. Owner-initiated ownership transfer (`POST /organizations/{id}/transfer-ownership`)
+and platform-admin ownership recovery (`POST /organizations/{id}/recover-ownership`)
+are supported while maintaining a single active owner per organization.
 
 ### Bootstrapping a Platform Admin
 
@@ -370,3 +380,40 @@ py -3 -m venv .venv
 ```
 
 If script activation is blocked, allow it for the current PowerShell process with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, then activate again. The remaining Python commands are the same. Run the frontend commands from `frontend/` in a second terminal.
+
+## Final Documentation & Verification Commands
+
+Final project deliverables and evaluation governance documents are located in:
+
+- [Project Completion Report](./docs/final/PROJECT_COMPLETION_REPORT.md)
+- [Graduation Project Final Report](./docs/final/GRADUATION_PROJECT_FINAL_REPORT.md)
+- [Technical Architecture](./docs/final/TECHNICAL_ARCHITECTURE.md)
+- [Frozen `hybrid_v2` Specification](./docs/final/HYBRID_V2_FINAL_SPECIFICATION.md)
+- [AI Evaluation Limitations](./docs/final/AI_EVALUATION_LIMITATIONS.md)
+- [Final QA Report](./docs/final/FINAL_QA_REPORT.md)
+- [Mentor Requirements Compliance](./docs/final/MENTOR_REQUIREMENTS_COMPLIANCE.md)
+- [Live Demo Script](./docs/final/LIVE_DEMO_SCRIPT.md)
+- [Final Presentation Slides (HTML)](./docs/final/SMART_RESUME_SCREENER_PRESENTATION.html)
+- [Human Review & Evaluation Protocols](./docs/evaluation/AI_EVALUATION_PROTOCOL.md)
+
+### Verification Commands
+
+Run evaluation, unit, and build checks from the respective component directories:
+
+```sh
+# Validate evaluation datasets (explicit --data-dir required)
+cd backend && .venv/bin/python -m eval.validate --data-dir eval/data
+cd backend && .venv/bin/python -m eval.validate --data-dir eval/data/synthetic_v1
+
+# Run evaluation & dual-review tests (83 tests)
+cd backend && .venv/bin/python -m pytest -v eval/tests
+
+# Run full backend + eval PostgreSQL suite (421 tests: 338 backend + 83 eval; uses resume_screener_test)
+cd backend && set -a && source .env.test && set +a && .venv/bin/python -m pytest -q --import-mode=importlib tests/ eval/tests/
+
+# Run full backend verification script (uses dedicated resume_screener_test database)
+cd backend && set -a && source .env.test && set +a && ./verify.sh
+
+# Run frontend unit/SSR tests (203 tests), lint, and production build
+cd frontend && npm test && npm run lint && npm run build
+```

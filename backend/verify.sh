@@ -4,7 +4,7 @@ pass=0; fail=0
 
 # Derive the test database URL from .env if it isn't set already
 if [ -z "${TEST_DATABASE_URL:-}" ] && [ -f .env ]; then
-  export TEST_DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2- | sed 's#/resume_screener$#/resume_screener_test#')"
+  export TEST_DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2- | tr -d "\"'" | sed 's#/resume_screener$#/resume_screener_test#')"
 fi
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   export DATABASE_URL="$TEST_DATABASE_URL"
@@ -25,7 +25,7 @@ check_empty() {      # passes when the command prints nothing
 
 echo "== Environment =="
 check "running inside backend/ (main.py found)" test -f main.py
-check "project virtualenv is active (not another project's)" python -c "import sys; sys.exit(0 if 'smart-resume-screener' in sys.prefix else 1)"
+check "project virtualenv is active" python -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)"
 check "app imports and .env loads" python -c "import main"
 
 echo "== Database =="

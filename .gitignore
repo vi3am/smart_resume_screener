@@ -15,6 +15,23 @@
 *.token
 secrets/
 secrets.*
+/docs
+
+# AI Agent instructions and tools
+/AGENTS.md
+/.agents/
+/.github/agents/
+/.cursor/agents/
+/MVP_ACCEPTANCE.md
+/graphify-out/
+/skills-lock.json
+
+# IDE workspace
+*.code-workspace
+
+# Evaluation backups
+*.backup.csv
+
 
 # Python / backend
 backend/.venv/
