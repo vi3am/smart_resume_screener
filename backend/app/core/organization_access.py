@@ -123,14 +123,6 @@ def require_path_organization_roles(*allowed_roles: str) -> Callable:
     return dependency
 
 
-def require_organization_member(
-    organization_id: int,
-    access: OrganizationAccess,
-) -> None:
-    if access.organization_id != organization_id:
-        raise HTTPException(404, "Organization not found")
-
-
 def get_job_in_organization(
     db: Session,
     job_id: int,

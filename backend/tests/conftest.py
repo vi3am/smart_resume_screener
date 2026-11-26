@@ -29,3 +29,4 @@ def pytest_configure() -> None:
 
     # Settings reads DATABASE_URL from the environment before backend/.env.
     os.environ["DATABASE_URL"] = test_database_url
+    os.environ.setdefault("AUTH_ALLOW_UNVERIFIED_REGISTER", "true")

@@ -412,6 +412,8 @@ def preview_invitation(
         raise HTTPException(400, "Invitation is invalid, expired, revoked, or already used")
     if normalize_email(invitation.email) != normalize_email(current_user.email):
         raise HTTPException(403, "Sign in with the email address that received this invitation")
+    if not settings.allow_unverified_register and current_user.email_verified_at is None:
+        raise HTTPException(403, "Verify your email address before accepting an organization invitation")
     return InvitePreviewOut(
         organization_name=organization.name,
         organization_status=organization.status,
@@ -488,6 +490,8 @@ def accept_invitation(
         raise HTTPException(401, "Could not validate credentials")
     if normalize_email(invitation.email) != normalize_email(caller_user.email):
         raise HTTPException(403, "Sign in with the email address that received this invitation")
+    if not settings.allow_unverified_register and caller_user.email_verified_at is None:
+        raise HTTPException(403, "Verify your email address before accepting an organization invitation")
     if organization.status == "suspended":
         raise HTTPException(409, "Organization is suspended")
     if db.query(OrganizationMembership.id).filter(

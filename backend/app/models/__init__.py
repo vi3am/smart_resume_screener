@@ -1,4 +1,5 @@
 from app.models.models import (
+    AuthOtpChallenge,
     JobPosting,
     MatchScore,
     Organization,
@@ -13,10 +14,13 @@ from app.models.models import (
     ScoringResult,
     ScoringRun,
     User,
+    UserOAuthAccount,
 )
 
 __all__ = [
     "User",
+    "UserOAuthAccount",
+    "AuthOtpChallenge",
     "Organization",
     "OrganizationMembership",
     "OrganizationInvitation",

@@ -12,18 +12,63 @@ class User(Base):
 
     id = Column(Integer, primary_key=True)
     email = Column(String, unique=True, index=True, nullable=False)
-    hashed_password = Column(String, nullable=False)
+    hashed_password = Column(String, nullable=True)
     full_name = Column(String, nullable=True)
     role = Column(String, nullable=False, server_default="recruiter")
     is_platform_admin = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    two_factor_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     job_postings = relationship("JobPosting", back_populates="recruiter")
     refresh_tokens = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
+    oauth_accounts = relationship("UserOAuthAccount", back_populates="user", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("uq_users_email_lower", func.lower(email), unique=True),
+    )
+
+
+class UserOAuthAccount(Base):
+    __tablename__ = "user_oauth_accounts"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)
+    provider_user_id = Column(String(255), nullable=False)
+    provider_email = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    user = relationship("User", back_populates="oauth_accounts")
+
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_user_id", name="uq_user_oauth_provider_sub"),
+        UniqueConstraint("user_id", "provider", name="uq_user_oauth_user_provider"),
+    )
+
+
+class AuthOtpChallenge(Base):
+    __tablename__ = "auth_otp_challenges"
+
+    id = Column(String(36), primary_key=True)
+    email = Column(String, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    purpose = Column(String(32), nullable=False)
+    code_hash = Column(String(64), nullable=False)
+    payload_json = Column(JSONB, nullable=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    max_attempts = Column(Integer, nullable=False, default=5, server_default="5")
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("attempts >= 0", name="ck_auth_otp_attempts_non_negative"),
+        CheckConstraint("max_attempts > 0", name="ck_auth_otp_max_attempts_positive"),
+        CheckConstraint("length(btrim(purpose)) > 0", name="ck_auth_otp_purpose_non_empty"),
+        Index("ix_auth_otp_email_purpose_created", "email", "purpose", "created_at"),
+        Index("ix_auth_otp_challenges_expires_at", "expires_at"),
     )
 
 
@@ -377,6 +422,7 @@ class ScoringResult(Base):
     overall_score = Column(Float, nullable=False)
     matched_skills = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
     missing_skills = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
+    relevant_experience_years = Column(Float, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("scoring_run_id", "resume_id", name="uq_scoring_results_run_resume"),

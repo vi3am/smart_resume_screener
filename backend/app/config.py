@@ -2,8 +2,11 @@
     
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ALLOWED_JWT_ALGORITHMS = frozenset({"HS256", "HS384", "HS512"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -36,19 +39,79 @@ class Settings(BaseSettings):
     RESUME_OCR_MAX_PAGES: int = Field(default=5, gt=0)
     RESUME_OCR_PAGE_TIMEOUT_SECONDS: int = Field(default=15, gt=0)
     CORS_ORIGINS: str = "http://localhost:5173"
+    AUTH_ALLOW_UNVERIFIED_REGISTER: bool | None = None
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
+    GOOGLE_REDIRECT_URIS: str = "postmessage"
+
+    OTP_EXPIRE_SECONDS: int = Field(default=300, gt=0)
+    OTP_MAX_ATTEMPTS: int = Field(default=5, gt=0)
+    OTP_RESEND_COOLDOWN_SECONDS: int = Field(default=60, ge=0)
+    OTP_MAX_REQUESTS_PER_WINDOW: int = Field(default=5, gt=0)
+    OTP_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, gt=0)
+    OTP_IP_MAX_REQUESTS_PER_WINDOW: int = Field(default=50, gt=0)
+
+    EMAIL_PROVIDER: str = "console"
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = Field(default=587, gt=0)
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_USE_TLS: bool = True
+    RESEND_API_KEY: str | None = None
+    EMAIL_FROM: str = "no-reply@smart-resume-screener.local"
+    AUTH_REQUIRE_2FA_DEFAULT: bool = False
+
+    @property
+    def allow_unverified_register(self) -> bool:
+        if self.AUTH_ALLOW_UNVERIFIED_REGISTER is not None:
+            return self.AUTH_ALLOW_UNVERIFIED_REGISTER
+        return bool(self.DEBUG)
+
+    @property
+    def google_allowed_redirect_uris(self) -> set[str]:
+        return {"postmessage"} | {
+            uri.strip() for uri in self.GOOGLE_REDIRECT_URIS.split(",") if uri.strip()
+        }
+
+    @property
+    def google_oauth_enabled(self) -> bool:
+        return bool(
+            (self.GOOGLE_CLIENT_ID or "").strip()
+            and (self.GOOGLE_CLIENT_SECRET or "").strip()
+        )
 
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
-    
-    
-    
-    # class Config:
-    #     env_file = ".env"
-    #     extra="ignore"
-        
-        
+
+    @field_validator("JWT_ALGORITHM")
+    @classmethod
+    def _validate_jwt_algorithm(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if normalized not in ALLOWED_JWT_ALGORITHMS:
+            raise ValueError(
+                f"Unsupported JWT_ALGORITHM {value!r}; allowed: {sorted(ALLOWED_JWT_ALGORITHMS)}"
+            )
+        return normalized
+
+    @field_validator("CORS_ORIGINS")
+    @classmethod
+    def _validate_cors_origins(cls, value: str) -> str:
+        origins = [origin.strip() for origin in value.split(",") if origin.strip()]
+        if "*" in origins:
+            raise ValueError("CORS_ORIGINS cannot contain '*' when credentials are enabled")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_jwt_secret(self) -> "Settings":
+        secret = self.JWT_SECRET_KEY.strip()
+        if not secret:
+            raise ValueError("JWT_SECRET_KEY must not be blank")
+        if not self.DEBUG and len(secret) < 32:
+            raise ValueError(
+                "JWT_SECRET_KEY must be at least 32 characters when DEBUG is False"
+            )
+        return self
+
 
 settings = Settings()
