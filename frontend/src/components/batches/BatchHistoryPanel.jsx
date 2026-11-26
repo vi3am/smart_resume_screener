@@ -94,6 +94,7 @@ export default function BatchHistoryPanel({
       ) : normalizedBatches.length === 0 ? (
         <EmptyState
           icon={FiLayers}
+          rivePreset="empty-batches"
           title="No upload batches yet"
           description="Each single or multi-file resume upload creates a tracked batch here."
           className="border-0 shadow-none rounded-none"

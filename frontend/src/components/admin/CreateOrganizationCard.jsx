@@ -52,10 +52,8 @@ export default function CreateOrganizationCard({
           <h2 id="create-org-heading" className="text-base font-bold text-ink">
             Create organization
           </h2>
-          <p className="text-sm text-ink-muted mt-0.5 leading-relaxed">
-            Provision a new organization directly. Optionally specify an existing
-            active user&apos;s email as initial Owner; if left blank, your own
-            account becomes initial Owner.
+          <p className="text-xs text-ink-muted mt-0.5">
+            Provision a new workspace directly.
           </p>
         </div>
       </div>
@@ -95,7 +93,7 @@ export default function CreateOrganizationCard({
             id="create-org-name"
             label="Organization name"
             required
-            helpText={`Required, up to ${ORG_NAME_MAX_LENGTH} characters.`}
+            helpText={`Max ${ORG_NAME_MAX_LENGTH} characters.`}
             error={fieldErrors.name}
           >
             <Input
@@ -121,7 +119,7 @@ export default function CreateOrganizationCard({
             id="create-org-owner-email"
             label="Initial owner email"
             optional
-            helpText="Must belong to an existing active user. Leave blank to assign yourself."
+            helpText="Leave blank to assign yourself."
             error={fieldErrors.ownerEmail}
           >
             <Input

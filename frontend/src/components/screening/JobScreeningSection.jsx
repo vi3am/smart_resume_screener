@@ -283,6 +283,7 @@ export default function JobScreeningSection({
       ) : (
         <EmptyState
           icon={FiCpu}
+          rivePreset="empty-screening"
           title={
             staleness.isStale
               ? "Previous screening results are out of date"

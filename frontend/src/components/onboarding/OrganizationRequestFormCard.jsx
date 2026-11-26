@@ -101,10 +101,8 @@ export default function OrganizationRequestFormCard({
         <h2 id="request-org-heading" className="text-base font-semibold text-ink mt-4">
           Request a new organization
         </h2>
-        <p className="text-sm text-ink-secondary mt-1.5 leading-relaxed">
-          Need a dedicated workspace for your hiring team? Submit a request for
-          administrator review. Once approved, your account becomes the organization{" "}
-          <span className="font-medium text-ink">owner</span>.
+        <p className="text-xs text-ink-muted mt-1">
+          Submit a workspace name for admin approval.
         </p>
 
         <div className="mt-4 space-y-3 empty:mt-0">

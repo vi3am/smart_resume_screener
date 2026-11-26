@@ -39,6 +39,35 @@
   --color-info-bg: var(--srs-info-bg);
   --color-info-border: var(--srs-info-border);
 
+  --color-role-owner-bg: var(--srs-role-owner-bg);
+  --color-role-owner-text: var(--srs-role-owner-text);
+  --color-role-owner-border: var(--srs-role-owner-border);
+  --color-role-owner-soft: var(--srs-role-owner-soft);
+  --color-role-owner-soft-text: var(--srs-role-owner-soft-text);
+  --color-role-owner-dot: var(--srs-role-owner-dot);
+
+  --color-role-admin-bg: var(--srs-role-admin-bg);
+  --color-role-admin-text: var(--srs-role-admin-text);
+  --color-role-admin-border: var(--srs-role-admin-border);
+  --color-role-admin-dot: var(--srs-role-admin-dot);
+
+  --color-role-recruiter-bg: var(--srs-role-recruiter-bg);
+  --color-role-recruiter-text: var(--srs-role-recruiter-text);
+  --color-role-recruiter-border: var(--srs-role-recruiter-border);
+  --color-role-recruiter-dot: var(--srs-role-recruiter-dot);
+
+  --color-role-viewer-bg: var(--srs-role-viewer-bg);
+  --color-role-viewer-text: var(--srs-role-viewer-text);
+  --color-role-viewer-border: var(--srs-role-viewer-border);
+  --color-role-viewer-dot: var(--srs-role-viewer-dot);
+
+  --color-role-platform-bg: var(--srs-role-platform-bg);
+  --color-role-platform-text: var(--srs-role-platform-text);
+  --color-role-platform-border: var(--srs-role-platform-border);
+  --color-role-platform-soft: var(--srs-role-platform-soft);
+  --color-role-platform-soft-text: var(--srs-role-platform-soft-text);
+  --color-role-platform-dot: var(--srs-role-platform-dot);
+
   --color-line: var(--srs-border);
   --color-line-strong: var(--srs-border-strong);
   --color-line-control: var(--srs-border-control);
@@ -220,6 +249,16 @@
     color: #ffffff;
     border-radius: var(--card-radius);
     box-shadow: 0 12px 26px -8px rgba(17, 17, 17, 0.28);
+  }
+
+  .control-plane-banner {
+    background:
+      radial-gradient(circle at 92% 16%, rgba(5, 150, 105, 0.16), transparent 46%),
+      linear-gradient(135deg, #0d0d0d 0%, #111111 55%, #18181b 100%);
+    color: #ffffff;
+    border: 1px solid #262624;
+    border-radius: var(--card-radius);
+    box-shadow: 0 12px 28px -10px rgba(17, 17, 17, 0.34);
   }
 
   .bento-dark-widget {

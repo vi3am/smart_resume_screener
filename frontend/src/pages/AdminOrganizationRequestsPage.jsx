@@ -5,7 +5,6 @@ import {
   FiEye,
   FiInbox,
   FiRefreshCw,
-  FiShield,
   FiXCircle,
 } from "react-icons/fi";
 import RequestDetailDialog from "../components/admin/RequestDetailDialog.jsx";
@@ -189,12 +188,6 @@ export default function AdminOrganizationRequestsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Organization requests"
-        description="Review organization creation requests submitted by recruiters and approve or decline workspaces."
-        badge={
-          <Badge variant="brand" icon={FiShield}>
-            Platform Admin
-          </Badge>
-        }
         action={
           <Button
             type="button"
@@ -334,15 +327,24 @@ export default function AdminOrganizationRequestsPage() {
                   {requests.map((req) => {
                     const statusMeta = getRequestStatusMeta(req.status);
                     const reviewCheck = canReviewOrganizationRequest(req, user);
+                    const isSelfPending =
+                      statusMeta.isPending && Number(req.requested_by) === Number(user?.id);
                     return (
                       <tr key={req.id} className="hover:bg-surface-hover transition-colors">
                         <td className="font-mono text-xs text-ink-muted whitespace-nowrap">
                           #{req.id}
                         </td>
                         <td className="min-w-0">
-                          <p className="font-semibold text-ink break-words">
-                            {req.organization_name}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-ink break-words">
+                              {req.organization_name}
+                            </p>
+                            {isSelfPending && (
+                              <Badge variant="warning" className="text-[11px]">
+                                Self-request · Another admin required
+                              </Badge>
+                            )}
+                          </div>
                           {req.justification && (
                             <p className="text-xs text-ink-muted truncate max-w-xs mt-0.5">
                               {req.justification}
@@ -417,6 +419,8 @@ export default function AdminOrganizationRequestsPage() {
               {requests.map((req) => {
                 const statusMeta = getRequestStatusMeta(req.status);
                 const reviewCheck = canReviewOrganizationRequest(req, user);
+                const isSelfPending =
+                  statusMeta.isPending && Number(req.requested_by) === Number(user?.id);
                 return (
                   <li key={req.id} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
@@ -425,6 +429,11 @@ export default function AdminOrganizationRequestsPage() {
                         <p className="text-sm font-semibold text-ink break-words">
                           {req.organization_name}
                         </p>
+                        {isSelfPending && (
+                          <Badge variant="warning" className="text-[11px] mt-1">
+                            Self-request · Another admin required
+                          </Badge>
+                        )}
                       </div>
                       <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
                     </div>

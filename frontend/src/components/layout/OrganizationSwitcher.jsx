@@ -1,15 +1,21 @@
 import { Link, useNavigate } from "react-router-dom";
 import { FiAlertTriangle, FiBriefcase, FiChevronDown, FiCompass } from "react-icons/fi";
 import { useOrganization } from "../../hooks/useOrganization.js";
+import { getRoleLabel } from "../../utils/organizationDomain.js";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
+import RoleBadge from "../ui/RoleBadge.jsx";
 
 function getMonogram(name) {
   if (typeof name !== "string" || !name.trim()) return "O";
   return name.trim().charAt(0).toUpperCase();
 }
 
-export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate }) {
+export default function OrganizationSwitcher({
+  idPrefix = "sidebar",
+  hideEmptyCard = false,
+  onNavigate,
+}) {
   const {
     organizations,
     hasOrganizations,
@@ -23,16 +29,16 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
   const navigate = useNavigate();
 
   if (!hasOrganizations) {
+    if (hideEmptyCard) {
+      return null;
+    }
     return (
-      <div className="rounded-lg border border-dashed border-line-strong bg-surface p-3">
-        <div className="flex items-center gap-2.5 text-ink">
-          <span className="h-8 w-8 rounded-md bg-surface-subtle text-ink-muted flex items-center justify-center shrink-0">
-            <FiCompass className="h-4 w-4" aria-hidden="true" />
+      <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-3 space-y-2">
+        <div className="flex items-center gap-2 text-ink">
+          <span className="h-7 w-7 rounded-full bg-surface-subtle text-ink-muted flex items-center justify-center shrink-0">
+            <FiCompass className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-ink">No organization</p>
-            <p className="text-xs text-ink-muted truncate">Join or request access</p>
-          </div>
+          <p className="text-xs font-semibold text-ink truncate">No workspace</p>
         </div>
         <Button
           as={Link}
@@ -40,9 +46,9 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
           variant="secondary"
           size="sm"
           onClick={onNavigate}
-          className="mt-2.5 w-full"
+          className="w-full"
         >
-          Open onboarding
+          Onboarding
         </Button>
       </div>
     );
@@ -87,9 +93,7 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
                   Suspended
                 </Badge>
               ) : (
-                <span className="text-[11px] font-medium text-ink-muted capitalize">
-                  {activeOrganization.role}
-                </span>
+                <RoleBadge role={activeOrganization.role} size="xs" showIcon={false} dot />
               )}
             </>
           ) : (
@@ -132,9 +136,10 @@ export default function OrganizationSwitcher({ idPrefix = "sidebar", onNavigate 
             const suspendedTag = suspendedOrganizations[String(org.id)]
               ? " (Suspended)"
               : "";
+            const roleLabel = getRoleLabel(org.role);
             return (
               <option key={org.id} value={String(org.id)}>
-                {org.name}
+                {org.name} — {roleLabel}
                 {suspendedTag}
               </option>
             );

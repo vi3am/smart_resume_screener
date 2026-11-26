@@ -1,16 +1,16 @@
-import { FiEdit2, FiRefreshCw, FiTrash2, FiUsers } from "react-icons/fi";
+import { FiEdit2, FiLock, FiRefreshCw, FiTrash2, FiUsers } from "react-icons/fi";
 import {
   canChangeMemberRole,
   canRemoveMember,
   formatOrganizationDate,
-  getRoleBadgeVariant,
-  getRoleLabel,
+  normalizeOrganizationRole,
   sortOrganizationMembers,
 } from "../../utils/organizationDomain.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
+import RoleBadge from "../ui/RoleBadge.jsx";
 import Skeleton from "../ui/Skeleton.jsx";
 
 function getMemberInitials(member) {
@@ -31,8 +31,26 @@ function MemberActionButtons({
 }) {
   const allowRoleChange = canChangeMemberRole(orgContext, member);
   const allowRemove = canRemoveMember(orgContext, member);
+  const actorRole = normalizeOrganizationRole(
+    orgContext?.activeRole ?? orgContext?.activeOrganization?.role,
+  );
+  const targetRole = normalizeOrganizationRole(member?.role);
 
-  if (!allowRoleChange && !allowRemove) return null;
+  if (!allowRoleChange && !allowRemove) {
+    if (
+      actorRole === "admin"
+      && !member?.is_self
+      && (targetRole === "owner" || targetRole === "admin")
+    ) {
+      return (
+        <div className={`flex items-center gap-1.5 text-xs text-ink-muted ${compact ? "pt-1" : "justify-end"}`}>
+          <FiLock className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Protected</span>
+        </div>
+      );
+    }
+    return null;
+  }
 
   const displayName = member.full_name?.trim() || member.email;
 
@@ -198,9 +216,7 @@ export default function MembersPanel({
                         </div>
                       </td>
                       <td>
-                        <Badge variant={getRoleBadgeVariant(member.role)}>
-                          {getRoleLabel(member.role)}
-                        </Badge>
+                        <RoleBadge role={member.role} size="xs" />
                       </td>
                       <td className="text-xs text-ink-secondary whitespace-nowrap tabular-nums">
                         {formatOrganizationDate(member.created_at)}
@@ -240,9 +256,7 @@ export default function MembersPanel({
                         {hasName ? member.email : "Name not provided"}
                       </p>
                     </div>
-                    <Badge variant={getRoleBadgeVariant(member.role)}>
-                      {getRoleLabel(member.role)}
-                    </Badge>
+                    <RoleBadge role={member.role} size="xs" />
                   </div>
 
                   <p className="text-xs text-ink-muted">

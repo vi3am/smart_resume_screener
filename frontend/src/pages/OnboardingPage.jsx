@@ -13,6 +13,7 @@ import Button from "../components/ui/Button.jsx";
 import Field from "../components/ui/Field.jsx";
 import Input from "../components/ui/Input.jsx";
 import PageHeader from "../components/ui/PageHeader.jsx";
+import RoleBadge from "../components/ui/RoleBadge.jsx";
 import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
 import { validateInvitationToken } from "../context/invitationLogic.js";
 import {
@@ -174,10 +175,11 @@ export default function OnboardingPage() {
     <div className="space-y-6">
       <PageHeader
         title="Organization onboarding"
-        description={
-          hasOrganizations
-            ? "Join additional organizations, submit a new workspace request, or switch into one of your existing workspaces."
-            : "Your account is active, but you need membership in an organization before managing jobs or screening resumes. Request a new workspace or accept a team invitation below."
+        badge={
+          <RoleBadge
+            role={isPlatformAdmin ? "platform_admin" : "onboarding"}
+            size="sm"
+          />
         }
         action={
           hasOrganizations ? (
@@ -235,20 +237,41 @@ export default function OnboardingPage() {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        <OrganizationRequestFormCard
-          hasPendingRequest={hasPending}
-          onSubmitted={(created) => {
-            setRequests((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
-          }}
-          onDuplicatePending={() => {
-            void reloadRequests();
-          }}
-        />
+        <div className="space-y-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-ink-muted">
+              Path 1 · Request a workspace
+            </span>
+            {hasPending && (
+              <span className="text-[11px] font-medium text-warning-text">
+                Request pending review
+              </span>
+            )}
+          </div>
+          <OrganizationRequestFormCard
+            hasPendingRequest={hasPending}
+            onSubmitted={(created) => {
+              setRequests((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+            }}
+            onDuplicatePending={() => {
+              void reloadRequests();
+            }}
+          />
+        </div>
 
-        <section
-          className="surface-card p-6 min-w-0 flex flex-col justify-between"
-          aria-labelledby="accept-invite-heading"
-        >
+        <div className="space-y-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-ink-muted">
+              Path 2 · Join an existing team
+            </span>
+            <span className="text-[11px] text-ink-muted">
+              Token required
+            </span>
+          </div>
+          <section
+            className="surface-card p-6 min-w-0 flex flex-col justify-between"
+            aria-labelledby="accept-invite-heading"
+          >
           <div className="min-w-0">
             <div className="h-9 w-9 rounded-lg bg-brand-soft border border-brand-border text-brand flex items-center justify-center">
               <FiKey className="h-4 w-4" aria-hidden="true" />
@@ -256,10 +279,9 @@ export default function OnboardingPage() {
             <h2 id="accept-invite-heading" className="text-base font-semibold text-ink mt-4">
               Accept an organization invitation
             </h2>
-            <p className="text-sm text-ink-secondary mt-1.5 leading-relaxed">
-              If an organization owner or administrator shared an invitation token with{" "}
-              <span className="font-medium text-ink wrap-anywhere">{user?.email}</span>, paste it below
-              to review the invitation details and join the workspace.
+            <p className="text-xs text-ink-muted mt-1">
+              Paste an invitation token sent to{" "}
+              <span className="font-medium text-ink wrap-anywhere">{user?.email}</span>.
             </p>
 
             <form onSubmit={handleContinueToInvitation} className="mt-5 space-y-4" noValidate>
@@ -267,7 +289,6 @@ export default function OnboardingPage() {
                 id="onboarding-invite-token"
                 label="Invitation token"
                 required
-                helpText="Tokens are checked against the email address on your account before joining."
                 error={inviteError}
               >
                 <Input
@@ -279,11 +300,7 @@ export default function OnboardingPage() {
                   autoCapitalize="none"
                   spellCheck={false}
                   invalid={Boolean(inviteError)}
-                  aria-describedby={
-                    inviteError
-                      ? "onboarding-invite-token-help onboarding-invite-token-error"
-                      : "onboarding-invite-token-help"
-                  }
+                  aria-describedby={inviteError ? "onboarding-invite-token-error" : undefined}
                   value={inviteToken}
                   onChange={(e) => {
                     setInviteToken(e.target.value);
@@ -308,6 +325,7 @@ export default function OnboardingPage() {
             </form>
           </div>
         </section>
+        </div>
       </div>
 
       <OrganizationRequestHistoryCard

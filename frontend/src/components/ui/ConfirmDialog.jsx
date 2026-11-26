@@ -29,6 +29,13 @@ export default function ConfirmDialog({
   const descriptionId = useId();
   const dialogRef = useRef(null);
   const cancelButtonRef = useRef(null);
+  const loadingRef = useRef(loading);
+  const onCancelRef = useRef(onCancel);
+
+  useEffect(() => {
+    loadingRef.current = loading;
+    onCancelRef.current = onCancel;
+  });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -40,9 +47,9 @@ export default function ConfirmDialog({
 
     function handleKeyDown(event) {
       if (event.key === "Escape") {
-        if (!loading) {
+        if (!loadingRef.current) {
           event.preventDefault();
-          onCancel?.();
+          onCancelRef.current?.();
         }
         return;
       }
@@ -78,7 +85,7 @@ export default function ConfirmDialog({
         previouslyFocused.focus();
       }
     };
-  }, [open, loading, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 

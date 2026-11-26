@@ -70,14 +70,12 @@ export default function OrganizationStatusCard({
       className="surface-card p-5 sm:p-6 space-y-5"
       aria-labelledby="org-governance-lookup-heading"
     >
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         <h2 id="org-governance-lookup-heading" className="text-base font-bold text-ink">
           Organization status &amp; lifecycle governance
         </h2>
-        <p className="text-sm text-ink-muted leading-relaxed">
-          Inspect an existing organization by its numeric Organization ID. The
-          backend does not expose a global organizations listing endpoint, so
-          governance operations require specifying the target ID.
+        <p className="text-xs text-ink-muted">
+          Look up a workspace by numeric Organization ID.
         </p>
       </div>
 
@@ -139,10 +137,8 @@ export default function OrganizationStatusCard({
       )}
 
       {!loading && !lookupError && !orgStatus && (
-        <div className="rounded-lg border border-line bg-surface-subtle p-4 text-sm text-ink-secondary">
-          Enter an organization ID above (or inspect one from an approved request
-          or newly created workspace) to view its current status, owner account
-          state, and governance controls.
+        <div className="rounded-xl border border-line bg-surface-subtle/60 px-4 py-3 text-xs text-ink-muted">
+          Enter an Organization ID above to inspect status.
         </div>
       )}
 

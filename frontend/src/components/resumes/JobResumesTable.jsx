@@ -165,8 +165,9 @@ export default function JobResumesTable({
       ) : resumes.length === 0 ? (
         <EmptyState
           icon={FiFileText}
+          rivePreset="empty-resumes"
           title="No resumes uploaded yet"
-          description="Uploaded PDF and DOCX resumes for this job posting will appear here along with their extraction status."
+          description="Uploaded PDF and DOCX resumes appear here."
           className="border-0 shadow-none rounded-none"
         />
       ) : (

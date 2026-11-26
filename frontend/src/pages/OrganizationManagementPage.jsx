@@ -10,14 +10,19 @@ import TransferOwnershipDialog from "../components/organization/TransferOwnershi
 import Badge from "../components/ui/Badge.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
 import PageHeader from "../components/ui/PageHeader.jsx";
+import RoleBadge from "../components/ui/RoleBadge.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 import {
   canManageMembers,
   canViewInvitations,
-  getRoleBadgeVariant,
   getRoleLabel,
 } from "../utils/organizationDomain.js";
+import {
+  getRoleProfile,
+  normalizeRoleKey,
+  summarizeMembersByRole,
+} from "../utils/roleExperience.js";
 import {
   loadOrganizationManagementData,
   submitCreateInvitation,
@@ -299,23 +304,17 @@ export default function OrganizationManagementPage() {
   }
 
   const orgDisplayName = activeOrganization?.name || "Organization management";
+  const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
+  const roleProfile = getRoleProfile(normalizedRole);
+  const roleCounts = summarizeMembersByRole(members);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={orgDisplayName}
-        description={
-          canManage
-            ? "Manage team members, role assignments, pending invitations, and organization ownership."
-            : "Review organization members and manage your membership in this workspace."
-        }
         badge={
           <div className="flex flex-wrap items-center gap-2">
-            {activeRole && (
-              <Badge variant={getRoleBadgeVariant(activeRole)}>
-                {getRoleLabel(activeRole)}
-              </Badge>
-            )}
+            <RoleBadge role={normalizedRole} size="sm" />
             <Badge variant={isActiveOrgSuspended ? "warning" : "success"}>
               {isActiveOrgSuspended ? "Suspended" : "Active"}
             </Badge>
@@ -323,12 +322,48 @@ export default function OrganizationManagementPage() {
         }
       />
 
+      {canManage && !loadingData && !membersError && members.length > 0 && (
+        <section
+          aria-label="Role distribution summary"
+          className="surface-card rounded-[20px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <RoleBadge role="owner" size="xs" soft labelOverride={`${roleCounts.owner} Owner`} />
+            <RoleBadge
+              role="admin"
+              size="xs"
+              labelOverride={`${roleCounts.admin} ${roleCounts.admin === 1 ? "Admin" : "Admins"}`}
+            />
+            <RoleBadge
+              role="recruiter"
+              size="xs"
+              labelOverride={`${roleCounts.recruiter} ${roleCounts.recruiter === 1 ? "Recruiter" : "Recruiters"}`}
+            />
+            <RoleBadge
+              role="viewer"
+              size="xs"
+              labelOverride={`${roleCounts.viewer} ${roleCounts.viewer === 1 ? "Viewer" : "Viewers"}`}
+            />
+          </div>
+
+          {normalizedRole === "admin" && (
+            <span className="rounded-full border border-role-admin-border bg-role-admin-bg px-2.5 py-0.5 text-[11px] font-medium text-role-admin-text">
+              Recruiter &amp; Viewer scope
+            </span>
+          )}
+        </section>
+      )}
+
       {!canManage && !isActiveOrgSuspended && (
-        <GlobalNoticeBanner
-          variant="info"
-          title="Standard member view"
-          message="Your organization role can view the team directory and leave this organization. Inviting members, changing roles, and removing members require Owner or Admin access."
-        />
+        <section
+          aria-label="My workspace role"
+          className="surface-card rounded-[20px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <RoleBadge role={normalizedRole} size="xs" />
+            <span className="font-medium text-ink">{roleProfile.tagline}</span>
+          </div>
+        </section>
       )}
 
       {successNotice && (

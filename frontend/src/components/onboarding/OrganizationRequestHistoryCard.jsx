@@ -38,9 +38,6 @@ export default function OrganizationRequestHistoryCard({
           <h2 id="org-requests-history-heading" className="text-sm font-semibold text-ink">
             Your organization requests
           </h2>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Track the review status of workspace creation requests you have submitted.
-          </p>
         </div>
 
         <Button
@@ -99,7 +96,7 @@ export default function OrganizationRequestHistoryCard({
           <EmptyState
             icon={FiClock}
             title="No organization requests yet"
-            description="When you submit a request for a new organization workspace, its review status will appear here."
+            description="Submitted workspace requests appear here."
             className="border-dashed shadow-none"
           />
         ) : (

@@ -6,6 +6,7 @@ import {
   FiGrid,
   FiInbox,
   FiLayers,
+  FiLock,
   FiLogOut,
   FiMenu,
   FiShield,
@@ -15,6 +16,7 @@ import {
 } from "react-icons/fi";
 import { useAuth } from "../../hooks/useAuth.js";
 import { useOrganization } from "../../hooks/useOrganization.js";
+import { resolveRoleExperience } from "../../utils/roleExperience.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import BrandMark from "../ui/BrandMark.jsx";
 import Button from "../ui/Button.jsx";
@@ -26,6 +28,7 @@ const ROUTE_TITLES = [
   { prefix: "/organization", label: "Organization management" },
   { prefix: "/onboarding", label: "Onboarding and access" },
   { prefix: "/select-organization", label: "Select organization" },
+  { prefix: "/security", label: "Account security" },
   { prefix: "/invitations", label: "Organization invitation" },
   { prefix: "/admin/requests", label: "Organization requests" },
   { prefix: "/admin/organizations", label: "Organization governance" },
@@ -64,23 +67,27 @@ function SidebarNavItem({ to, icon, label, badge, end = false, onNavigate }) {
         end={end}
         onClick={onNavigate}
         className={({ isActive }) =>
-          `group relative flex items-center justify-between gap-2.5 min-h-9.5 rounded-full px-3.5 py-2 text-sm transition-colors ${
+          `group relative flex items-center justify-between gap-2.5 min-h-10 rounded-full transition-all duration-150 ${
             isActive
-              ? "bg-[#111111] text-white font-medium shadow-2xs"
-              : "text-ink-secondary font-medium hover:text-ink hover:bg-surface-subtle"
+              ? "bg-[#111111] text-white font-medium pl-1.5 pr-3.5 py-1.5 shadow-[0_6px_16px_-6px_rgba(17,17,17,0.35)]"
+              : "text-ink-secondary font-medium px-2.5 py-2 hover:text-ink hover:bg-surface-subtle"
           }`
         }
       >
         {({ isActive }) => (
           <>
             <span className="flex items-center gap-2.5 min-w-0">
-              <Icon
-                className={`h-4 w-4 shrink-0 transition-colors ${
-                  isActive ? "text-white" : "text-ink-muted group-hover:text-ink"
+              <span
+                className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  isActive
+                    ? "bg-white text-[#111111]"
+                    : "bg-transparent text-ink-muted group-hover:text-ink"
                 }`}
                 aria-hidden="true"
-              />
-              <span className="truncate">{label}</span>
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </span>
+              <span className="truncate text-[13.5px]">{label}</span>
             </span>
             {badge && (
               <span
@@ -123,6 +130,20 @@ export default function AppShell({ children }) {
   const prevPathnameRef = useRef(location.pathname);
 
   const pageTitle = resolvePageTitle(location.pathname);
+  const roleExperience = resolveRoleExperience({
+    activeRole,
+    isPlatformAdmin,
+    hasOrganizations,
+    activeOrganization,
+    isActiveOrgSuspended,
+    pathname: location.pathname,
+  });
+  const {
+    mode,
+    roleKey,
+    profile,
+    showWorkspaceSwitcher,
+  } = roleExperience;
 
   useEffect(() => {
     document.title = `${pageTitle} — Smart Resume Screener`;
@@ -203,18 +224,61 @@ export default function AppShell({ children }) {
     }
   }
 
+  function renderAdminNavGroup(idPrefix, isMobile) {
+    if (!isPlatformAdmin) return null;
+    const adminHeadingId = `${idPrefix}-nav-admin`;
+    return (
+      <div role="group" aria-labelledby={adminHeadingId}>
+        <p
+          id={adminHeadingId}
+          className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
+        >
+          Control Plane
+        </p>
+        <ul className="space-y-0.5">
+          <SidebarNavItem
+            to="/admin"
+            icon={FiShield}
+            label="Console"
+            end
+            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+          />
+          <SidebarNavItem
+            to="/admin/requests"
+            icon={FiInbox}
+            label="Requests"
+            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+          />
+          <SidebarNavItem
+            to="/admin/organizations"
+            icon={FiSliders}
+            label="Governance"
+            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+          />
+        </ul>
+      </div>
+    );
+  }
+
   function renderSidebarContent(idPrefix) {
     const isMobile = idPrefix === "mobile";
     const workspaceHeadingId = `${idPrefix}-nav-workspace`;
     const accessHeadingId = `${idPrefix}-nav-access`;
-    const adminHeadingId = `${idPrefix}-nav-admin`;
     const supportHeadingId = `${idPrefix}-nav-support`;
+    const brandDestination =
+      mode === "platform_admin"
+        ? "/admin"
+        : activeOrganization
+          ? "/workspace"
+          : hasOrganizations
+            ? "/select-organization"
+            : "/onboarding";
 
     return (
       <div className="flex h-full flex-col bg-white overflow-hidden">
         <div className="h-16 px-5 border-b border-line flex items-center justify-between gap-2 shrink-0">
           <Link
-            to={activeOrganization ? "/workspace" : hasOrganizations ? "/select-organization" : "/onboarding"}
+            to={brandDestination}
             onClick={isMobile ? handleNavigateFromSidebar : undefined}
             className="inline-flex items-center gap-2.5 min-w-0 min-h-10 group"
           >
@@ -236,104 +300,85 @@ export default function AppShell({ children }) {
           )}
         </div>
 
-        <div className="px-3.5 pt-3.5 pb-2">
-          <OrganizationSwitcher
-            idPrefix={idPrefix}
-            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-          />
-        </div>
+        {showWorkspaceSwitcher && (
+          <div className="px-3.5 pt-3.5 pb-2">
+            <OrganizationSwitcher
+              idPrefix={idPrefix}
+              hideEmptyCard={mode === "platform_admin"}
+              onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+            />
+          </div>
+        )}
 
         <nav
           className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 space-y-5"
           aria-label="Primary navigation"
         >
+          {mode === "platform_admin" && renderAdminNavGroup(idPrefix, isMobile)}
+
           {activeOrganization && (
             <div role="group" aria-labelledby={workspaceHeadingId}>
               <p
                 id={workspaceHeadingId}
                 className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
               >
-                Main
+                {profile.nav.sectionLabel}
               </p>
               <ul className="space-y-0.5">
                 <SidebarNavItem
                   to="/workspace"
                   icon={FiGrid}
-                  label="Dashboard"
+                  label={profile.nav.dashboardLabel}
                   end
                   onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
                 />
                 <SidebarNavItem
                   to="/jobs"
                   icon={FiBriefcase}
-                  label="Job postings"
-                  badge="AI"
+                  label={profile.nav.jobsLabel}
+                  badge={profile.nav.jobsBadge}
                   onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
                 />
                 <SidebarNavItem
                   to="/organization"
                   icon={FiUsers}
-                  label="Team & roles"
+                  label={profile.nav.teamLabel}
                   onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
                 />
               </ul>
             </div>
           )}
 
-          <div role="group" aria-labelledby={accessHeadingId}>
-            <p
-              id={accessHeadingId}
-              className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
-            >
-              Workspaces
-            </p>
-            <ul className="space-y-0.5">
-              {hasOrganizations && (
-                <SidebarNavItem
-                  to="/select-organization"
-                  icon={FiLayers}
-                  label="Organizations"
-                  onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-                />
-              )}
-              <SidebarNavItem
-                to="/onboarding"
-                icon={FiCompass}
-                label="Onboarding"
-                onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-              />
-            </ul>
-          </div>
-
-          {isPlatformAdmin && (
-            <div role="group" aria-labelledby={adminHeadingId}>
+          {(hasOrganizations || mode !== "platform_admin") && (
+            <div role="group" aria-labelledby={accessHeadingId}>
               <p
-                id={adminHeadingId}
+                id={accessHeadingId}
                 className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
               >
-                Platform Admin
+                {mode === "onboarding" ? "Access" : "Workspaces"}
               </p>
               <ul className="space-y-0.5">
+                {hasOrganizations && (
+                  <SidebarNavItem
+                    to="/select-organization"
+                    icon={FiLayers}
+                    label="Organizations"
+                    onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+                  />
+                )}
                 <SidebarNavItem
-                  to="/admin"
-                  icon={FiShield}
-                  label="Admin console"
-                  end
-                  onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-                />
-                <SidebarNavItem
-                  to="/admin/requests"
-                  icon={FiInbox}
-                  label="Org requests"
-                  onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-                />
-                <SidebarNavItem
-                  to="/admin/organizations"
-                  icon={FiSliders}
-                  label="Governance"
+                  to="/onboarding"
+                  icon={FiCompass}
+                  label="Onboarding"
                   onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
                 />
               </ul>
+            </div>
+          )}
+
+          {mode !== "platform_admin" && isPlatformAdmin && (
+            <div className="pt-2 border-t border-line">
+              {renderAdminNavGroup(idPrefix, isMobile)}
             </div>
           )}
 
@@ -345,48 +390,48 @@ export default function AppShell({ children }) {
               Support
             </p>
             <ul className="space-y-0.5">
-              <li>
-                <button
-                  type="button"
-                  disabled={signingOut}
-                  onClick={handleSignOut}
-                  className="w-full flex items-center gap-2.5 min-h-9.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
-                >
-                  <FiLogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{signingOut ? "Signing out..." : "Logout"}</span>
-                </button>
-              </li>
+              <SidebarNavItem
+                to="/security"
+                icon={FiLock}
+                label="Account security"
+                onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+              />
             </ul>
           </div>
         </nav>
 
-        {/* Compact Monochrome Scoring Engine Card */}
-        <div className="p-3.5 border-t border-line shrink-0">
-          <div
-            className="rounded-2xl border border-line bg-white overflow-hidden shadow-2xs"
-            title="hybrid_v2: 40% Skills, 30% Semantic, 20% Experience, 10% Education"
-          >
-            <div className="kd-spectrum-line" aria-hidden="true" />
-            <div className="p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-ink">Scoring Engine</span>
-                <span className="rounded-full bg-surface-subtle border border-line px-2 py-0.5 font-mono text-[10px] font-semibold text-ink tabular-nums">
-                  hybrid_v2
-                </span>
-              </div>
-              <div
-                className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden flex gap-0.5"
+        {/* Apex / Jobgio Pinned Profile & Logout Footer */}
+        <div className="border-t border-line p-3.5 bg-white shrink-0">
+          <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface-subtle/45 px-3 py-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="h-8 w-8 rounded-full bg-[#111111] text-white font-display font-semibold text-xs flex items-center justify-center shrink-0"
                 aria-hidden="true"
               >
-                <div className="h-full bg-[#111111]" style={{ width: "40%" }} />
-                <div className="h-full bg-[#4a4a47]" style={{ width: "30%" }} />
-                <div className="h-full bg-[#8a8a85]" style={{ width: "20%" }} />
-                <div className="h-full bg-[#c8c8c2]" style={{ width: "10%" }} />
+                {getUserInitials(user)}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-ink truncate">
+                  {user?.full_name || user?.email}
+                </p>
+                <p className="text-[11px] text-ink-muted truncate">
+                  {user?.full_name
+                    ? user?.email
+                    : activeOrganization?.name || profile.tagline}
+                </p>
               </div>
-              <p className="font-mono text-[10px] text-ink-muted tabular-nums">
-                40% Skills · 30% Semantic · 20% Exp · 10% Edu
-              </p>
             </div>
+
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              aria-label={signingOut ? "Signing out..." : "Sign out"}
+              title={signingOut ? "Signing out..." : "Sign out"}
+              className="h-8 w-8 rounded-full inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface transition-colors shrink-0 disabled:opacity-50"
+            >
+              <FiLogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </div>
@@ -434,9 +479,9 @@ export default function AppShell({ children }) {
 
       {/* Main Enterprise Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col lg:pl-[252px] bg-canvas">
-        {/* Sticky Translucent Off-White Topbar */}
-        <header className="sticky top-0 z-[var(--z-sticky)] h-16 bg-[#f7f7f5]/85 backdrop-blur-md border-b border-line px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+        {/* Minimal Translucent Topbar */}
+        <header className="sticky top-0 z-[var(--z-sticky)] h-16 bg-canvas/85 backdrop-blur-md border-b border-line px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               ref={menuTriggerRef}
               type="button"
@@ -451,30 +496,18 @@ export default function AppShell({ children }) {
             <span className="font-display text-sm font-semibold text-ink truncate">
               {pageTitle}
             </span>
+
+            {mode === "workspace" && roleKey === "viewer" && !isActiveOrgSuspended && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-role-viewer-bg text-role-viewer-text border border-role-viewer-border px-2.5 py-0.5 text-[11px] font-medium shrink-0">
+                Review mode
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <span role="status" aria-live="polite" className="text-xs font-medium text-ink">
               {isSwitching ? "Switching..." : ""}
             </span>
-
-            {/* Monochrome Obsidian User Avatar */}
-            <div className="flex items-center gap-2.5 pl-1">
-              <span
-                className="h-9 w-9 rounded-full bg-[#111111] text-white font-display font-semibold text-xs flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                {getUserInitials(user)}
-              </span>
-              <div className="hidden sm:block min-w-0 max-w-[180px]">
-                <p className="text-xs font-semibold text-ink truncate">
-                  {user?.full_name || user?.email}
-                </p>
-                <p className="text-[11px] text-ink-muted truncate capitalize">
-                  {user?.full_name ? user?.email : activeRole || "Member"}
-                </p>
-              </div>
-            </div>
           </div>
         </header>
 

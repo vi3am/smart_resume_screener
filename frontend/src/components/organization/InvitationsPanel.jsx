@@ -15,13 +15,11 @@ import {
   canRevokeInvitation,
   formatOrganizationDateTime,
   getInvitableRoles,
-  getRoleBadgeVariant,
-  getRoleLabel,
 } from "../../utils/organizationDomain.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
-import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
+import RoleBadge from "../ui/RoleBadge.jsx";
 import Skeleton from "../ui/Skeleton.jsx";
 
 function OneTimeTokenNotice({
@@ -82,9 +80,7 @@ function OneTimeTokenNotice({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
-        <Badge variant={getRoleBadgeVariant(createdInvitation.role)}>
-          {getRoleLabel(createdInvitation.role)}
-        </Badge>
+        <RoleBadge role={createdInvitation.role} size="xs" />
         <span>
           Expires {formatOrganizationDateTime(createdInvitation.expires_at)}
         </span>
@@ -181,6 +177,13 @@ export default function InvitationsPanel({
           {!loading && !error && (
             <span className="text-xs font-medium text-ink-muted tabular-nums">
               · {invitations.length} pending
+            </span>
+          )}
+          {invitableRoles.length > 0 && (
+            <span className="rounded-full bg-surface-subtle border border-line px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+              {invitableRoles.includes("admin")
+                ? "Admin · Recruiter · Viewer"
+                : "Recruiter · Viewer"}
             </span>
           )}
         </div>
@@ -300,9 +303,7 @@ export default function InvitationsPanel({
                         {invite.email}
                       </td>
                       <td>
-                        <Badge variant={getRoleBadgeVariant(invite.role)}>
-                          {getRoleLabel(invite.role)}
-                        </Badge>
+                        <RoleBadge role={invite.role} size="xs" />
                       </td>
                       <td className="text-xs text-ink-secondary whitespace-nowrap">
                         {formatOrganizationDateTime(invite.expires_at)}
@@ -340,9 +341,7 @@ export default function InvitationsPanel({
                     <p className="text-sm font-semibold text-ink break-all min-w-0">
                       {invite.email}
                     </p>
-                    <Badge variant={getRoleBadgeVariant(invite.role)}>
-                      {getRoleLabel(invite.role)}
-                    </Badge>
+                    <RoleBadge role={invite.role} size="xs" />
                   </div>
                   <p className="text-xs text-ink-muted">
                     Expires {formatOrganizationDateTime(invite.expires_at)}

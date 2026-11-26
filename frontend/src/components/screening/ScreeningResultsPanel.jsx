@@ -158,8 +158,15 @@ function CandidateBreakdown({ result, weights }) {
           <div>
             <dt className="font-semibold text-ink-muted">Experience evidence</dt>
             <dd className="mt-0.5 text-ink">
-              Candidate: {formatResumeExperience(result.experience_years)}
+              Relevant: {formatResumeExperience(result.experience_years)}
             </dd>
+            {typeof result.total_experience_years === "number"
+              && Number.isFinite(result.total_experience_years)
+              && result.total_experience_years !== result.experience_years && (
+              <dd className="text-ink-muted">
+                Total work history: {formatResumeExperience(result.total_experience_years)}
+              </dd>
+            )}
             <dd className="text-ink-muted">
               Job requirement: {formatExperienceRequirement(result.required_experience_years)}
             </dd>

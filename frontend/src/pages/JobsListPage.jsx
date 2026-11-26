@@ -18,6 +18,7 @@ import Button from "../components/ui/Button.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
 import Input from "../components/ui/Input.jsx";
 import PageHeader from "../components/ui/PageHeader.jsx";
+import RoleBadge from "../components/ui/RoleBadge.jsx";
 import Skeleton from "../components/ui/Skeleton.jsx";
 import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
 import { useOrganization } from "../hooks/useOrganization.js";
@@ -28,7 +29,8 @@ import {
   formatJobDate,
   formatJobEducationLabel,
 } from "../utils/jobDomain.js";
-import { canWriteJobs, isReadOnlyOrg } from "../utils/rolePermissions.js";
+import { normalizeRoleKey } from "../utils/roleExperience.js";
+import { canWriteJobs } from "../utils/rolePermissions.js";
 
 const MAX_VISIBLE_SKILLS = 4;
 const PAGE_SIZE = 8;
@@ -73,7 +75,7 @@ function SkillPreviewList({ skills }) {
 
 export default function JobsListPage() {
   const orgContext = useOrganization();
-  const { activeOrganization, activeOrganizationId, isActiveOrgSuspended } = orgContext;
+  const { activeOrganization, activeOrganizationId, activeRole } = orgContext;
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -96,8 +98,8 @@ export default function JobsListPage() {
   );
   const loadError = jobsState.key === fetchKey ? jobsState.error : "";
 
+  const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
   const writable = canWriteJobs(orgContext);
-  const readOnly = isReadOnlyOrg(orgContext);
 
   useEffect(() => {
     const { consumed, nextState } = consumeOneTimeLocationFlag(
@@ -152,6 +154,19 @@ export default function JobsListPage() {
 
   const hasActiveFilters = Boolean(searchQuery.trim()) || statusFilter !== "active";
 
+  const rowActionDesktop =
+    normalizedRole === "viewer"
+      ? "Review"
+      : normalizedRole === "recruiter"
+        ? "Screen"
+        : "Manage";
+  const rowActionMobile =
+    normalizedRole === "viewer"
+      ? "Review ranking"
+      : normalizedRole === "recruiter"
+        ? "Screen candidates"
+        : "Manage job";
+
   function handleClearAllFilters() {
     setSearchQuery("");
     setStatusFilter("all");
@@ -162,16 +177,7 @@ export default function JobsListPage() {
     <div className="space-y-6">
       <PageHeader
         title="Job postings"
-        badge={
-          readOnly && !isActiveOrgSuspended ? (
-            <span title="Read-only role — editing is disabled">
-              <Badge variant="info" dot>
-                Read-only
-              </Badge>
-            </span>
-          ) : null
-        }
-        description={activeOrganization ? activeOrganization.name : undefined}
+        badge={<RoleBadge role={normalizedRole} size="sm" />}
         action={
           writable ? (
             <div className="kd-glow-wrap">
@@ -358,6 +364,7 @@ export default function JobsListPage() {
         ) : !loadError && jobs.length === 0 ? (
           <EmptyState
             icon={FiBriefcase}
+            rivePreset="empty-jobs"
             title="No jobs yet"
             description={
               writable
@@ -377,6 +384,7 @@ export default function JobsListPage() {
         ) : !loadError && filteredJobs.length === 0 ? (
           <EmptyState
             icon={FiSearch}
+            rivePreset="empty-search"
             title="No matching jobs"
             description={
               searchQuery.trim()
@@ -467,7 +475,7 @@ export default function JobsListPage() {
                           className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover py-1"
                           aria-label={`View details for ${job.title}`}
                         >
-                          Open
+                          {rowActionDesktop}
                           <FiArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform duration-150" aria-hidden="true" />
                         </Link>
                       </td>
@@ -508,7 +516,7 @@ export default function JobsListPage() {
                       to={`/jobs/${job.id}`}
                       className="inline-flex items-center gap-1 font-semibold text-brand hover:text-brand-hover min-h-9 px-2 -mr-2"
                     >
-                      Open details
+                      {rowActionMobile}
                       <FiArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>

@@ -21,6 +21,7 @@ import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
+import RoleBadge from "../components/ui/RoleBadge.jsx";
 import Skeleton from "../components/ui/Skeleton.jsx";
 import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
 import { useOrganization } from "../hooks/useOrganization.js";
@@ -29,14 +30,15 @@ import {
   formatJobDate,
   formatJobEducationLabel,
 } from "../utils/jobDomain.js";
-import { canDeleteJobs, canWriteJobs, isReadOnlyOrg } from "../utils/rolePermissions.js";
+import { normalizeRoleKey, resolveDefaultJobTab } from "../utils/roleExperience.js";
+import { canDeleteJobs, canWriteJobs } from "../utils/rolePermissions.js";
 
 export default function JobDetailPage() {
   const { jobId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const orgContext = useOrganization();
-  const { activeOrganizationId, isActiveOrgSuspended } = orgContext;
+  const { activeOrganization, activeOrganizationId, activeRole } = orgContext;
 
   const [reloadToken, setReloadToken] = useState(0);
   const fetchKey = `${activeOrganizationId ?? "none"}:${jobId ?? "none"}:${reloadToken}`;
@@ -56,7 +58,10 @@ export default function JobDetailPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState("overview");
+  const [selectedTabState, setSelectedTabState] = useState({
+    scopeKey: null,
+    tab: null,
+  });
 
   const [sharedResumesState, setSharedResumesState] = useState({
     scopeKey: null,
@@ -100,9 +105,19 @@ export default function JobDetailPage() {
   const loadError = jobState.key === fetchKey ? jobState.error : "";
   const notFound = jobState.key === fetchKey ? jobState.notFound : false;
 
+  const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
+  const tabScopeKey = `${jobScopeKey}:${normalizedRole}`;
+  const activeWorkspaceTab =
+    selectedTabState.scopeKey === tabScopeKey
+      ? selectedTabState.tab
+      : resolveDefaultJobTab(normalizedRole);
+
+  function setActiveWorkspaceTab(nextTab) {
+    setSelectedTabState({ scopeKey: tabScopeKey, tab: nextTab });
+  }
+
   const writable = canWriteJobs(orgContext);
   const deletable = canDeleteJobs(orgContext);
-  const readOnly = isReadOnlyOrg(orgContext);
 
   useEffect(() => {
     const { consumed, nextState } = consumeOneTimeLocationFlag(
@@ -316,6 +331,7 @@ export default function JobDetailPage() {
                 <Badge variant={job.is_archived ? "neutral" : "success"} dot>
                   {job.is_archived ? "Archived" : "Active"}
                 </Badge>
+                <RoleBadge role={normalizedRole} size="xs" />
               </div>
               <p className="text-xs text-ink-muted tabular-nums">
                 Position <span className="font-mono text-ink-secondary">#{job.id}</span> · Created{" "}
@@ -325,6 +341,17 @@ export default function JobDetailPage() {
 
             {(writable || deletable) && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {writable && normalizedRole === "recruiter" && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setActiveWorkspaceTab("resumes")}
+                  >
+                    <FiUploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+                    Upload resumes
+                  </Button>
+                )}
                 {writable && (
                   <>
                     <Button
@@ -358,6 +385,7 @@ export default function JobDetailPage() {
                     type="button"
                     variant="danger"
                     size="sm"
+                    title="Jobs can be deleted only when 0 resumes are attached and no batches are processing"
                     onClick={() => {
                       setDeleteError("");
                       setDeleteDialogOpen(true);
@@ -458,14 +486,6 @@ export default function JobDetailPage() {
         />
       )}
 
-      {readOnly && !isActiveOrgSuspended && (
-        <GlobalNoticeBanner
-          variant="info"
-          title="Read-only view"
-          message="Your current role can inspect this job posting, while editing, archiving, and deleting are disabled."
-        />
-      )}
-
       {/* Tab 1: Overview & Criteria */}
       <div
         id="job-workspace-panel-overview"
@@ -520,30 +540,26 @@ export default function JobDetailPage() {
 
           <aside className="space-y-4">
             <div
-              className="surface-card p-5 sm:p-6 space-y-5"
+              className="surface-card rounded-[20px] p-5 space-y-4"
               aria-labelledby="job-readiness-heading"
             >
-              <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
                 <h2 id="job-readiness-heading" className="text-sm font-semibold text-ink">
-                  Candidate screening &amp; pipeline readiness
+                  Pipeline
                 </h2>
-                <p className="text-xs text-ink-secondary leading-relaxed">
-                  {sharedResumesLoaded
-                    ? `${sharedResumes.length} candidate ${sharedResumes.length === 1 ? "resume" : "resumes"} uploaded (${completedResumesCount} completed and eligible for hybrid_v2 scoring).`
-                    : "Upload PDF or DOCX resumes and run hybrid_v2 screening to evaluate ranked candidate score breakdowns."}
-                </p>
+                <span className="font-mono text-[11px] text-ink-muted">hybrid_v2</span>
               </div>
 
               {sharedResumesLoaded && (
                 <dl className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-lg bg-surface-subtle/75 px-3 py-2.5">
-                    <dt className="text-[11px] font-semibold text-ink-muted">Uploaded resumes</dt>
+                  <div className="rounded-xl bg-surface-subtle/75 px-3 py-2.5">
+                    <dt className="text-[11px] font-semibold text-ink-muted">Resumes</dt>
                     <dd className="mt-1 text-lg font-bold font-display text-ink tabular-nums">
                       {sharedResumes.length}
                     </dd>
                   </div>
-                  <div className="rounded-lg bg-brand-soft/65 px-3 py-2.5">
-                    <dt className="text-[11px] font-semibold text-brand">Ready to score</dt>
+                  <div className="rounded-xl bg-brand-soft/65 px-3 py-2.5">
+                    <dt className="text-[11px] font-semibold text-brand">Ready</dt>
                     <dd className="mt-1 text-lg font-bold font-display text-brand tabular-nums">
                       {completedResumesCount}
                     </dd>
@@ -561,11 +577,11 @@ export default function JobDetailPage() {
                 >
                   <span className="inline-flex items-center gap-2">
                     <FiCpu className="h-4 w-4" aria-hidden="true" />
-                    Candidate screening &amp; ranking
+                    Screening &amp; ranking
                   </span>
                   {sharedResumesLoaded && (
                     <span className="text-[11px] font-semibold text-white/90 tabular-nums">
-                      {completedResumesCount} eligible
+                      {completedResumesCount}
                     </span>
                   )}
                 </Button>
@@ -578,7 +594,7 @@ export default function JobDetailPage() {
                 >
                   <span className="inline-flex items-center gap-2">
                     <FiUploadCloud className="h-4 w-4 text-brand" aria-hidden="true" />
-                    Upload &amp; manage resumes
+                    Resumes
                   </span>
                   {sharedResumesLoaded && (
                     <span className="text-[11px] font-semibold text-ink-muted tabular-nums">

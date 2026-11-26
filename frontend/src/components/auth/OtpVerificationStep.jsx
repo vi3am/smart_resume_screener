@@ -7,7 +7,7 @@ import Input from "../ui/Input.jsx";
 export default function OtpVerificationStep({
   idPrefix = "otp",
   emailLabel,
-  title = "Check your email",
+  title = "Code sent",
   description,
   code,
   onCodeChange,
@@ -19,7 +19,7 @@ export default function OtpVerificationStep({
   onSubmit,
   onResend,
   onBack,
-  submitLabel = "Verify & continue",
+  submitLabel = "Verify",
   backLabel = "Back",
 }) {
   const inputRef = useRef(null);
@@ -51,23 +51,17 @@ export default function OtpVerificationStep({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      <div className="rounded-2xl border border-line bg-surface-subtle/70 px-4 py-3 text-xs text-ink-secondary leading-relaxed">
+      <div className="rounded-2xl border border-line bg-surface-subtle/70 px-4 py-3 text-xs text-ink-secondary">
         <p className="font-semibold text-ink">{title}</p>
-        <p className="mt-0.5">
-          {description || (
-            <>
-              We sent a 6-digit verification code to{" "}
-              <span className="font-medium text-ink wrap-anywhere">{emailLabel}</span>.
-            </>
-          )}
+        <p className="mt-0.5 leading-relaxed wrap-anywhere">
+          {description || <span className="font-medium text-ink wrap-anywhere">{emailLabel}</span>}
         </p>
       </div>
 
       <Field
         id={inputId}
-        label="6-digit verification code"
+        label="Verification code"
         required
-        helpText="Enter the code from your email (or backend terminal if EMAIL_PROVIDER=console)."
         error={error}
       >
         <Input
@@ -75,13 +69,14 @@ export default function OtpVerificationStep({
           id={inputId}
           name="otp_code"
           type="text"
+          rounded="pill"
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
           required
           leadingIcon={FiKey}
           invalid={Boolean(error)}
-          aria-describedby={error ? `${inputId}-help ${inputId}-error` : `${inputId}-help`}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           value={code}
           onChange={(event) => {
             const digitsOnly = event.target.value.replace(/\D/g, "").slice(0, 6);
@@ -92,18 +87,16 @@ export default function OtpVerificationStep({
         />
       </Field>
 
-      <div className="kd-glow-wrap w-full">
-        <Button
-          type="submit"
-          size="lg"
-          loading={submitting}
-          loadingLabel="Verifying..."
-          className="w-full"
-        >
-          <span>{submitLabel}</span>
-          <FiArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        size="lg"
+        loading={submitting}
+        loadingLabel="Verifying..."
+        className="w-full"
+      >
+        <span>{submitLabel}</span>
+        <FiArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Button>
 
       <div className="flex items-center justify-between gap-2 pt-1 text-xs">
         <button

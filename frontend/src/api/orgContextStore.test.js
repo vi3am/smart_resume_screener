@@ -33,6 +33,7 @@ test("global endpoints never receive X-Organization-ID even when an org is verif
     "/organizations/42/suspend",
     "/organizations/42/reactivate",
     "/organizations/42/status",
+    "/organizations/42/recover-ownership",
   ];
 
   for (const path of globalPaths) {

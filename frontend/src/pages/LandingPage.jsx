@@ -432,7 +432,6 @@ export default function LandingPage() {
 
     resize();
     startPlayback();
-    window.__render = render;
 
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -483,9 +482,6 @@ export default function LandingPage() {
         } else if (typeof reduceMotionQuery.removeListener === "function") {
           reduceMotionQuery.removeListener(handleMotionChange);
         }
-      }
-      if (window.__render === render) {
-        delete window.__render;
       }
     };
   }, []);

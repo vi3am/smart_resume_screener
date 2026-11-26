@@ -6,6 +6,7 @@ import {
   normalizeOrganizationRole,
 } from "../../utils/organizationDomain.js";
 import Button from "../ui/Button.jsx";
+import RoleBadge from "../ui/RoleBadge.jsx";
 
 export default function MembershipLifecycleSection({
   organizationName = "this organization",
@@ -32,22 +33,21 @@ export default function MembershipLifecycleSection({
         <h2 id="org-lifecycle-heading" className="text-base font-bold text-ink">
           Ownership &amp; membership
         </h2>
-        <p className="text-xs text-ink-muted mt-0.5">
-          Manage organization ownership handoff or leave this workspace.
-        </p>
       </div>
 
       {isOwner && (
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-5 border-l-4 border-l-role-owner-border bg-role-owner-soft/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0 space-y-1">
-            <h3 className="text-sm font-semibold text-ink">Transfer ownership</h3>
-            <p className="text-xs text-ink-muted max-w-2xl leading-relaxed">
-              Transfer Owner privileges for {organizationName} to another member.
-              Your role will immediately transition to Admin.
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-ink">Transfer ownership</h3>
+              <RoleBadge role="owner" size="xs" soft labelOverride="Owner action" />
+            </div>
+            <p className="text-xs text-ink-muted max-w-2xl">
+              Assign a new Owner (your role transitions to Admin).
             </p>
             {!membersLoading && transferTargets.length === 0 && (
               <p className="text-xs font-medium text-warning-text pt-0.5">
-                Invite at least one other active member before transferring ownership.
+                Invite another active member first.
               </p>
             )}
           </div>
@@ -67,10 +67,10 @@ export default function MembershipLifecycleSection({
       <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h3 className="text-sm font-semibold text-ink">Leave organization</h3>
-          <p className="text-xs text-ink-muted max-w-2xl leading-relaxed">
+          <p className="text-xs text-ink-muted max-w-2xl">
             {isOwner
-              ? "As the organization owner, you must transfer ownership to another member before leaving this organization."
-              : `Remove your membership from ${organizationName}. You will lose access to its job postings and candidate data unless re-invited.`}
+              ? "Transfer ownership before leaving."
+              : `Remove your membership from ${organizationName}.`}
           </p>
         </div>
 

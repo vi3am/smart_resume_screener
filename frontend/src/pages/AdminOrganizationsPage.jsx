@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FiShield } from "react-icons/fi";
 import CreateOrganizationCard from "../components/admin/CreateOrganizationCard.jsx";
 import OrganizationStatusCard from "../components/admin/OrganizationStatusCard.jsx";
 import OwnershipRecoveryDialog from "../components/admin/OwnershipRecoveryDialog.jsx";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
-import Badge from "../components/ui/Badge.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
 import PageHeader from "../components/ui/PageHeader.jsx";
 import { useAuth } from "../hooks/useAuth.js";
@@ -22,18 +20,16 @@ export default function AdminOrganizationsPage() {
   const { refreshUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryOrgParam = searchParams.get("organizationId");
-  const initialQueryIdCheck = queryOrgParam
+  const queryIdCheck = queryOrgParam
     ? parseOrganizationIdInput(queryOrgParam)
     : { valid: false, organizationId: null };
+  const inspectedOrgId = queryIdCheck.valid ? queryIdCheck.organizationId : null;
 
   const [pendingCreatePayload, setPendingCreatePayload] = useState(null);
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createServerError, setCreateServerError] = useState("");
   const [createdOrganization, setCreatedOrganization] = useState(null);
 
-  const [inspectedOrgId, setInspectedOrgId] = useState(
-    initialQueryIdCheck.valid ? initialQueryIdCheck.organizationId : null,
-  );
   const [statusSeedCounter, setStatusSeedCounter] = useState(0);
   const [inspectReloadNonce, setInspectReloadNonce] = useState(0);
   const inspectKey = inspectedOrgId !== null ? `${inspectedOrgId}:${inspectReloadNonce}` : null;
@@ -79,7 +75,6 @@ export default function AdminOrganizationsPage() {
   function handleInspectOrganization(orgId, { reseedInput = false } = {}) {
     setLifecycleSuccess("");
     setLastRecoveryResult(null);
-    setInspectedOrgId(orgId);
     setInspectReloadNonce((prev) => prev + 1);
     if (reseedInput) {
       setStatusSeedCounter((prev) => prev + 1);
@@ -175,15 +170,7 @@ export default function AdminOrganizationsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Organization governance"
-        description="Provision new organizations directly and inspect, suspend, reactivate, or recover ownership of existing workspaces by Organization ID."
-        badge={
-          <Badge variant="brand" icon={FiShield}>
-            Platform Admin
-          </Badge>
-        }
-      />
+      <PageHeader title="Organization governance" />
 
       {lifecycleSuccess && (
         <GlobalNoticeBanner

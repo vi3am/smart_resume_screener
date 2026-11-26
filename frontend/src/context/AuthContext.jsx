@@ -279,7 +279,11 @@ export function AuthProvider({ children }) {
         skipOrgHeader: true,
         skipAuthRefresh: true,
       });
-      return hydrateFromAccessToken(data.access_token);
+      if (data?.requires_otp) {
+        return mapChallengeResponse(data);
+      }
+      const profile = await hydrateFromAccessToken(data.access_token);
+      return { requiresOtp: false, profile };
     },
     [hydrateFromAccessToken],
   );

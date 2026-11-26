@@ -1,11 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { FiAlertTriangle, FiArrowRight, FiCheck, FiCompass } from "react-icons/fi";
+import { FiAlertTriangle, FiArrowRight, FiCheck, FiCompass, FiShield } from "react-icons/fi";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
 import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
 import PageHeader from "../components/ui/PageHeader.jsx";
-import { resolveSafeRedirectPath } from "../context/authValidation.js";
+import RoleBadge from "../components/ui/RoleBadge.jsx";
+import {
+  consumeOneTimeLocationFlag,
+  resolveSafeRedirectPath,
+} from "../context/authValidation.js";
+import { useAuth } from "../hooks/useAuth.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 
 function getOrgMonogram(name) {
@@ -14,6 +19,7 @@ function getOrgMonogram(name) {
 }
 
 export default function SelectOrganizationPage() {
+  const { isPlatformAdmin } = useAuth();
   const {
     organizations,
     hasOrganizations,
@@ -31,6 +37,17 @@ export default function SelectOrganizationPage() {
       ? "Your organization memberships have been updated. Select a workspace below to open it."
       : "";
   const [notice, setNotice] = useState(initialNotice);
+
+  useEffect(() => {
+    const accepted = consumeOneTimeLocationFlag(location.state, "invitationAccepted");
+    const refreshed = consumeOneTimeLocationFlag(accepted.nextState, "membershipRefreshed");
+    if (accepted.consumed || refreshed.consumed) {
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: refreshed.nextState,
+      });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   if (!hasOrganizations) {
     return <Navigate to="/onboarding" replace />;
@@ -53,12 +70,19 @@ export default function SelectOrganizationPage() {
     <div className="space-y-6">
       <PageHeader
         title="Select an organization"
-        description="Choose the organization workspace you want to open for this session. You can switch workspaces anytime from the sidebar."
         action={
-          <Button as={Link} to="/onboarding" variant="secondary" size="sm">
-            <FiCompass className="h-4 w-4" aria-hidden="true" />
-            Join or request workspace
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isPlatformAdmin && (
+              <Button as={Link} to="/admin" variant="secondary" size="sm">
+                <FiShield className="h-4 w-4" aria-hidden="true" />
+                Open Control Plane
+              </Button>
+            )}
+            <Button as={Link} to="/onboarding" variant="secondary" size="sm">
+              <FiCompass className="h-4 w-4" aria-hidden="true" />
+              Join or request workspace
+            </Button>
+          </div>
         }
       />
 
@@ -108,14 +132,9 @@ export default function SelectOrganizationPage() {
                       {org.name}
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                      <span className="font-medium text-ink-secondary capitalize">
-                        {org.role}
-                      </span>
+                      <RoleBadge role={org.role} size="xs" />
                       {isSelected && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-brand">Active session</span>
-                        </>
+                        <span className="font-semibold text-brand">Active</span>
                       )}
                       {suspensionDetail && <Badge variant="warning" dot>Suspended</Badge>}
                     </span>

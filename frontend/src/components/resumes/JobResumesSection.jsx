@@ -286,20 +286,15 @@ export default function JobResumesSection({
         className={hidden ? "hidden" : "space-y-5"}
         aria-labelledby="job-resumes-section-heading"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="job-resumes-section-heading" className="text-base font-bold text-ink">
-              Candidate resumes &amp; extraction batches
-            </h2>
-            {resumesState.loadedOnce && !loadError && (
-              <span className="text-xs font-medium text-ink-muted tabular-nums">
-                · {resumes.length} total
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-ink-muted">
-            Upload PDF or DOCX resumes, inspect extracted text, and review parsed skills.
-          </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="job-resumes-section-heading" className="text-base font-bold text-ink">
+            Resumes
+          </h2>
+          {resumesState.loadedOnce && !loadError && (
+            <span className="text-xs font-medium text-ink-muted tabular-nums">
+              · {resumes.length}
+            </span>
+          )}
         </div>
 
         {resumeNotice && (

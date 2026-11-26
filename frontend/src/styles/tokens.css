@@ -26,17 +26,17 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
 
-  /* Neutral palette — Kindred Monochrome & Warm Off-White (#f7f7f5 / #111111) */
+  /* Neutral palette — Crisp Architectural Surface (#f4f5f6 / #ffffff / #111111) */
   --raw-white: #ffffff;
   --raw-slate-25: #ffffff;
-  --raw-slate-50: #fafaf8;
-  --raw-slate-100: #f7f7f5;
-  --raw-slate-150: #efefec;
-  --raw-slate-200: #e6e6e1;
-  --raw-slate-300: #d4d4ce;
-  --raw-slate-500: #8a8a85;
-  --raw-slate-550: #6b6b66;
-  --raw-slate-600: #7b7b7b;
+  --raw-slate-50: #f8f9fa;
+  --raw-slate-100: #f4f5f6;
+  --raw-slate-150: #eef0f2;
+  --raw-slate-200: #e6e8ec;
+  --raw-slate-300: #d4d7dd;
+  --raw-slate-500: #8a8e96;
+  --raw-slate-550: #6b6f76;
+  --raw-slate-600: #73777f;
   --raw-slate-700: #3a3a3a;
   --raw-slate-900: #111111;
 
@@ -149,9 +149,39 @@
   --srs-danger-bg: var(--raw-red-50);
   --srs-danger-border: var(--raw-red-200);
 
-  --srs-info-text: var(--raw-blue-800);
-  --srs-info-bg: var(--raw-blue-50);
-  --srs-info-border: var(--raw-blue-200);
+  --srs-info-text: #3a3a3a;
+  --srs-info-bg: #f5f5f2;
+  --srs-info-border: #d4d4ce;
+
+  /* Role semantic accents — strict 4-color system (Obsidian / Emerald / Neutral / Canvas) */
+  --srs-role-owner-bg: #111111;
+  --srs-role-owner-text: #ffffff;
+  --srs-role-owner-border: #111111;
+  --srs-role-owner-soft: #f0f0ec;
+  --srs-role-owner-soft-text: #111111;
+  --srs-role-owner-dot: #059669;
+
+  --srs-role-admin-bg: #ffffff;
+  --srs-role-admin-text: #111111;
+  --srs-role-admin-border: #d4d4ce;
+  --srs-role-admin-dot: #52524e;
+
+  --srs-role-recruiter-bg: #ecfdf5;
+  --srs-role-recruiter-text: #065f46;
+  --srs-role-recruiter-border: #a7f3d0;
+  --srs-role-recruiter-dot: #059669;
+
+  --srs-role-viewer-bg: #f0f0ec;
+  --srs-role-viewer-text: #52524e;
+  --srs-role-viewer-border: #d4d4ce;
+  --srs-role-viewer-dot: #8a8a85;
+
+  --srs-role-platform-bg: #111111;
+  --srs-role-platform-text: #ffffff;
+  --srs-role-platform-border: #111111;
+  --srs-role-platform-soft: #f0f0ec;
+  --srs-role-platform-soft-text: #111111;
+  --srs-role-platform-dot: #059669;
 
   /* Borders & focus indicators
    * --srs-border-control (#8b95a5) yields 3.01:1 on #ffffff (WCAG 1.4.11 >= 3:1).
@@ -177,8 +207,8 @@
   /* Card */
   --card-bg: var(--srs-surface);
   --card-border: var(--srs-border);
-  --card-radius: var(--radius-lg);
-  --card-shadow: var(--shadow-xs);
+  --card-radius: 22px;
+  --card-shadow: 0 2px 10px -2px rgba(17, 17, 17, 0.04), 0 1px 2px rgba(17, 17, 17, 0.02);
 
   /* Data table */
   --table-font-size: var(--text-sm);

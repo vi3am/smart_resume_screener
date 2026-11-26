@@ -6,7 +6,9 @@ import {
   resolvePostAuthDestination,
   resolveSafeRedirectPath,
   shouldRedirectAuthenticatedAuthRoute,
+  validateEmailOnly,
   validateLoginFields,
+  validateOtpCode,
   validateRegistrationFields,
 } from "./authValidation.js";
 
@@ -164,5 +166,18 @@ test("buildPostRegisterNavigationState and consumeOneTimeLocationFlag preserve a
   assert.deepEqual(inviteRead, {
     consumed: true,
     nextState: { invitationToken: "tok_123" },
+  });
+});
+
+test("validateEmailOnly and validateOtpCode validate OTP inputs", () => {
+  assert.equal(validateEmailOnly({ email: "invalid" }).valid, false);
+  assert.equal(validateEmailOnly({ email: " recruiter@example.com " }).valid, true);
+
+  assert.equal(validateOtpCode("12345").valid, false);
+  assert.equal(validateOtpCode("abcdef").valid, false);
+  assert.deepEqual(validateOtpCode(" 482910 "), {
+    valid: true,
+    cleanedCode: "482910",
+    errorMessage: "",
   });
 });

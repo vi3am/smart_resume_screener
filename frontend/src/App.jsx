@@ -10,6 +10,7 @@ import { useAuth } from "./hooks/useAuth.js";
 import { useOrganization } from "./hooks/useOrganization.js";
 import AdminOrganizationRequestsPage from "./pages/AdminOrganizationRequestsPage.jsx";
 import AdminOrganizationsPage from "./pages/AdminOrganizationsPage.jsx";
+import AccountSecurityPage from "./pages/AccountSecurityPage.jsx";
 import InvitationAcceptPage from "./pages/InvitationAcceptPage.jsx";
 import JobDetailPage from "./pages/JobDetailPage.jsx";
 import JobFormPage from "./pages/JobFormPage.jsx";
@@ -69,6 +70,7 @@ export default function App() {
           {/* Global authenticated routes (accessible to zero-org users) */}
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route path="/select-organization" element={<SelectOrganizationPage />} />
+          <Route path="/security" element={<AccountSecurityPage />} />
 
           {/* Organization-scoped routes (require explicitly selected, verified org) */}
           <Route element={<OrgRequiredRoute />}>

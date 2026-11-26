@@ -25,7 +25,16 @@ export default function OrganizationDialogFrame({
   const descriptionId = useId();
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const busyRef = useRef(busy);
+  const onCloseRef = useRef(onClose);
+  const initialFocusRefLatest = useRef(initialFocusRef);
   const Icon = icon;
+
+  useEffect(() => {
+    busyRef.current = busy;
+    onCloseRef.current = onClose;
+    initialFocusRefLatest.current = initialFocusRef;
+  });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -34,14 +43,14 @@ export default function OrganizationDialogFrame({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const focusTarget = initialFocusRef?.current ?? closeButtonRef.current;
+    const focusTarget = initialFocusRefLatest.current?.current ?? closeButtonRef.current;
     focusTarget?.focus();
 
     function handleKeyDown(event) {
       if (event.key === "Escape") {
-        if (!busy) {
+        if (!busyRef.current) {
           event.preventDefault();
-          onClose?.();
+          onCloseRef.current?.();
         }
         return;
       }
@@ -76,7 +85,7 @@ export default function OrganizationDialogFrame({
         previouslyFocused.focus();
       }
     };
-  }, [open, busy, initialFocusRef, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

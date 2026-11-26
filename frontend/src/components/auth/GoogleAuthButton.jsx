@@ -4,6 +4,12 @@ import Button from "../ui/Button.jsx";
 
 const GOOGLE_GSI_SRC = "https://accounts.google.com/gsi/client";
 
+function generateOAuthState() {
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 let cachedConfigPromise = null;
 let gsiScriptPromise = null;
 
@@ -31,20 +37,25 @@ function ensureGoogleIdentityScript() {
   gsiScriptPromise = new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[src="${GOOGLE_GSI_SRC}"]`);
     if (existing) {
-      if (window.google?.accounts?.oauth2?.initCodeClient) {
+      if (existing.dataset.loadFailed === "true") {
+        existing.remove();
+      } else if (window.google?.accounts?.oauth2?.initCodeClient) {
         resolve();
         return;
+      } else {
+        existing.addEventListener("load", () => resolve(), { once: true });
+        existing.addEventListener(
+          "error",
+          () => {
+            existing.dataset.loadFailed = "true";
+            existing.remove();
+            gsiScriptPromise = null;
+            reject(new Error("Failed to load Google Sign-In script"));
+          },
+          { once: true },
+        );
+        return;
       }
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener(
-        "error",
-        () => {
-          gsiScriptPromise = null;
-          reject(new Error("Failed to load Google Sign-In script"));
-        },
-        { once: true },
-      );
-      return;
     }
 
     const script = document.createElement("script");
@@ -53,6 +64,8 @@ function ensureGoogleIdentityScript() {
     script.defer = true;
     script.onload = () => resolve();
     script.onerror = () => {
+      script.dataset.loadFailed = "true";
+      script.remove();
       gsiScriptPromise = null;
       reject(new Error("Failed to load Google Sign-In script"));
     };
@@ -144,10 +157,12 @@ export default function GoogleAuthButton({
         throw new Error("Google Sign-In client is unavailable.");
       }
 
+      const expectedState = generateOAuthState();
       const codeClient = initCodeClient({
         client_id: config.clientId,
         scope: "openid email profile",
         ux_mode: "popup",
+        state: expectedState,
         callback: (response) => {
           if (mountedRef.current) {
             setLaunchingPopup(false);
@@ -156,6 +171,10 @@ export default function GoogleAuthButton({
             onError?.(
               response.error_description || "Google authentication was cancelled or failed.",
             );
+            return;
+          }
+          if (response?.state !== expectedState) {
+            onError?.("Google authentication state mismatch. Please try again.");
             return;
           }
           if (!response?.code) {
@@ -204,8 +223,7 @@ export default function GoogleAuthButton({
       </Button>
       {!config.loading && !config.googleEnabled && (
         <p className="text-[11px] text-center text-ink-muted leading-snug">
-          Set <span className="font-mono">GOOGLE_CLIENT_ID</span> and{" "}
-          <span className="font-mono">GOOGLE_CLIENT_SECRET</span> on the backend to enable Google OAuth.
+          Google sign-in is not configured in this environment.
         </p>
       )}
     </div>

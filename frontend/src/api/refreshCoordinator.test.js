@@ -88,13 +88,24 @@ test("single-flight refresh failure notifies onFailure once and rejects all conc
   assert.equal(coordinator.isRefreshing(), false);
 });
 
-test("isAuthLifecyclePath blocks 401 refresh loops on auth endpoints but allows /auth/me", () => {
+test("isAuthLifecyclePath blocks 401 refresh loops on auth endpoints but allows /auth/me and /auth/security", () => {
+  assert.equal(isAuthLifecyclePath("/auth/config"), true);
   assert.equal(isAuthLifecyclePath("/auth/login"), true);
+  assert.equal(isAuthLifecyclePath("/auth/login/verify-otp"), true);
+  assert.equal(isAuthLifecyclePath("/auth/login/resend-otp"), true);
   assert.equal(isAuthLifecyclePath("/auth/register"), true);
+  assert.equal(isAuthLifecyclePath("/auth/register/start"), true);
+  assert.equal(isAuthLifecyclePath("/auth/register/verify"), true);
+  assert.equal(isAuthLifecyclePath("/auth/register/resend"), true);
+  assert.equal(isAuthLifecyclePath("/auth/google"), true);
+  assert.equal(isAuthLifecyclePath("/auth/otp/request"), true);
+  assert.equal(isAuthLifecyclePath("/auth/otp/verify"), true);
   assert.equal(isAuthLifecyclePath("/auth/refresh"), true);
   assert.equal(isAuthLifecyclePath("/auth/logout"), true);
   assert.equal(isAuthLifecyclePath("/api/auth/refresh?retry=1"), true);
   assert.equal(isAuthLifecyclePath("/auth/me"), false);
+  assert.equal(isAuthLifecyclePath("/auth/security"), false);
+  assert.equal(isAuthLifecyclePath("/auth/2fa/enable/request"), false);
   assert.equal(isAuthLifecyclePath("/jobs/"), false);
 });
 

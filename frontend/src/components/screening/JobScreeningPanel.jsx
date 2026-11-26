@@ -13,6 +13,7 @@ import {
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
+import RoleBadge from "../ui/RoleBadge.jsx";
 
 export default function JobScreeningPanel({
   jobTitle,
@@ -113,7 +114,7 @@ export default function JobScreeningPanel({
           </div>
 
           <p className="text-[11px] text-ink-muted">
-            Advisory match score for human review — not an automated hiring decision.
+            Advisory score · Human review required.
           </p>
         </div>
 
@@ -134,10 +135,10 @@ export default function JobScreeningPanel({
               )}
               {hasExistingRun || staleness.isStale ? "Re-run screening" : "Run screening"}
             </Button>
+          ) : isSuspended ? (
+            <Badge variant="neutral">Suspended</Badge>
           ) : (
-            <Badge variant="neutral">
-              {isSuspended ? "Suspended" : "Read-only"}
-            </Badge>
+            <RoleBadge role="viewer" size="xs" labelOverride="Review only" />
           )}
         </div>
       </div>
@@ -189,8 +190,21 @@ export default function JobScreeningPanel({
         <GlobalNoticeBanner
           variant="warning"
           title="Results outdated"
-          message={staleness.reason}
+          message={
+            canRunScreening
+              ? staleness.reason
+              : `${staleness.reason} A recruiter, admin, or owner must re-run screening to refresh these scores.`
+          }
         />
+      )}
+
+      {!hasExistingRun && !staleness.isStale && !noEligibleResumes && !canRunScreening && !isSuspended && !running && (
+        <div className="rounded-lg border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-xs text-ink-secondary flex items-center gap-2">
+          <FiInfo className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
+          <p>
+            Waiting for a recruiter to run screening.
+          </p>
+        </div>
       )}
 
       {noEligibleResumes && !running && (
@@ -198,7 +212,9 @@ export default function JobScreeningPanel({
           <FiInfo className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
           <p>
             {totalResumesCount === 0
-              ? "Upload a PDF or DOCX resume to start."
+              ? (canRunScreening
+                ? "Upload a PDF or DOCX resume to start."
+                : "No processed resumes yet.")
               : "Waiting for resumes to finish processing."}
           </p>
         </div>
