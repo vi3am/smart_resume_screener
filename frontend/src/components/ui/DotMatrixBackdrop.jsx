@@ -162,6 +162,9 @@ export default function DotMatrixBackdrop({ className = "" }) {
     const startPlayback = () => {
       if (destroyed) return;
       window.cancelAnimationFrame(rafId);
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
       if (reduceMotionQuery && reduceMotionQuery.matches) {
         render(0);
       } else {
@@ -183,7 +186,14 @@ export default function DotMatrixBackdrop({ className = "" }) {
       startPlayback();
     };
 
+    const handleVisibilityChange = () => {
+      startPlayback();
+    };
+
     window.addEventListener("resize", handleResize);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
     if (reduceMotionQuery) {
       if (typeof reduceMotionQuery.addEventListener === "function") {
         reduceMotionQuery.addEventListener("change", handleMotionChange);
@@ -196,6 +206,9 @@ export default function DotMatrixBackdrop({ className = "" }) {
       destroyed = true;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
       if (reduceMotionQuery) {
         if (typeof reduceMotionQuery.removeEventListener === "function") {
           reduceMotionQuery.removeEventListener("change", handleMotionChange);

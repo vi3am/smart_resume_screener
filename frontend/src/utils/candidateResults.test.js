@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { filterScoredCandidates, shortlistToCsv } from "./candidateResults.js";
+import { filterScoredCandidates } from "./candidateResults.js";
 
 const candidates = [
   {
@@ -36,15 +36,4 @@ test("candidate filters search names, filenames, and skills with a score floor",
   assert.deepEqual(filterScoredCandidates(candidates, "python", "50"), [candidates[0]]);
   assert.deepEqual(filterScoredCandidates(candidates, "SAM", "0"), [candidates[1]]);
   assert.deepEqual(filterScoredCandidates(candidates, "", "75"), [candidates[0]]);
-});
-
-test("shortlist CSV contains only selected candidates and escapes CSV formulas", () => {
-  const shortlisted = [{ ...candidates[0], candidate_name: "=IMPORTDATA()" }];
-  const csv = shortlistToCsv(shortlisted);
-  const rows = csv.split("\r\n");
-
-  assert.equal(rows.length, 2);
-  assert.match(rows[1], /"'=IMPORTDATA\(\)"/);
-  assert.match(rows[1], /"Python; SQL"/);
-  assert.doesNotMatch(csv, /Sam Lee/);
 });

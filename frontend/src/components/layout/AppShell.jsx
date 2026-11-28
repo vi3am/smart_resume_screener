@@ -4,13 +4,10 @@ import {
   FiBriefcase,
   FiCompass,
   FiGrid,
-  FiInbox,
   FiLayers,
   FiLock,
   FiLogOut,
   FiMenu,
-  FiShield,
-  FiSliders,
   FiUsers,
   FiX,
 } from "react-icons/fi";
@@ -30,9 +27,6 @@ const ROUTE_TITLES = [
   { prefix: "/select-organization", label: "Select organization" },
   { prefix: "/security", label: "Account security" },
   { prefix: "/invitations", label: "Organization invitation" },
-  { prefix: "/admin/requests", label: "Organization requests" },
-  { prefix: "/admin/organizations", label: "Organization governance" },
-  { prefix: "/admin", label: "Platform administration" },
 ];
 
 const FOCUSABLE_SELECTOR = [
@@ -108,7 +102,7 @@ function SidebarNavItem({ to, icon, label, badge, end = false, onNavigate }) {
 }
 
 export default function AppShell({ children }) {
-  const { user, isPlatformAdmin, logout, authNotice, clearAuthNotice } = useAuth();
+  const { user, logout, authNotice, clearAuthNotice } = useAuth();
   const {
     hasOrganizations,
     activeOrganization,
@@ -132,7 +126,6 @@ export default function AppShell({ children }) {
   const pageTitle = resolvePageTitle(location.pathname);
   const roleExperience = resolveRoleExperience({
     activeRole,
-    isPlatformAdmin,
     hasOrganizations,
     activeOrganization,
     isActiveOrgSuspended,
@@ -224,55 +217,16 @@ export default function AppShell({ children }) {
     }
   }
 
-  function renderAdminNavGroup(idPrefix, isMobile) {
-    if (!isPlatformAdmin) return null;
-    const adminHeadingId = `${idPrefix}-nav-admin`;
-    return (
-      <div role="group" aria-labelledby={adminHeadingId}>
-        <p
-          id={adminHeadingId}
-          className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
-        >
-          Control Plane
-        </p>
-        <ul className="space-y-0.5">
-          <SidebarNavItem
-            to="/admin"
-            icon={FiShield}
-            label="Console"
-            end
-            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-          />
-          <SidebarNavItem
-            to="/admin/requests"
-            icon={FiInbox}
-            label="Requests"
-            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-          />
-          <SidebarNavItem
-            to="/admin/organizations"
-            icon={FiSliders}
-            label="Governance"
-            onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-          />
-        </ul>
-      </div>
-    );
-  }
-
   function renderSidebarContent(idPrefix) {
     const isMobile = idPrefix === "mobile";
     const workspaceHeadingId = `${idPrefix}-nav-workspace`;
     const accessHeadingId = `${idPrefix}-nav-access`;
     const supportHeadingId = `${idPrefix}-nav-support`;
-    const brandDestination =
-      mode === "platform_admin"
-        ? "/admin"
-        : activeOrganization
-          ? "/workspace"
-          : hasOrganizations
-            ? "/select-organization"
-            : "/onboarding";
+    const brandDestination = activeOrganization
+      ? "/workspace"
+      : hasOrganizations
+        ? "/select-organization"
+        : "/onboarding";
 
     return (
       <div className="flex h-full flex-col bg-white overflow-hidden">
@@ -304,7 +258,6 @@ export default function AppShell({ children }) {
           <div className="px-3.5 pt-3.5 pb-2">
             <OrganizationSwitcher
               idPrefix={idPrefix}
-              hideEmptyCard={mode === "platform_admin"}
               onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
             />
           </div>
@@ -314,8 +267,6 @@ export default function AppShell({ children }) {
           className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 space-y-5"
           aria-label="Primary navigation"
         >
-          {mode === "platform_admin" && renderAdminNavGroup(idPrefix, isMobile)}
-
           {activeOrganization && (
             <div role="group" aria-labelledby={workspaceHeadingId}>
               <p
@@ -349,38 +300,30 @@ export default function AppShell({ children }) {
             </div>
           )}
 
-          {(hasOrganizations || mode !== "platform_admin") && (
-            <div role="group" aria-labelledby={accessHeadingId}>
-              <p
-                id={accessHeadingId}
-                className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
-              >
-                {mode === "onboarding" ? "Access" : "Workspaces"}
-              </p>
-              <ul className="space-y-0.5">
-                {hasOrganizations && (
-                  <SidebarNavItem
-                    to="/select-organization"
-                    icon={FiLayers}
-                    label="Organizations"
-                    onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
-                  />
-                )}
+          <div role="group" aria-labelledby={accessHeadingId}>
+            <p
+              id={accessHeadingId}
+              className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted/80"
+            >
+              {mode === "onboarding" ? "Access" : "Workspaces"}
+            </p>
+            <ul className="space-y-0.5">
+              {hasOrganizations && (
                 <SidebarNavItem
-                  to="/onboarding"
-                  icon={FiCompass}
-                  label="Onboarding"
+                  to="/select-organization"
+                  icon={FiLayers}
+                  label="Organizations"
                   onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
                 />
-              </ul>
-            </div>
-          )}
-
-          {mode !== "platform_admin" && isPlatformAdmin && (
-            <div className="pt-2 border-t border-line">
-              {renderAdminNavGroup(idPrefix, isMobile)}
-            </div>
-          )}
+              )}
+              <SidebarNavItem
+                to="/onboarding"
+                icon={FiCompass}
+                label="Onboarding"
+                onNavigate={isMobile ? handleNavigateFromSidebar : undefined}
+              />
+            </ul>
+          </div>
 
           <div role="group" aria-labelledby={supportHeadingId}>
             <p

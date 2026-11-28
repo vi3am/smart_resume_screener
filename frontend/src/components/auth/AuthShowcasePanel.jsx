@@ -196,7 +196,12 @@ export default function AuthShowcasePanel({ variant = "login" }) {
       </div>
 
       {/* Central Visual Stage */}
-      <div className="my-auto flex items-center justify-center py-6">
+      <div
+        id={`showcase-panel-${currentSlide.id}`}
+        role="tabpanel"
+        aria-labelledby={`showcase-tab-${currentSlide.id}`}
+        className="my-auto flex items-center justify-center py-6"
+      >
         <CleanProductPreview slide={currentSlide} />
       </div>
 
@@ -205,24 +210,45 @@ export default function AuthShowcasePanel({ variant = "login" }) {
         <div
           role="tablist"
           aria-label="Workspace highlights"
-          className="mb-4 flex items-center justify-center gap-1.5"
+          className="mb-3 flex items-center justify-center"
         >
           {SHOWCASE_SLIDES.map((slide, index) => {
             const isSelected = activeSlide === index;
             return (
               <button
                 key={slide.id}
+                id={`showcase-tab-${index}`}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
+                aria-controls={`showcase-panel-${slide.id}`}
                 aria-label={slide.label}
+                tabIndex={isSelected ? 0 : -1}
                 onClick={() => setActiveSlide(index)}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
-                  isSelected
-                    ? "w-6 bg-[#111111]"
-                    : "w-1.5 bg-[#d4d4ce] hover:bg-[#8a8a85]"
-                }`}
-              />
+                onKeyDown={(event) => {
+                  const total = SHOWCASE_SLIDES.length;
+                  let next = null;
+                  if (event.key === "ArrowRight") next = (index + 1) % total;
+                  else if (event.key === "ArrowLeft") next = (index - 1 + total) % total;
+                  else if (event.key === "Home") next = 0;
+                  else if (event.key === "End") next = total - 1;
+                  if (next !== null) {
+                    event.preventDefault();
+                    setActiveSlide(next);
+                    document.getElementById(`showcase-tab-${next}`)?.focus();
+                  }
+                }}
+                className="min-h-6 min-w-6 inline-flex items-center justify-center px-1"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    isSelected
+                      ? "w-6 bg-[#111111]"
+                      : "w-1.5 bg-[#d4d4ce] hover:bg-[#8a8a85]"
+                  }`}
+                />
+              </button>
             );
           })}
         </div>

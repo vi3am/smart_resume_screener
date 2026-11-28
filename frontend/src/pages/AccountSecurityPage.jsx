@@ -52,6 +52,7 @@ export default function AccountSecurityPage() {
   const [verifyingEnable, setVerifyingEnable] = useState(false);
 
   const [disablePassword, setDisablePassword] = useState("");
+  const [disablePasswordError, setDisablePasswordError] = useState("");
   const [showDisablePassword, setShowDisablePassword] = useState(false);
   const [disableChallenge, setDisableChallenge] = useState(null);
   const [disableOtpCode, setDisableOtpCode] = useState("");
@@ -156,8 +157,9 @@ export default function AccountSecurityPage() {
     if (!security || !security.has_password) return;
 
     setActionError("");
+    setDisablePasswordError("");
     if (!disablePassword) {
-      setActionError("Enter your current password to disable two-factor authentication.");
+      setDisablePasswordError("Enter your current password to disable two-factor authentication.");
       return;
     }
 
@@ -168,13 +170,14 @@ export default function AccountSecurityPage() {
       });
       setSecurity(updated);
       setDisablePassword("");
+      setDisablePasswordError("");
       setDisableChallenge(null);
       setDisableOtpCode("");
       setDisableOtpError("");
       toast.success("Email two-factor authentication disabled.");
     } catch (error) {
       const parsed = extractApiError(error, "Unable to disable two-factor authentication.");
-      setActionError(parsed.message);
+      setDisablePasswordError(parsed.message);
     } finally {
       setDisabling(false);
     }
@@ -355,7 +358,7 @@ export default function AccountSecurityPage() {
                   )}
                 </div>
                 <p className="text-xs text-ink-muted mt-1 leading-relaxed">
-                  When enabled, signing in with your password requires a 6-digit one-time code sent
+                  When enabled, signing in with your password or Google account requires a 6-digit one-time code sent
                   to your verified email address.
                 </p>
               </div>
@@ -369,6 +372,7 @@ export default function AccountSecurityPage() {
                     id="disable-2fa-password"
                     label="Confirm current password"
                     required
+                    error={disablePasswordError}
                     helpText="Enter your account password to turn off email 2FA."
                   >
                     <Input
@@ -378,8 +382,15 @@ export default function AccountSecurityPage() {
                       autoComplete="current-password"
                       required
                       leadingIcon={FiLock}
+                      invalid={Boolean(disablePasswordError)}
+                      aria-describedby={
+                        disablePasswordError ? "disable-2fa-password-error" : "disable-2fa-password-help"
+                      }
                       value={disablePassword}
-                      onChange={(e) => setDisablePassword(e.target.value)}
+                      onChange={(e) => {
+                        setDisablePassword(e.target.value);
+                        if (disablePasswordError) setDisablePasswordError("");
+                      }}
                       placeholder="Current password"
                       trailingAction={
                         <button

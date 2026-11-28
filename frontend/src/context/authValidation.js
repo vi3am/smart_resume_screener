@@ -131,7 +131,6 @@ export function resolvePostAuthDestination(profile, fromLocation, savedOrgId) {
   const matchedOrg = resolveSelectedOrganization(memberships, savedOrgId);
   if (matchedOrg) return "/workspace";
   if (memberships.length > 0) return "/select-organization";
-  if (profile?.is_platform_admin === true) return "/admin";
   return "/onboarding";
 }
 

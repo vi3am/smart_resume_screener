@@ -128,37 +128,6 @@ export function OrganizationProvider({ children }) {
     setIsSwitching(false);
   }, [currentUserId]);
 
-  const markOrganizationSuspended = useCallback(
-    (organizationId, detail = "Organization is suspended") => {
-      if (!sessionScopeKey) return;
-      const normalized = normalizeOrgId(organizationId);
-      if (!normalized) return;
-      setSuspendedBySession((prev) => ({
-        [sessionScopeKey]: {
-          ...(prev[sessionScopeKey] ?? {}),
-          [normalized]: detail,
-        },
-      }));
-    },
-    [sessionScopeKey],
-  );
-
-  const clearOrganizationSuspension = useCallback(
-    (organizationId) => {
-      if (!sessionScopeKey) return;
-      const normalized = normalizeOrgId(organizationId);
-      if (!normalized) return;
-      setSuspendedBySession((prev) => {
-        const sessionMap = prev[sessionScopeKey];
-        if (!sessionMap || !(normalized in sessionMap)) return prev;
-        const nextSessionMap = { ...sessionMap };
-        delete nextSessionMap[normalized];
-        return { [sessionScopeKey]: nextSessionMap };
-      });
-    },
-    [sessionScopeKey],
-  );
-
   const suspendedOrganizations = useMemo(
     () => (sessionScopeKey ? suspendedBySession[sessionScopeKey] ?? {} : {}),
     [sessionScopeKey, suspendedBySession],
@@ -182,8 +151,6 @@ export function OrganizationProvider({ children }) {
       activeSuspensionReason,
       selectOrganization,
       clearOrganizationSelection,
-      markOrganizationSuspended,
-      clearOrganizationSuspension,
       refreshOrganizations: refreshUser,
     }),
     [
@@ -195,8 +162,6 @@ export function OrganizationProvider({ children }) {
       activeSuspensionReason,
       selectOrganization,
       clearOrganizationSelection,
-      markOrganizationSuspended,
-      clearOrganizationSuspension,
       refreshUser,
     ],
   );

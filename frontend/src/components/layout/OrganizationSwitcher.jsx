@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiAlertTriangle, FiBriefcase, FiChevronDown, FiCompass } from "react-icons/fi";
 import { useOrganization } from "../../hooks/useOrganization.js";
 import { getRoleLabel } from "../../utils/organizationDomain.js";
@@ -13,7 +13,6 @@ function getMonogram(name) {
 
 export default function OrganizationSwitcher({
   idPrefix = "sidebar",
-  hideEmptyCard = false,
   onNavigate,
 }) {
   const {
@@ -26,12 +25,10 @@ export default function OrganizationSwitcher({
     selectOrganization,
     clearOrganizationSelection,
   } = useOrganization();
+  const location = useLocation();
   const navigate = useNavigate();
 
   if (!hasOrganizations) {
-    if (hideEmptyCard) {
-      return null;
-    }
     return (
       <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-3 space-y-2">
         <div className="flex items-center gap-2 text-ink">
@@ -70,6 +67,12 @@ export default function OrganizationSwitcher({
 
     const ok = selectOrganization(nextId);
     if (ok) {
+      if (
+        location.pathname !== "/jobs/new"
+        && /^\/jobs\/[^/]+(?:\/edit)?\/?$/.test(location.pathname)
+      ) {
+        navigate("/jobs");
+      }
       onNavigate?.();
     }
   }

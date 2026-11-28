@@ -21,7 +21,6 @@ let EmptyState;
 let RiveIllustration;
 let SelectOrganizationPage;
 let OnboardingPage;
-let PlatformAdminLandingPage;
 let AuthSplitLayout;
 let AuthShowcasePanel;
 let Input;
@@ -105,7 +104,6 @@ before(async () => {
     riveIllustrationMod,
     selectOrgMod,
     onboardingMod,
-    platformLandingMod,
     authSplitMod,
     authShowcaseMod,
     inputMod,
@@ -122,7 +120,6 @@ before(async () => {
     viteServer.ssrLoadModule("/src/components/ui/RiveIllustration.jsx"),
     viteServer.ssrLoadModule("/src/pages/SelectOrganizationPage.jsx"),
     viteServer.ssrLoadModule("/src/pages/OnboardingPage.jsx"),
-    viteServer.ssrLoadModule("/src/pages/PlatformAdminLandingPage.jsx"),
     viteServer.ssrLoadModule("/src/components/layout/AuthSplitLayout.jsx"),
     viteServer.ssrLoadModule("/src/components/auth/AuthShowcasePanel.jsx"),
     viteServer.ssrLoadModule("/src/components/ui/Input.jsx"),
@@ -143,7 +140,6 @@ before(async () => {
   RiveIllustration = riveIllustrationMod.default;
   SelectOrganizationPage = selectOrgMod.default;
   OnboardingPage = onboardingMod.default;
-  PlatformAdminLandingPage = platformLandingMod.default;
   AuthSplitLayout = authSplitMod.default;
   AuthShowcasePanel = authShowcaseMod.default;
   Input = inputMod.default;
@@ -153,13 +149,12 @@ after(async () => {
   await viteServer?.close();
 });
 
-test("RoleBadge renders all 5 active roles and onboarding fallback cleanly", () => {
+test("RoleBadge renders all 4 active workspace roles and onboarding fallback cleanly", () => {
   for (const [roleKey, expectedLabel] of [
     ["owner", "Owner"],
     ["admin", "Admin"],
     ["recruiter", "Recruiter"],
     ["viewer", "Viewer"],
-    ["platform_admin", "Platform Admin"],
     ["onboarding", "Onboarding"],
   ]) {
     const html = renderToStaticMarkup(React.createElement(RoleBadge, { role: roleKey }));
@@ -167,7 +162,7 @@ test("RoleBadge renders all 5 active roles and onboarding fallback cleanly", () 
   }
 });
 
-test("AppShell renders decluttered role-tailored sidebar labels without removed status pills", () => {
+test("AppShell renders decluttered role-tailored sidebar labels without frontend admin routes", () => {
   const recruiterHtml = renderWithProviders(
     React.createElement(AppShell, null, React.createElement("div", null, "Content")),
     {
@@ -178,7 +173,7 @@ test("AppShell renders decluttered role-tailored sidebar labels without removed 
   assert.match(recruiterHtml, /Hiring/);
   assert.match(recruiterHtml, /Dashboard/);
   assert.match(recruiterHtml, /Directory/);
-  assert.doesNotMatch(recruiterHtml, /View permissions for|Scoring Engine|CONTROL PLANE|Global/);
+  assert.doesNotMatch(recruiterHtml, /View permissions for|Scoring Engine|Control Plane|CONTROL PLANE|Global/);
 
   const viewerHtml = renderWithProviders(
     React.createElement(AppShell, null, React.createElement("div", null, "Content")),
@@ -196,26 +191,7 @@ test("AppShell renders decluttered role-tailored sidebar labels without removed 
     },
   );
   assert.match(viewerHtml, /Review mode/);
-  assert.match(viewerHtml, /Control Plane/);
-  assert.doesNotMatch(viewerHtml, /View permissions for|Scoring Engine/);
-
-  const adminConsoleHtml = renderWithProviders(
-    React.createElement(AppShell, null, React.createElement("div", null, "Admin Body")),
-    {
-      initialEntries: ["/admin"],
-      user: {
-        id: 2,
-        email: "platform@acme.test",
-        full_name: "Global Admin",
-        is_active: true,
-        is_platform_admin: true,
-        organizations: [],
-      },
-      activeOrg: null,
-    },
-  );
-  assert.match(adminConsoleHtml, /Control Plane/);
-  assert.doesNotMatch(adminConsoleHtml, /View permissions for|Scoring Engine|No workspace|CONTROL PLANE/);
+  assert.doesNotMatch(viewerHtml, /View permissions for|Scoring Engine|Control Plane/);
 
   const onboardingHtml = renderWithProviders(
     React.createElement(AppShell, null, React.createElement("div", null, "Onboarding Body")),
@@ -282,22 +258,22 @@ test("Pure-SVG DashboardCharts render real job and team metrics cleanly", () => 
 
   const listHtml = renderWithProviders(
     React.createElement(CompactListCard, {
-      title: "Pending approvals",
+      title: "Pending invites",
       count: 1,
       items: [
         {
           key: 1,
-          monogram: "A",
-          title: "Acme Org",
-          meta: "#1 · Nov 24",
+          monogram: "R",
+          title: "recruiter@acme.test",
+          meta: "Recruiter · Nov 24",
           badgeText: "Pending",
-          to: "/admin/requests",
+          to: "/organization",
         },
       ],
     }),
   );
-  assert.match(listHtml, /Pending approvals/);
-  assert.match(listHtml, /Acme Org/);
+  assert.match(listHtml, /Pending invites/);
+  assert.match(listHtml, /recruiter@acme\.test/);
   assert.match(listHtml, /Pending/);
 });
 
@@ -462,7 +438,7 @@ test("SelectOrganizationPage, OnboardingPage, and PlatformAdminLandingPage rende
       activeOrg: null,
     },
   );
-  assert.match(selectOrgHtml, /Open Control Plane/);
+  assert.doesNotMatch(selectOrgHtml, /Open Control Plane/);
   assert.match(selectOrgHtml, /Acme Corp/);
   assert.match(selectOrgHtml, /Beta Labs/);
 
@@ -483,26 +459,7 @@ test("SelectOrganizationPage, OnboardingPage, and PlatformAdminLandingPage rende
   );
   assert.match(onboardingHtml, /Path 1 · Request a workspace/);
   assert.match(onboardingHtml, /Path 2 · Join an existing team/);
-
-  const adminLandingHtml = renderWithProviders(
-    React.createElement(PlatformAdminLandingPage),
-    {
-      initialEntries: ["/admin"],
-      user: {
-        id: 5,
-        email: "admin@platform.test",
-        full_name: "Global Admin",
-        is_active: true,
-        is_platform_admin: true,
-        organizations: [],
-      },
-      activeOrg: null,
-    },
-  );
-  assert.match(adminLandingHtml, /Platform Administration/);
-  assert.match(adminLandingHtml, /Organization requests/);
-  assert.match(adminLandingHtml, /Organization governance/);
-  assert.match(adminLandingHtml, /Create organization/);
+  assert.doesNotMatch(onboardingHtml, /Open platform admin console/);
 });
 
 test("EmptyState and RiveIllustration render fallback safely under SSR without attempting canvas/WASM", () => {

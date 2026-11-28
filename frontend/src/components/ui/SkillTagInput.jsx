@@ -10,6 +10,8 @@ export default function SkillTagInput({
   disabled = false,
   invalid = false,
   placeholder = "Type a skill and press Enter or comma (e.g. Python, SQL)",
+  listLabel = "Selected required skills",
+  listName = "required skills list",
   describedBy,
 }) {
   const [draft, setDraft] = useState("");
@@ -30,7 +32,7 @@ export default function SkillTagInput({
           : `Added ${addedCount} skills.`,
       );
     } else {
-      setLiveMessage(`"${trimmed}" is already in the required skills list.`);
+      setLiveMessage(`"${trimmed}" is already in the ${listName}.`);
     }
     setDraft("");
   }
@@ -89,7 +91,7 @@ export default function SkillTagInput({
       </div>
 
       {value.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label="Selected required skills">
+        <ul className="flex flex-wrap gap-2" aria-label={listLabel}>
           {value.map((skill) => (
             <li key={skill} className="max-w-full">
               <span className="inline-flex items-center gap-1.5 max-w-full rounded-md border border-brand-border bg-brand-soft pl-2.5 pr-1 py-1 text-xs font-medium text-brand">

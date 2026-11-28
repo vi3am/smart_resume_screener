@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { FiAlertTriangle, FiArrowRight, FiCheck, FiCompass, FiShield } from "react-icons/fi";
+import { FiAlertTriangle, FiArrowRight, FiCheck, FiCompass } from "react-icons/fi";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
 import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
@@ -10,7 +10,6 @@ import {
   consumeOneTimeLocationFlag,
   resolveSafeRedirectPath,
 } from "../context/authValidation.js";
-import { useAuth } from "../hooks/useAuth.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 
 function getOrgMonogram(name) {
@@ -19,7 +18,6 @@ function getOrgMonogram(name) {
 }
 
 export default function SelectOrganizationPage() {
-  const { isPlatformAdmin } = useAuth();
   const {
     organizations,
     hasOrganizations,
@@ -72,12 +70,6 @@ export default function SelectOrganizationPage() {
         title="Select an organization"
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {isPlatformAdmin && (
-              <Button as={Link} to="/admin" variant="secondary" size="sm">
-                <FiShield className="h-4 w-4" aria-hidden="true" />
-                Open Control Plane
-              </Button>
-            )}
             <Button as={Link} to="/onboarding" variant="secondary" size="sm">
               <FiCompass className="h-4 w-4" aria-hidden="true" />
               Join or request workspace

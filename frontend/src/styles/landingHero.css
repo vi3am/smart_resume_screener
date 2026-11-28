@@ -3,8 +3,8 @@
 .kd-hero {
   --kd-bg: #f7f7f5;
   --kd-ink: #111111;
-  --kd-mute: #9a9a9a;
-  --kd-sub: #7b7b7b;
+  --kd-mute: #6b6b6b;
+  --kd-sub: #595959;
 
   position: relative;
   width: 100%;

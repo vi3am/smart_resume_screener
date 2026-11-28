@@ -210,15 +210,16 @@ export default function InvitationAcceptPage() {
     invitationToken: validToken || undefined,
   };
 
-  function renderTokenEntryCard(subtitle) {
+  function renderTokenEntryCard(subtitle, headingAs = "h2") {
+    const HeadingTag = headingAs;
     return (
       <section className="surface-card p-6 sm:p-8 max-w-xl" aria-labelledby="enter-token-heading">
         <div className="h-9 w-9 rounded-lg bg-brand-soft border border-brand-border text-brand flex items-center justify-center">
           <FiKey className="h-4 w-4" aria-hidden="true" />
         </div>
-        <h2 id="enter-token-heading" className="text-lg font-semibold text-ink mt-4">
+        <HeadingTag id="enter-token-heading" className="text-lg font-semibold text-ink mt-4">
           Enter your invitation token
-        </h2>
+        </HeadingTag>
         <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">{subtitle}</p>
 
         <form onSubmit={handleManualSubmit} className="mt-5 space-y-4" noValidate>
@@ -297,12 +298,14 @@ export default function InvitationAcceptPage() {
           {!activeToken ? (
             renderTokenEntryCard(
               "Paste the invitation token shared by your organization administrator, then sign in or create an account with the invited email address.",
+              "h1",
             )
           ) : !tokenCheck?.valid ? (
             <div className="space-y-4">
               <GlobalNoticeBanner variant="error" message={tokenCheck?.error} />
               {renderTokenEntryCard(
                 "Check that you copied the complete invitation link or paste your invitation token below.",
+                "h1",
               )}
             </div>
           ) : (
@@ -402,10 +405,19 @@ export default function InvitationAcceptPage() {
                   title={
                     errorInfo.code === "EMAIL_MISMATCH"
                       ? "Account email does not match this invitation"
-                      : "Unable to accept invitation"
+                      : errorInfo.code === "EMAIL_UNVERIFIED"
+                        ? "Email verification required"
+                        : "Unable to accept invitation"
                   }
                   message={errorInfo.message}
                 />
+
+                {errorInfo.code === "EMAIL_UNVERIFIED" && (
+                  <p className="text-sm text-ink-secondary">
+                    Sign in with a verified method (email OTP or Google) for{" "}
+                    <span className="font-semibold text-ink">{user?.email}</span>, then return to accept this invitation.
+                  </p>
+                )}
 
                 {errorInfo.code === "EMAIL_MISMATCH" && (
                   <p className="text-sm text-ink-secondary">

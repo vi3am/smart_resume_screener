@@ -10,32 +10,21 @@ import {
   summarizeMembersByRole,
 } from "./roleExperience.js";
 
-test("normalizeRoleKey normalizes supported organization and platform roles only", () => {
+test("normalizeRoleKey normalizes supported organization and onboarding roles only", () => {
   assert.equal(normalizeRoleKey(" OWNER "), "owner");
   assert.equal(normalizeRoleKey("Admin"), "admin");
   assert.equal(normalizeRoleKey("recruiter"), "recruiter");
   assert.equal(normalizeRoleKey("viewer"), "viewer");
-  assert.equal(normalizeRoleKey("platform_admin"), "platform_admin");
   assert.equal(normalizeRoleKey("onboarding"), "onboarding");
+  assert.equal(normalizeRoleKey("platform_admin"), null);
   assert.equal(normalizeRoleKey("superuser"), null);
   assert.equal(normalizeRoleKey(null), null);
 });
 
-test("resolveAppMode separates platform_admin, workspace, and onboarding strictly", () => {
-  assert.equal(
-    resolveAppMode({
-      pathname: "/admin/requests",
-      isPlatformAdmin: true,
-      activeOrganization: { id: 1, role: "viewer" },
-      hasOrganizations: true,
-    }),
-    "platform_admin",
-  );
-
+test("resolveAppMode separates workspace and onboarding cleanly", () => {
   assert.equal(
     resolveAppMode({
       pathname: "/workspace",
-      isPlatformAdmin: true,
       activeOrganization: { id: 1, role: "viewer" },
       hasOrganizations: true,
     }),
@@ -44,28 +33,7 @@ test("resolveAppMode separates platform_admin, workspace, and onboarding strictl
 
   assert.equal(
     resolveAppMode({
-      pathname: "/admin",
-      isPlatformAdmin: true,
-      activeOrganization: null,
-      hasOrganizations: false,
-    }),
-    "platform_admin",
-  );
-
-  assert.equal(
-    resolveAppMode({
       pathname: "/onboarding",
-      isPlatformAdmin: false,
-      activeOrganization: null,
-      hasOrganizations: false,
-    }),
-    "onboarding",
-  );
-
-  assert.equal(
-    resolveAppMode({
-      pathname: "/onboarding",
-      isPlatformAdmin: true,
       activeOrganization: null,
       hasOrganizations: false,
     }),
@@ -73,7 +41,7 @@ test("resolveAppMode separates platform_admin, workspace, and onboarding strictl
   );
 });
 
-test("resolveRoleExperience never escalates org permissions from isPlatformAdmin", () => {
+test("resolveRoleExperience never escalates org permissions from extra flags", () => {
   const viewerAdmin = resolveRoleExperience({
     activeRole: "viewer",
     isPlatformAdmin: true,
@@ -87,13 +55,12 @@ test("resolveRoleExperience never escalates org permissions from isPlatformAdmin
   assert.equal(viewerAdmin.roleKey, "viewer");
   assert.equal(viewerAdmin.isReadOnly, true);
   assert.equal(viewerAdmin.showScoringEngineCard, false);
-  assert.equal(viewerAdmin.showControlPlaneSwitch, true);
   assert.equal(viewerAdmin.profile.nav.sectionLabel, "Review");
   assert.equal(viewerAdmin.profile.nav.dashboardLabel, "Dashboard");
   assert.equal(viewerAdmin.profile.nav.teamLabel, "Directory");
 });
 
-test("resolveRoleExperience returns distinct profiles for all 6 states and suspended orgs", () => {
+test("resolveRoleExperience returns distinct profiles for all 5 frontend states and suspended orgs", () => {
   const ownerExp = resolveRoleExperience({
     activeRole: "owner",
     hasOrganizations: true,
@@ -134,19 +101,7 @@ test("resolveRoleExperience returns distinct profiles for all 6 states and suspe
   assert.equal(recruiterExp.profile.nav.sectionLabel, "Hiring");
   assert.equal(recruiterExp.profile.nav.teamLabel, "Directory");
 
-  const platformExp = resolveRoleExperience({
-    isPlatformAdmin: true,
-    hasOrganizations: false,
-    activeOrganization: null,
-    pathname: "/admin",
-  });
-  assert.equal(platformExp.mode, "platform_admin");
-  assert.equal(platformExp.roleKey, "platform_admin");
-  assert.equal(platformExp.showScoringEngineCard, false);
-  assert.equal(platformExp.showWorkspaceSwitcher, false);
-
   const zeroOrgExp = resolveRoleExperience({
-    isPlatformAdmin: false,
     hasOrganizations: false,
     activeOrganization: null,
     pathname: "/onboarding",
@@ -194,8 +149,8 @@ test("summarizeMembersByRole counts role breakdown safely", () => {
   );
 });
 
-test("all 6 role experience profiles define capability lists", () => {
-  for (const key of ["owner", "admin", "recruiter", "viewer", "platform_admin", "onboarding"]) {
+test("all 5 frontend role experience profiles define capability lists", () => {
+  for (const key of ["owner", "admin", "recruiter", "viewer", "onboarding"]) {
     const profile = getRoleProfile(key);
     assert.equal(profile, ROLE_EXPERIENCE_PROFILES[key]);
     assert.ok(profile.capabilities.allowed.length > 0);

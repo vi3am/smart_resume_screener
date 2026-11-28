@@ -205,7 +205,7 @@ export function resolveScoringStaleness({
   if (serverStaleNotice) {
     return { isStale: true, reason: serverStaleNotice };
   }
-  if (localStaleFlag) {
+  if (localStaleFlag && run !== null) {
     return {
       isStale: true,
       reason:

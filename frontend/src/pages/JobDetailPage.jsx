@@ -32,6 +32,7 @@ import {
 } from "../utils/jobDomain.js";
 import { normalizeRoleKey, resolveDefaultJobTab } from "../utils/roleExperience.js";
 import { canDeleteJobs, canWriteJobs } from "../utils/rolePermissions.js";
+import { handleHorizontalTabKeyDown } from "../utils/tabKeyboard.js";
 
 export default function JobDetailPage() {
   const { jobId } = useParams();
@@ -442,7 +443,17 @@ export default function JobDetailPage() {
                   role="tab"
                   aria-selected={selected}
                   aria-controls={`job-workspace-panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setActiveWorkspaceTab(tab.id)}
+                  onKeyDown={(event) =>
+                    handleHorizontalTabKeyDown(
+                      event,
+                      workspaceTabs.map((item) => item.id),
+                      tab.id,
+                      setActiveWorkspaceTab,
+                      "job-workspace-tab-",
+                    )
+                  }
                   className={`inline-flex items-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
                     selected
                       ? "border-brand text-brand"
@@ -608,23 +619,17 @@ export default function JobDetailPage() {
         </div>
       </div>
 
-      {/* Tab 2: Resumes (Drawers remain outside hidden container so they work from any tab) */}
-      <div
-        id="job-workspace-panel-resumes"
-        role="tabpanel"
-        aria-labelledby="job-workspace-tab-resumes"
-      >
-        <JobResumesSection
-          key={`resumes:${activeOrganizationId ?? "none"}:${job.id}`}
-          jobId={job.id}
-          orgContext={orgContext}
-          hidden={activeWorkspaceTab !== "resumes"}
-          selectedResumeId={selectedResumeId}
-          onSelectResumeId={handleSelectResumeId}
-          onResumesLoaded={handleResumesLoaded}
-          onResumeMutated={handleResumeMutated}
-        />
-      </div>
+      {/* Tab 2: Resumes (Drawers remain outside hidden tabpanel inside JobResumesSection) */}
+      <JobResumesSection
+        key={`resumes:${activeOrganizationId ?? "none"}:${job.id}`}
+        jobId={job.id}
+        orgContext={orgContext}
+        hidden={activeWorkspaceTab !== "resumes"}
+        selectedResumeId={selectedResumeId}
+        onSelectResumeId={handleSelectResumeId}
+        onResumesLoaded={handleResumesLoaded}
+        onResumeMutated={handleResumeMutated}
+      />
 
       {/* Tab 3: Screening & Ranking */}
       <div

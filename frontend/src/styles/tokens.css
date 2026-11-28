@@ -176,15 +176,8 @@
   --srs-role-viewer-border: #d4d4ce;
   --srs-role-viewer-dot: #8a8a85;
 
-  --srs-role-platform-bg: #111111;
-  --srs-role-platform-text: #ffffff;
-  --srs-role-platform-border: #111111;
-  --srs-role-platform-soft: #f0f0ec;
-  --srs-role-platform-soft-text: #111111;
-  --srs-role-platform-dot: #059669;
-
   /* Borders & focus indicators
-   * --srs-border-control (#8b95a5) yields 3.01:1 on #ffffff (WCAG 1.4.11 >= 3:1).
+   * --srs-border-control (--raw-slate-500, #8a8e96) yields > 3.2:1 on #ffffff (WCAG 1.4.11 >= 3:1).
    */
   --srs-border: var(--raw-slate-200);
   --srs-border-strong: var(--raw-slate-300);

@@ -191,6 +191,7 @@ export async function submitTransferOwnership({
   targetMember,
   api = defaultOrgApi,
   refreshOrganizations,
+  reloadLists = true,
 }) {
   if (!canTransferOwnership(orgContext)) {
     return {
@@ -214,6 +215,9 @@ export async function submitTransferOwnership({
     );
     if (typeof refreshOrganizations === "function") {
       await refreshOrganizations();
+    }
+    if (!reloadLists) {
+      return { ok: true, result };
     }
     // After transfer, the former owner becomes admin, who still retains read access
     // to both members and pending invitations.

@@ -8,7 +8,7 @@ import { useAuth } from "../hooks/useAuth.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 
 export default function NotFoundPage() {
-  const { isAuthenticated, isPlatformAdmin } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { activeOrganization, hasOrganizations } = useOrganization();
 
   useEffect(() => {
@@ -25,9 +25,6 @@ export default function NotFoundPage() {
     } else if (hasOrganizations) {
       destination = "/select-organization";
       label = "Choose an organization";
-    } else if (isPlatformAdmin) {
-      destination = "/admin";
-      label = "Open admin console";
     } else {
       destination = "/onboarding";
       label = "Go to onboarding";
@@ -54,7 +51,7 @@ export default function NotFoundPage() {
             to={destination}
             className="inline-flex items-center justify-center rounded-full bg-[#111111] hover:bg-black px-5 py-2 text-xs font-medium text-white transition-[background-color,transform] duration-200 hover:-translate-y-px"
           >
-            Workspace
+            {isAuthenticated ? "Workspace" : "Sign in"}
           </Link>
         </nav>
       </header>
@@ -65,14 +62,14 @@ export default function NotFoundPage() {
           tabIndex={-1}
           className="w-full max-w-lg rounded-3xl bg-white/95 backdrop-blur-sm border border-line shadow-[0_24px_60px_-20px_rgba(17,17,17,0.09)] px-7 py-10 sm:px-12 sm:py-12 text-center focus:outline-none"
         >
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#7b7b7b] tabular-nums">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#595959] tabular-nums">
             404 · Route unavailable
           </p>
           <h1 className="text-4xl sm:text-5xl font-medium text-ink tracking-[-0.035em] leading-[1.06] mt-3">
-            <span className="block text-[#9a9a9a] font-normal">Error 404</span>
+            <span className="block text-[#6b6b6b] font-normal">Error 404</span>
             Page not found.
           </h1>
-          <p className="text-xs sm:text-sm text-[#7b7b7b] mt-3.5 max-w-sm mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#595959] mt-3.5 max-w-sm mx-auto leading-relaxed">
             The route you requested does not exist or may have moved inside this workspace.
           </p>
 
@@ -85,7 +82,7 @@ export default function NotFoundPage() {
         </main>
       </div>
 
-      <footer className="w-full max-w-xl mx-auto text-center text-xs text-[#7b7b7b] relative z-20 pt-2">
+      <footer className="w-full max-w-xl mx-auto text-center text-xs text-[#595959] relative z-20 pt-2">
         <span>Smart Resume Screener · Monochrome Workspace Architecture</span>
       </footer>
     </div>

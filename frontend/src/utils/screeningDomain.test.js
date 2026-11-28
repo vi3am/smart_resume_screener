@@ -238,6 +238,26 @@ test("resolveScoringStaleness detects server stale notices, local stale flags, a
 
   assert.equal(
     resolveScoringStaleness({
+      run: null,
+      completedResumeCount: 1,
+      serverStaleNotice: "",
+      localStaleFlag: true,
+    }).isStale,
+    false,
+  );
+
+  assert.equal(
+    resolveScoringStaleness({
+      run: null,
+      completedResumeCount: 1,
+      serverStaleNotice: "Job requirements changed. Run scoring again.",
+      localStaleFlag: false,
+    }).isStale,
+    true,
+  );
+
+  assert.equal(
+    resolveScoringStaleness({
       run: { results: [{ resume_id: 1 }] },
       completedResumeCount: 1,
       serverStaleNotice: "",

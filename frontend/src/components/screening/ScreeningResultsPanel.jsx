@@ -200,7 +200,6 @@ export default function ScreeningResultsPanel({
 }) {
   const [filters, setFilters] = useState(DEFAULT_SCREENING_FILTERS);
   const [expandedIds, setExpandedIds] = useState(() => new Set());
-  const [exportNotice, setExportNotice] = useState("");
   const [exportError, setExportError] = useState("");
 
   const results = useMemo(
@@ -255,7 +254,6 @@ export default function ScreeningResultsPanel({
 
   function handleExportCsv() {
     setExportError("");
-    setExportNotice("");
 
     if (selectedResults.length === 0) {
       setExportError("Select at least one candidate row before exporting a shortlist CSV.");
@@ -354,22 +352,13 @@ export default function ScreeningResultsPanel({
           </div>
         </div>
 
-        {(exportNotice || exportError) && (
+        {exportError && (
           <div className="px-5 pt-4">
-            {exportNotice && (
-              <GlobalNoticeBanner
-                variant="success"
-                message={exportNotice}
-                onDismiss={() => setExportNotice("")}
-              />
-            )}
-            {exportError && (
-              <GlobalNoticeBanner
-                variant="warning"
-                message={exportError}
-                onDismiss={() => setExportError("")}
-              />
-            )}
+            <GlobalNoticeBanner
+              variant="warning"
+              message={exportError}
+              onDismiss={() => setExportError("")}
+            />
           </div>
         )}
 

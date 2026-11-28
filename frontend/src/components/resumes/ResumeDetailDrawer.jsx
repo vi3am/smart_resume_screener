@@ -28,6 +28,7 @@ import {
   validateResumeSkills,
 } from "../../utils/resumeDomain.js";
 import { markScoringStale } from "../../utils/scoringState.js";
+import { handleHorizontalTabKeyDown } from "../../utils/tabKeyboard.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
@@ -246,7 +247,17 @@ function ResumeDetailPanel({
               role="tab"
               aria-selected={selected}
               aria-controls={`resume-tabpanel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) =>
+                handleHorizontalTabKeyDown(
+                  event,
+                  TABS.map((item) => item.id),
+                  tab.id,
+                  setActiveTab,
+                  "resume-tab-",
+                )
+              }
               className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap -mb-px ${
                 selected
                   ? "border-brand text-brand"
@@ -541,6 +552,8 @@ function ResumeDetailPanel({
                     id={`resume-skills-input-${resume.id}`}
                     value={displayedSkills}
                     disabled={savingSkills}
+                    listLabel="Extracted candidate skills"
+                    listName="candidate skills list"
                     placeholder="Add a skill and press Enter or comma"
                     onChange={(next) => {
                       setSkillsDraft(next);
@@ -621,13 +634,19 @@ export default function ResumeDetailDrawer({
   const titleId = useId();
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const busyRef = useRef(false);
+  const isOpen = Boolean(open && resume);
   const handleBusyChange = useCallback((nextBusy) => {
     busyRef.current = nextBusy;
   }, []);
 
   useEffect(() => {
-    if (!open || !resume) return undefined;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
 
     const previouslyFocused = document.activeElement;
     const previousOverflow = document.body.style.overflow;
@@ -638,7 +657,7 @@ export default function ResumeDetailDrawer({
       if (event.key === "Escape") {
         if (!busyRef.current) {
           event.preventDefault();
-          onClose?.();
+          onCloseRef.current?.();
         }
         return;
       }
@@ -674,7 +693,7 @@ export default function ResumeDetailDrawer({
         previouslyFocused.focus();
       }
     };
-  }, [open, resume, onClose]);
+  }, [isOpen]);
 
   if (!open || !resume) return null;
 

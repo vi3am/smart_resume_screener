@@ -4,6 +4,13 @@ import { extractApiError } from "../api/errorMessage.js";
 import { isBatchActive } from "../utils/batchDomain.js";
 import { createBatchPoller } from "../utils/batchPolling.js";
 
+const EMPTY_POLL_STATUS = {
+  fetching: false,
+  error: "",
+  pausedOnError: false,
+  consecutiveErrors: 0,
+};
+
 /**
  * React hook wrapping the bounded adaptive batch poller with document visibility
  * handling and automatic cleanup on unmount or batch change.
@@ -16,12 +23,11 @@ export function useBatchPolling({
 }) {
   const batchId = batch?.batch_id || "";
   const active = Boolean(enabled && jobId && batchId && isBatchActive(batch));
+  const pollKey = `${Boolean(enabled)}:${jobId || ""}:${batchId}`;
 
-  const [pollStatus, setPollStatus] = useState({
-    fetching: false,
-    error: "",
-    pausedOnError: false,
-    consecutiveErrors: 0,
+  const [pollState, setPollState] = useState({
+    key: pollKey,
+    ...EMPTY_POLL_STATUS,
   });
 
   const pollerRef = useRef(null);
@@ -49,11 +55,9 @@ export function useBatchPolling({
       isDocumentHidden: () =>
         typeof document !== "undefined" && document.visibilityState === "hidden",
       onData: (nextBatch) => {
-        setPollStatus({
-          fetching: false,
-          error: "",
-          pausedOnError: false,
-          consecutiveErrors: 0,
+        setPollState({
+          key: pollKey,
+          ...EMPTY_POLL_STATUS,
         });
         onBatchDataRef.current?.(nextBatch);
       },
@@ -62,7 +66,8 @@ export function useBatchPolling({
           error,
           "Unable to refresh batch progress right now.",
         );
-        setPollStatus({
+        setPollState({
+          key: pollKey,
           fetching: false,
           error: parsed.message,
           pausedOnError: info.pausedOnError,
@@ -91,15 +96,22 @@ export function useBatchPolling({
         pollerRef.current = null;
       }
     };
-  }, [enabled, jobId, batchId]);
+  }, [enabled, jobId, batchId, pollKey]);
 
   const refreshNow = useCallback(async () => {
     if (!pollerRef.current) return null;
-    setPollStatus((prev) => ({ ...prev, fetching: true, error: "" }));
+    setPollState((prev) => ({
+      ...(prev.key === pollKey ? prev : { key: pollKey, ...EMPTY_POLL_STATUS }),
+      fetching: true,
+      error: "",
+    }));
     const data = await pollerRef.current.refreshNow();
-    setPollStatus((prev) => ({ ...prev, fetching: false }));
+    setPollState((prev) => ({
+      ...(prev.key === pollKey ? prev : { key: pollKey, ...EMPTY_POLL_STATUS }),
+      fetching: false,
+    }));
     return data;
-  }, []);
+  }, [pollKey]);
 
   const resumeIfActive = useCallback((updatedBatch) => {
     if (!pollerRef.current) return;
@@ -109,6 +121,8 @@ export function useBatchPolling({
       pollerRef.current.stop();
     }
   }, []);
+
+  const pollStatus = pollState.key === pollKey ? pollState : EMPTY_POLL_STATUS;
 
   return {
     isPolling: active && !pollStatus.pausedOnError,

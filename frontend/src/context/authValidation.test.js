@@ -103,16 +103,14 @@ test("resolvePostAuthDestination preserves safe return path and never auto-selec
     "/workspace",
   );
 
-  // Zero-org ordinary user -> /onboarding
+  // Zero-org user (including platform_admin flag) -> /onboarding
   assert.equal(
     resolvePostAuthDestination({ is_platform_admin: false, organizations: [] }, null, null),
     "/onboarding",
   );
-
-  // Zero-org Platform Admin -> /admin
   assert.equal(
     resolvePostAuthDestination({ is_platform_admin: true, organizations: [] }, null, null),
-    "/admin",
+    "/onboarding",
   );
 
   // Invitation return destination takes precedence over default routing

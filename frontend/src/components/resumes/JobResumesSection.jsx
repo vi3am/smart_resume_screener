@@ -283,8 +283,11 @@ export default function JobResumesSection({
   return (
     <>
       <section
+        id="job-workspace-panel-resumes"
+        role="tabpanel"
+        aria-labelledby="job-workspace-tab-resumes"
+        hidden={hidden}
         className={hidden ? "hidden" : "space-y-5"}
-        aria-labelledby="job-resumes-section-heading"
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="job-resumes-section-heading" className="text-base font-bold text-ink">

@@ -101,6 +101,7 @@ export function JobSkillsBarChart({
                     key={job.id}
                     to={`/jobs/${job.id}`}
                     title={`${job.title}: ${count} ${count === 1 ? "skill" : "skills"}`}
+                    aria-label={`${job.title}: ${count} ${count === 1 ? "required skill" : "required skills"}`}
                     className="group relative z-10 flex-1 flex flex-col items-center justify-end h-full min-w-0"
                   >
                     {isPeak && (

@@ -460,9 +460,15 @@ export default function BatchDetailPanel({
   const titleId = useId();
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const isOpen = Boolean(open && batch);
 
   useEffect(() => {
-    if (!open || !batch) return undefined;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
 
     const previouslyFocused = document.activeElement;
     const previousOverflow = document.body.style.overflow;
@@ -472,7 +478,7 @@ export default function BatchDetailPanel({
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
 
@@ -507,7 +513,7 @@ export default function BatchDetailPanel({
         previouslyFocused.focus();
       }
     };
-  }, [open, batch, onClose]);
+  }, [isOpen]);
 
   if (!open || !batch) return null;
 

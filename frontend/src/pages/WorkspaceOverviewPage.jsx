@@ -169,37 +169,35 @@ export default function WorkspaceOverviewPage() {
     if (!activeOrganizationId || !manageableTeam) return undefined;
     let cancelled = false;
 
-    Promise.all([
+    Promise.allSettled([
       listOrganizationMembers(activeOrganizationId),
       listOrganizationInvitations(activeOrganizationId),
-    ])
-      .then(([members, invitations]) => {
-        if (cancelled) return;
-        const safeInvitations = Array.isArray(invitations) ? invitations : EMPTY_INVITATIONS;
-        const pendingInvitesCount = safeInvitations.filter(
-          (inv) =>
-            typeof inv?.status !== "string"
-            || inv.status.trim().toLowerCase() === "pending",
-        ).length;
-        const safeMembers = Array.isArray(members) ? members : EMPTY_MEMBERS;
-        setTeamState({
-          key: teamKey,
-          members: safeMembers,
-          invitations: safeInvitations,
-          membersCount: safeMembers.length,
-          pendingInvitesCount,
-        });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setTeamState({
-          key: teamKey,
-          members: EMPTY_MEMBERS,
-          invitations: EMPTY_INVITATIONS,
-          membersCount: null,
-          pendingInvitesCount: null,
-        });
+    ]).then(([membersOutcome, invitationsOutcome]) => {
+      if (cancelled) return;
+      const safeMembers =
+        membersOutcome.status === "fulfilled" && Array.isArray(membersOutcome.value)
+          ? membersOutcome.value
+          : EMPTY_MEMBERS;
+      const safeInvitations =
+        invitationsOutcome.status === "fulfilled" && Array.isArray(invitationsOutcome.value)
+          ? invitationsOutcome.value
+          : EMPTY_INVITATIONS;
+      const pendingInvitesCount =
+        invitationsOutcome.status === "fulfilled"
+          ? safeInvitations.filter(
+              (inv) =>
+                typeof inv?.status !== "string"
+                || inv.status.trim().toLowerCase() === "pending",
+            ).length
+          : null;
+      setTeamState({
+        key: teamKey,
+        members: safeMembers,
+        invitations: safeInvitations,
+        membersCount: membersOutcome.status === "fulfilled" ? safeMembers.length : null,
+        pendingInvitesCount,
       });
+    });
 
     return () => {
       cancelled = true;
@@ -406,12 +404,12 @@ export default function WorkspaceOverviewPage() {
                 icon={FiCheckCircle}
                 accent
               />
-              {manageableTeam && teamReady && teamMembersCount !== null ? (
+              {manageableTeam ? (
                 <KpiStatCard
                   label="Team members"
-                  value={teamMembersCount}
+                  value={teamReady && teamMembersCount !== null ? teamMembersCount : "—"}
                   pillText={
-                    pendingInvitesCount !== null && pendingInvitesCount > 0
+                    teamReady && pendingInvitesCount !== null && pendingInvitesCount > 0
                       ? `${pendingInvitesCount} pending`
                       : `${metrics.archived} archived`
                   }

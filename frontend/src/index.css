@@ -61,13 +61,6 @@
   --color-role-viewer-border: var(--srs-role-viewer-border);
   --color-role-viewer-dot: var(--srs-role-viewer-dot);
 
-  --color-role-platform-bg: var(--srs-role-platform-bg);
-  --color-role-platform-text: var(--srs-role-platform-text);
-  --color-role-platform-border: var(--srs-role-platform-border);
-  --color-role-platform-soft: var(--srs-role-platform-soft);
-  --color-role-platform-soft-text: var(--srs-role-platform-soft-text);
-  --color-role-platform-dot: var(--srs-role-platform-dot);
-
   --color-line: var(--srs-border);
   --color-line-strong: var(--srs-border-strong);
   --color-line-control: var(--srs-border-control);
@@ -159,12 +152,6 @@
     box-shadow: var(--shadow-sm);
   }
 
-  .surface-inset {
-    background-color: var(--raw-slate-50);
-    border: 1px solid var(--card-border);
-    border-radius: var(--radius-md);
-  }
-
   /* Guardbase Swiss Architectural Grid Utilities */
   .section-kicker {
     display: inline-flex;
@@ -185,93 +172,6 @@
     height: 6px;
     background-color: var(--srs-brand-primary);
     flex-shrink: 0;
-  }
-
-  .arch-hatch-gutter {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      transparent,
-      transparent 6px,
-      rgba(148, 163, 184, 0.16) 6px,
-      rgba(148, 163, 184, 0.16) 7px
-    );
-  }
-
-  .tech-icon-box {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    background-color: var(--srs-brand-soft);
-    border: 1px solid var(--srs-brand-border);
-    color: var(--srs-brand-primary);
-    flex-shrink: 0;
-  }
-
-  .tech-icon-box::before,
-  .tech-icon-box::after {
-    content: "";
-    position: absolute;
-    width: 4px;
-    height: 4px;
-    border-color: var(--srs-brand-primary);
-    pointer-events: none;
-  }
-
-  .tech-icon-box::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1.5px solid var(--srs-brand-primary);
-    border-left: 1.5px solid var(--srs-brand-primary);
-  }
-
-  .tech-icon-box::after {
-    bottom: -1px;
-    right: -1px;
-    border-bottom: 1.5px solid var(--srs-brand-primary);
-    border-right: 1.5px solid var(--srs-brand-primary);
-  }
-
-  .bento-hatch-bar {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgba(17, 17, 17, 0.22),
-      rgba(17, 17, 17, 0.22) 2.5px,
-      transparent 2.5px,
-      transparent 6.5px
-    );
-  }
-
-  .bento-hero-card {
-    background: linear-gradient(135deg, #0d0d0d 0%, #111111 54%, #1d1d1b 100%);
-    color: #ffffff;
-    border-radius: var(--card-radius);
-    box-shadow: 0 12px 26px -8px rgba(17, 17, 17, 0.28);
-  }
-
-  .control-plane-banner {
-    background:
-      radial-gradient(circle at 92% 16%, rgba(5, 150, 105, 0.16), transparent 46%),
-      linear-gradient(135deg, #0d0d0d 0%, #111111 55%, #18181b 100%);
-    color: #ffffff;
-    border: 1px solid #262624;
-    border-radius: var(--card-radius);
-    box-shadow: 0 12px 28px -10px rgba(17, 17, 17, 0.34);
-  }
-
-  .bento-dark-widget {
-    background:
-      radial-gradient(circle at 85% 18%, rgba(255, 255, 255, 0.10), transparent 52%),
-      radial-gradient(circle at 12% 90%, rgba(138, 138, 133, 0.16), transparent 55%),
-      linear-gradient(160deg, #0d0d0d 0%, #111111 60%, #1d1d1b 100%);
-    color: #ffffff;
-    border-radius: 18px;
-  }
-
-  .dotted-row-divider {
-    border-bottom: 1px dotted var(--raw-slate-300);
   }
 
   /* Kindred Monochrome Studio & Halftone Utilities */
@@ -319,27 +219,6 @@
   .kd-dot-surface {
     background-image: radial-gradient(circle, rgba(13, 13, 13, 0.085) 1px, transparent 1px);
     background-size: 8px 14px;
-  }
-
-  .kd-dot-corner {
-    background-image: radial-gradient(circle, rgba(13, 13, 13, 0.14) 1px, transparent 1px);
-    background-size: 6px 10px;
-    mask-image: radial-gradient(ellipse at 100% 0%, #000000 0%, transparent 72%);
-    -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000000 0%, transparent 72%);
-  }
-
-  .kd-spectrum-line {
-    height: 2px;
-    width: 100%;
-    background: linear-gradient(
-      90deg,
-      #ffcf5a,
-      #7dffa8,
-      #5ad7ff,
-      #9b7bff,
-      #ff6fd8,
-      #ffb36b
-    );
   }
 
   .control-input {

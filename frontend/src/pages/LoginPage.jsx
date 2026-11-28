@@ -19,6 +19,7 @@ import {
 } from "../context/authValidation.js";
 import { readSavedOrganizationId } from "../context/organizationUtils.js";
 import { useAuth } from "../hooks/useAuth.js";
+import { handleHorizontalTabKeyDown } from "../utils/tabKeyboard.js";
 
 export default function LoginPage() {
   const {
@@ -388,10 +389,22 @@ export default function LoginPage() {
               className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface-subtle p-1 mb-5"
             >
               <button
+                id="login-auth-tab-password"
                 type="button"
                 role="tab"
                 aria-selected={authMode === "password"}
+                aria-controls="login-auth-tabpanel"
+                tabIndex={authMode === "password" ? 0 : -1}
                 onClick={() => handleModeSwitch("password")}
+                onKeyDown={(event) =>
+                  handleHorizontalTabKeyDown(
+                    event,
+                    ["password", "otp"],
+                    "password",
+                    handleModeSwitch,
+                    "login-auth-tab-",
+                  )
+                }
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                   authMode === "password"
                     ? "bg-[#111111] text-white shadow-2xs"
@@ -401,10 +414,22 @@ export default function LoginPage() {
                 Password
               </button>
               <button
+                id="login-auth-tab-otp"
                 type="button"
                 role="tab"
                 aria-selected={authMode === "otp"}
+                aria-controls="login-auth-tabpanel"
+                tabIndex={authMode === "otp" ? 0 : -1}
                 onClick={() => handleModeSwitch("otp")}
+                onKeyDown={(event) =>
+                  handleHorizontalTabKeyDown(
+                    event,
+                    ["password", "otp"],
+                    "otp",
+                    handleModeSwitch,
+                    "login-auth-tab-",
+                  )
+                }
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                   authMode === "otp"
                     ? "bg-[#111111] text-white shadow-2xs"
@@ -415,7 +440,12 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+            <div
+              id="login-auth-tabpanel"
+              role="tabpanel"
+              aria-labelledby={`login-auth-tab-${authMode}`}
+            >
+              <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
               <Field
                 id="login-email"
                 label="Email"
@@ -503,6 +533,7 @@ export default function LoginPage() {
                 <FiArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </form>
+            </div>
 
             <div className="relative my-5 flex items-center">
               <div className="flex-1 border-t border-line" />

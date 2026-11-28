@@ -138,37 +138,6 @@ export const ROLE_EXPERIENCE_PROFILES = {
       teamLabel: "Directory",
     },
   },
-  platform_admin: {
-    key: "platform_admin",
-    label: "Platform Admin",
-    shortLabel: "Platform Admin",
-    tagline: "Global control plane",
-    summary: "Review org requests, provision workspaces, and govern status.",
-    iconName: "sliders",
-    pillClass: "bg-role-platform-bg text-role-platform-text border-role-platform-border",
-    softPillClass: "bg-role-platform-soft text-role-platform-soft-text border-role-platform-border/35",
-    dotClass: "bg-role-platform-dot",
-    accentBorderClass: "border-role-platform-border/45",
-    softSurfaceClass: "bg-role-platform-soft/75 border-role-platform-border/30",
-    capabilities: {
-      allowed: [
-        "Review pending org requests",
-        "Create & inspect organizations",
-        "Suspend, reactivate & recover owner",
-      ],
-      restricted: [
-        "Cannot review own org request",
-        "No implicit org workspace access",
-      ],
-    },
-    nav: {
-      sectionLabel: "Admin",
-      dashboardLabel: "Console",
-      jobsLabel: "Requests",
-      jobsBadge: null,
-      teamLabel: "Governance",
-    },
-  },
   onboarding: {
     key: "onboarding",
     label: "Onboarding",
@@ -204,7 +173,7 @@ export const ROLE_EXPERIENCE_PROFILES = {
 export function normalizeRoleKey(role) {
   if (typeof role !== "string") return null;
   const normalized = role.trim().toLowerCase();
-  if (normalized === "platform_admin" || normalized === "onboarding") {
+  if (normalized === "onboarding") {
     return normalized;
   }
   return ORG_ROLE_KEYS.has(normalized) ? normalized : null;
@@ -216,43 +185,13 @@ export function getRoleProfile(roleKey) {
 }
 
 export function resolveAppMode({
-  pathname = "/",
-  isPlatformAdmin = false,
   activeOrganization = null,
-  hasOrganizations = false,
 } = {}) {
-  const cleanPath = typeof pathname === "string" ? pathname : "/";
-
-  if (
-    isPlatformAdmin === true
-    && (
-      cleanPath.startsWith("/admin")
-      || (
-        !activeOrganization
-        && !hasOrganizations
-        && !cleanPath.startsWith("/onboarding")
-        && !cleanPath.startsWith("/security")
-        && !cleanPath.startsWith("/invitations")
-      )
-    )
-  ) {
-    return "platform_admin";
-  }
-
-  if (!activeOrganization && (!hasOrganizations || cleanPath.startsWith("/onboarding"))) {
-    return "onboarding";
-  }
-
-  if (activeOrganization) {
-    return "workspace";
-  }
-
-  return "onboarding";
+  return activeOrganization ? "workspace" : "onboarding";
 }
 
 export function resolveRoleExperience({
   activeRole = null,
-  isPlatformAdmin = false,
   hasOrganizations = false,
   activeOrganization = null,
   isActiveOrgSuspended = false,
@@ -260,34 +199,18 @@ export function resolveRoleExperience({
 } = {}) {
   const mode = resolveAppMode({
     pathname,
-    isPlatformAdmin,
     activeOrganization,
     hasOrganizations,
   });
 
-  if (mode === "platform_admin") {
-    const profile = ROLE_EXPERIENCE_PROFILES.platform_admin;
-    return {
-      mode,
-      roleKey: "platform_admin",
-      profile,
-      showScoringEngineCard: false,
-      showWorkspaceSwitcher: Boolean(hasOrganizations),
-      showControlPlaneSwitch: Boolean(hasOrganizations),
-      isReadOnly: false,
-    };
-  }
-
   if (mode === "onboarding") {
-    const roleKey = isPlatformAdmin === true ? "platform_admin" : "onboarding";
-    const profile = ROLE_EXPERIENCE_PROFILES[roleKey];
+    const profile = ROLE_EXPERIENCE_PROFILES.onboarding;
     return {
       mode,
-      roleKey,
+      roleKey: "onboarding",
       profile,
       showScoringEngineCard: false,
       showWorkspaceSwitcher: Boolean(hasOrganizations),
-      showControlPlaneSwitch: isPlatformAdmin === true,
       isReadOnly: false,
     };
   }
@@ -302,7 +225,6 @@ export function resolveRoleExperience({
     profile,
     showScoringEngineCard: false,
     showWorkspaceSwitcher: true,
-    showControlPlaneSwitch: isPlatformAdmin === true,
     isReadOnly: Boolean(isActiveOrgSuspended) || roleKey === "viewer",
   };
 }

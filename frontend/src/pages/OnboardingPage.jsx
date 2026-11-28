@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { FiArrowRight, FiCheckCircle, FiKey, FiShield } from "react-icons/fi";
+import { FiArrowRight, FiCheckCircle, FiKey } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
 import {
   cancelOrganizationRequest,
@@ -24,7 +24,7 @@ import { useAuth } from "../hooks/useAuth.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 
 export default function OnboardingPage() {
-  const { user, isPlatformAdmin, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { organizations, hasOrganizations, activeOrganization } = useOrganization();
   const location = useLocation();
   const navigate = useNavigate();
@@ -177,7 +177,7 @@ export default function OnboardingPage() {
         title="Organization onboarding"
         badge={
           <RoleBadge
-            role={isPlatformAdmin ? "platform_admin" : "onboarding"}
+            role="onboarding"
             size="sm"
           />
         }
@@ -224,16 +224,6 @@ export default function OnboardingPage() {
             {organizations.length === 1 ? "workspace membership" : "workspace memberships"}
           </span>
         </div>
-
-        {isPlatformAdmin && (
-          <Link
-            to="/admin"
-            className="inline-flex items-center gap-1.5 font-semibold text-brand hover:text-brand-hover shrink-0"
-          >
-            <FiShield className="h-3.5 w-3.5" aria-hidden="true" />
-            Open platform admin console
-          </Link>
-        )}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">

@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   resolveOrgRequiredRouteAccess,
-  resolvePlatformAdminRouteAccess,
   resolveProtectedRouteAccess,
   resolveRootRedirectTarget,
 } from "./routeAccessLogic.js";
 
-test("route access logic handles all 8 authentication and organization scenarios", () => {
+test("route access logic handles authentication and organization scenarios", () => {
   // 1. Unauthenticated user
   assert.deepEqual(
     resolveProtectedRouteAccess({ isBootstrapping: false, isAuthenticated: false }),
@@ -16,7 +15,6 @@ test("route access logic handles all 8 authentication and organization scenarios
   assert.equal(
     resolveRootRedirectTarget({
       isAuthenticated: false,
-      isPlatformAdmin: false,
       activeOrganization: null,
       hasOrganizations: false,
     }),
@@ -35,7 +33,6 @@ test("route access logic handles all 8 authentication and organization scenarios
   assert.equal(
     resolveRootRedirectTarget({
       isAuthenticated: true,
-      isPlatformAdmin: false,
       activeOrganization: null,
       hasOrganizations: false,
     }),
@@ -64,59 +61,9 @@ test("route access logic handles all 8 authentication and organization scenarios
   assert.equal(
     resolveRootRedirectTarget({
       isAuthenticated: true,
-      isPlatformAdmin: false,
       activeOrganization: { id: 2, name: "Beta", role: "admin" },
       hasOrganizations: true,
     }),
     "/workspace",
-  );
-
-  // 5. Platform Admin (with zero orgs) -> allowed on /admin and root redirects to /admin
-  assert.deepEqual(
-    resolvePlatformAdminRouteAccess({
-      isBootstrapping: false,
-      user: { is_platform_admin: true },
-      activeOrganization: null,
-      hasOrganizations: false,
-    }),
-    { action: "allow" },
-  );
-  assert.equal(
-    resolveRootRedirectTarget({
-      isAuthenticated: true,
-      isPlatformAdmin: true,
-      activeOrganization: null,
-      hasOrganizations: false,
-    }),
-    "/admin",
-  );
-
-  // 6. Non-Platform Admin -> denied on /admin with safe fallback home
-  assert.deepEqual(
-    resolvePlatformAdminRouteAccess({
-      isBootstrapping: false,
-      user: { is_platform_admin: false },
-      activeOrganization: { id: 2, name: "Beta", role: "owner" },
-      hasOrganizations: true,
-    }),
-    { action: "deny", safeHome: "/workspace" },
-  );
-  assert.deepEqual(
-    resolvePlatformAdminRouteAccess({
-      isBootstrapping: false,
-      user: { is_platform_admin: false },
-      activeOrganization: null,
-      hasOrganizations: true,
-    }),
-    { action: "deny", safeHome: "/select-organization" },
-  );
-  assert.deepEqual(
-    resolvePlatformAdminRouteAccess({
-      isBootstrapping: false,
-      user: { is_platform_admin: false },
-      activeOrganization: null,
-      hasOrganizations: false,
-    }),
-    { action: "deny", safeHome: "/onboarding" },
   );
 });

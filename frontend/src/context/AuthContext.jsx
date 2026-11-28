@@ -192,22 +192,6 @@ export function AuthProvider({ children }) {
     return mapChallengeResponse(data);
   }, []);
 
-  const register = useCallback(
-    async ({ email, password, full_name }) => {
-      setAuthNotice("");
-      const payload = { email, password };
-      if (typeof full_name === "string" && full_name.trim()) {
-        payload.full_name = full_name.trim();
-      }
-      const { data } = await apiClient.post("/auth/register", payload, {
-        skipOrgHeader: true,
-        skipAuthRefresh: true,
-      });
-      return hydrateFromAccessToken(data.access_token);
-    },
-    [hydrateFromAccessToken],
-  );
-
   const startPasswordRegister = useCallback(async ({ email, password, full_name }) => {
     setAuthNotice("");
     const payload = { email, password };
@@ -327,11 +311,9 @@ export function AuthProvider({ children }) {
       sessionRevision,
       isBootstrapping: status === "loading",
       isAuthenticated: status === "authenticated" && user?.is_active === true,
-      isPlatformAdmin: user?.is_platform_admin === true,
       login,
       verifyLoginOtp,
       resendLoginOtp,
-      register,
       startPasswordRegister,
       verifyPasswordRegister,
       resendRegisterOtp,
@@ -350,7 +332,6 @@ export function AuthProvider({ children }) {
       login,
       verifyLoginOtp,
       resendLoginOtp,
-      register,
       startPasswordRegister,
       verifyPasswordRegister,
       resendRegisterOtp,

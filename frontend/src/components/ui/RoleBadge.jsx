@@ -4,7 +4,6 @@ import {
   FiCompass,
   FiEye,
   FiShield,
-  FiSliders,
 } from "react-icons/fi";
 import { getRoleProfile } from "../../utils/roleExperience.js";
 
@@ -13,7 +12,6 @@ const ICON_MAP = {
   shield: FiShield,
   briefcase: FiBriefcase,
   eye: FiEye,
-  sliders: FiSliders,
   compass: FiCompass,
 };
 

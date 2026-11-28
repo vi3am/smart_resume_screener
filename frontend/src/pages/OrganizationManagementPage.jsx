@@ -262,6 +262,7 @@ export default function OrganizationManagementPage() {
       orgContext,
       targetMember,
       refreshOrganizations,
+      reloadLists: false,
     });
     setTransferSubmitting(false);
 
@@ -273,13 +274,6 @@ export default function OrganizationManagementPage() {
     const newOwnerLabel = targetMember.full_name?.trim() || targetMember.email;
     setTransferDialogOpen(false);
     setSuccessNotice(`Ownership transferred to ${newOwnerLabel}. Your organization role is now Admin.`);
-    setDataState({
-      key: fetchKey,
-      members: result.members,
-      membersError: result.membersError,
-      invitations: result.invitations,
-      invitationsError: result.invitationsError,
-    });
   }
 
   async function handleConfirmLeaveOrganization() {

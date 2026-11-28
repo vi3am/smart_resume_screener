@@ -57,6 +57,13 @@ export function classifyInvitationError(error) {
   }
 
   if (parsed.status === 403) {
+    if (detailLower.includes("verify your email")) {
+      return {
+        code: "EMAIL_UNVERIFIED",
+        message:
+          "Verify your email address before accepting this organization invitation.",
+      };
+    }
     return {
       code: "EMAIL_MISMATCH",
       message:

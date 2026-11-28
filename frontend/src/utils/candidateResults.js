@@ -14,37 +14,3 @@ export function filterScoredCandidates(results, query, minimumScore) {
     return searchableText.includes(normalizedQuery);
   });
 }
-
-function csvCell(value) {
-  let text = String(value ?? "");
-  if (/^[\t\r\n ]*[=+\-@]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
-
-export function shortlistToCsv(results) {
-  const headers = [
-    "Rank",
-    "Candidate",
-    "Filename",
-    "Overall score",
-    "Skills score",
-    "Experience score",
-    "Education score",
-    "Semantic score",
-    "Matched skills",
-    "Missing skills",
-  ];
-  const rows = results.map((result) => [
-    result.rank,
-    result.candidate_name,
-    result.filename,
-    result.overall_score,
-    result.skills_score,
-    result.experience_score,
-    result.education_score,
-    result.semantic_score,
-    (result.matched_skills || []).join("; "),
-    (result.missing_skills || []).join("; "),
-  ]);
-  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
-}

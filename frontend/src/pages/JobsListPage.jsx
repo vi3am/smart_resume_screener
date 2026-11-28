@@ -399,7 +399,10 @@ export default function JobsListPage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={() => setStatusFilter("archived")}
+                    onClick={() => {
+                      setStatusFilter("archived");
+                      setCurrentPage(1);
+                    }}
                   >
                     View archived jobs ({metrics.archived})
                   </Button>
@@ -411,6 +414,7 @@ export default function JobsListPage() {
                     onClick={() => {
                       setSearchQuery("");
                       setStatusFilter("all");
+                      setCurrentPage(1);
                     }}
                   >
                     Show all jobs

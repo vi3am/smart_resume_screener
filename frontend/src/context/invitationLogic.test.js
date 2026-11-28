@@ -40,6 +40,11 @@ test("classifyInvitationError distinguishes invalid/expired, mismatch, suspended
   });
   assert.equal(mismatch.code, "EMAIL_MISMATCH");
 
+  const unverified = classifyInvitationError({
+    response: { status: 403, data: { detail: "Verify your email address before accepting an organization invitation" } },
+  });
+  assert.equal(unverified.code, "EMAIL_UNVERIFIED");
+
   const suspended = classifyInvitationError({
     response: { status: 409, data: { detail: "Organization is suspended" } },
   });
