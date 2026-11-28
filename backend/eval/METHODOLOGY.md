@@ -30,7 +30,7 @@ The active benchmark directory is `eval/data/synthetic_v1/`, currently housing *
 
 - The development split contains only **two** job postings and the held-out test split contains **three**. Results must always be reported **per job as well as in aggregate**, and no claims of statistical significance or broad real-world generalization may be made.
 - All five frozen postings specify `min_years_experience: 1` and omit explicit education-optional levels; `hybrid_v2` evaluates only `required_skills`, `min_years_experience`, `min_education_level`, and semantic similarity (`title + description + required_skills`), ignoring `preferred_skills` and `responsibilities`.
-- **Production date-cache caveat:** Benchmark evaluation reads each dataset's pinned `experience_reference_date` (`2026-11-22` for `synthetic-it-roles-v2`, `2026-10-20` fallback for `v1`/legacy). Production upload-time parsing (`app/services/parser.py`) computes `years_experience` against upload-time `date.today()` and caches it in `Resume.parsed_data`, which production `scoring_runs.py` currently reuses when present.
+- **Production date-cache caveat:** Benchmark evaluation reads each dataset's pinned `experience_reference_date` (`2026-11-22` for `synthetic-it-roles-v2`, `2026-10-20` fallback for `v1`/legacy). Production scoring (`app/services/scoring_runs.py`) dynamically recomputes `years_of_experience(raw_text, as_of)` against each scoring run's UTC date whenever `raw_text` contains extractable dated experience entries, falling back to upload-time `Resume.parsed_data["years_experience"]` only when `raw_text` yields no extractable dated entries.
 
 ---
 

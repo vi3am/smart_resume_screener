@@ -26,11 +26,26 @@ or reduces bias.
   scoring. Requests for jobs outside a user's organizations are hidden as
   not-found responses.
 - Owners and admins can manage invitations and members. Only owners can grant
-  admin membership. Ownership transfer is not supported, so the owner cannot
-  be demoted or removed.
+  admin membership or transfer ownership (`POST /organizations/{id}/transfer-ownership`).
+  Ops/platform admins can execute emergency ownership recovery
+  (`POST /organizations/{id}/recover-ownership`) while preserving a single active
+  owner per organization.
 - Invitations expire after seven days, are single-use, and require the invitee
-  to authenticate with the invited email. There is no email delivery
-  integration; inviters share tokens manually.
+  to authenticate with a verified email matching the invitation. Organization
+  invitations do not send emails automatically (inviters share tokens manually);
+  Email OTP sign-in, email-verified registration (`POST /auth/register/start` and
+  `/auth/register/verify`), and Email 2FA use the configurable email delivery service
+  (`app/services/email.py`: `console`, `smtp`, or `resend`).
+- Authentication and operations tables (`auth_otp_challenges`, `user_oauth_accounts`,
+  `organization_requests`) store only minimum operational fields: OTP codes are
+  stored as salted/HMAC digests with short expiry (`OTP_EXPIRE_SECONDS`) and staged
+  registration payloads are cleared upon verification or consumption; OAuth rows
+  store provider subject/email bindings without storing OAuth access tokens.
+- An optional server-rendered FastAPI operations console (`/ops-admin`, disabled by
+  default when `OPS_ADMIN_ENABLED=False`) uses an isolated signed HTTP-only cookie
+  session, CSRF protection, and query-level projection/redaction so password hashes,
+  OTP digests/payloads, raw resume text, parsed resume JSON, and upload storage keys
+  are never exposed in ops views.
 - The required MVP resume formats are text-based PDF and DOCX, in English
   only; Khmer and other languages are unsupported. Scanned/image-only PDF OCR
   is an optional extension implemented in the current worker, disabled by
@@ -132,8 +147,8 @@ uploads can be retried under the same filename and reuse the resume row.
 
 Deleting a job with attached resumes is blocked; delete its resumes first.
 Deleting a resume removes its extracted data and scoring results. See the
-[database schema & candidate data model](../docs/final/TECHNICAL_ARCHITECTURE.md#3-database-schema--data-management-backendappmodelsmodelspy)
-for the current MVP model and planned-but-unimplemented entities.
+[database schema & ORM models](./app/models/models.py)
+for the current entity relationships.
 
 Resume records, extracted text, parsed details, and associated scores are kept
 for at most `RESUME_RETENTION_DAYS` days (default: 180), unless the recruiter
@@ -152,8 +167,8 @@ Example daily cron entry (replace the path with the absolute backend directory):
 
 An authorized organization recruiter can also delete a resume immediately using
 `DELETE /jobs/{job_id}/resumes/{resume_id}`. This removes its extracted text,
-parsed data, legacy score, and per-run score rows. The cleanup command also removes expired batch records and stale files left
-behind by interrupted processing.
+parsed data, legacy score, and per-run score rows. The cleanup command also removes expired batch records and orphaned upload files left
+behind by interrupted processing (after `RESUME_ORPHAN_UPLOAD_HOURS`, default 24 hours).
 
 ## Operational requirements
 

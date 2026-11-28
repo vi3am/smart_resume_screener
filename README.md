@@ -19,8 +19,7 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 | Scanned PDFs | Reject scanned/image-only PDFs (default `RESUME_OCR_ENABLED=False`) | Optional local Tesseract OCR (`RESUME_OCR_ENABLED=True`, capped at 5 pages and 15 s/page) |
 | Job & skill review | Job CRUD + deterministic skill extraction & normalization | Non-destructive job archiving (`PATCH /jobs/{id}/archive`), recruiter skill editing (`PUT /resumes/{id}/skills`), and extracted-text viewer |
 
-See [technical architecture & verified scope](./docs/final/TECHNICAL_ARCHITECTURE.md), the [hybrid_v2 scoring specification](./docs/final/HYBRID_V2_FINAL_SPECIFICATION.md), and the [final QA report](./docs/final/FINAL_QA_REPORT.md) for verified behavior, non-functional details, and test results.
-See the [mentor requirements compliance matrix](./docs/final/MENTOR_REQUIREMENTS_COMPLIANCE.md) and [final submission checklist](./docs/final/FINAL_SUBMISSION_CHECKLIST.md) for graduation deliverables and current repository readiness.
+See [the resume privacy policy](./backend/PRIVACY.md), [evaluation methodology](./backend/eval/METHODOLOGY.md), [review rubric](./backend/eval/data/synthetic_v1/RUBRIC.md), and [project engineering rules](./AGENTS.md) for verified behavior, security/retention controls, and evaluation governance.
 
 ## Resume parsing support
 
@@ -63,9 +62,8 @@ entered job criteria and is not a conclusion about that candidate's overall
 ability. The system has not been evaluated for fairness, so no claim is made
 that it removes or reduces bias.
 
-See the [hybrid_v2 specification](./docs/final/HYBRID_V2_FINAL_SPECIFICATION.md), [technical architecture](./docs/final/TECHNICAL_ARCHITECTURE.md), and [final QA report](./docs/final/FINAL_QA_REPORT.md) for the current scoring formula, skill-matching behavior, out-of-scope features, and test evidence.
-The [database schema section](./docs/final/TECHNICAL_ARCHITECTURE.md#3-database-schema--data-management-backendappmodelsmodelspy) also describes the current resume/candidate data model and its MVP limitations: resumes belong directly to jobs, and the app does not yet create a persistent candidate identity across jobs.
-See the [resume privacy policy](./backend/PRIVACY.md) for role-based access, upload validation, retention/deletion, and deployment security requirements.
+See the [evaluation methodology](./backend/eval/METHODOLOGY.md) and [resume privacy policy](./backend/PRIVACY.md) for the current scoring formula, skill-matching behavior, retention/deletion controls, and deployment security requirements.
+Resumes currently belong directly to jobs (`backend/app/models/models.py`), and the app does not create a standalone cross-job candidate profile entity.
 
 The frontend uses the authenticated job CRUD routes, resume batch/list/delete/
 reparse routes, and the scoring-runs routes. A single resume is uploaded as a
@@ -109,8 +107,10 @@ ACCESS_TOKEN_EXPIRE_MINUTES=60
 REFRESH_TOKEN_EXPIRE_DAYS=30
 INVITE_DAYS=7
 RESUME_RETENTION_DAYS=180
+RESUME_ORPHAN_UPLOAD_HOURS=24
 RESUME_QUEUE_REDIS_URL=redis://localhost:6379/0
 RESUME_QUEUE_NAME=resume-processing
+RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS=5.0
 RESUME_BATCH_MAX_FILES=100
 RESUME_BATCH_MAX_BYTES=104857600
 RESUME_BATCH_CHUNK_SIZE=10
@@ -140,6 +140,15 @@ SMTP_USE_TLS=True
 RESEND_API_KEY=
 EMAIL_FROM=no-reply@smart-resume-screener.local
 AUTH_REQUIRE_2FA_DEFAULT=False
+AUTH_ALLOW_UNVERIFIED_REGISTER=False
+GOOGLE_REDIRECT_URIS=postmessage
+OTP_IP_MAX_REQUESTS_PER_WINDOW=50
+OPS_ADMIN_ENABLED=False
+OPS_ADMIN_PATH=/ops-admin
+OPS_ADMIN_USERNAME=
+OPS_ADMIN_PASSWORD_HASH=
+OPS_ADMIN_SESSION_MAX_AGE_SECONDS=3600
+OPS_ADMIN_ACTOR_EMAIL=ops-admin@system.local
 ```
 
 Use the same username, password, and database name in `DATABASE_URL` and the `POSTGRES_*` values. If the password contains URL-reserved characters, percent-encode it in `DATABASE_URL`. Keep `.env` local and do not commit secrets.
@@ -305,7 +314,7 @@ To promote an existing active user account to Platform Admin from `backend/`, ru
 
 The command normalizes the email address, verifies that the account already exists and is active, refuses to create accounts automatically, and requires typing `yes` at an interactive confirmation prompt before saving the change.
 
-Creating an organization via `POST /organizations/` requires an active Platform Admin. The request accepts `{"name": "..."}` and an optional `"owner_email"` to assign an existing active user as the initial `owner`; when `"owner_email"` is omitted, the Platform Admin creator becomes the initial `owner`. Public registration (`POST /auth/register`) creates only an active user account with zero organization memberships; new users gain organization access by accepting an organization invitation or being assigned by a Platform Admin.
+Creating an organization via `POST /organizations/` or reviewing workspace requests via `/organization-requests/` requires an active Platform Admin, or operators can use the server-rendered FastAPI Ops Admin console (`OPS_ADMIN_PATH`, default `/ops-admin`, disabled by default when `OPS_ADMIN_ENABLED=False`). Generate a bcrypt hash for `OPS_ADMIN_PASSWORD_HASH` via `.venv/bin/python -m app.ops_admin.hash_password` (isolated HTTP-only cookie auth + CSRF protection; the frontend does not expose `/admin/*` UI routes). The organization creation endpoint accepts `{"name": "..."}` and an optional `"owner_email"` to assign an existing active user as the initial `owner`; when `"owner_email"` is omitted, the creator becomes the initial `owner`. With `AUTH_ALLOW_UNVERIFIED_REGISTER=False` (the `.env.example` default), direct `POST /auth/register` returns `403`: public registration uses email-verified OTP (`/auth/register/start` + `/auth/register/verify`), passwordless Email OTP (`/auth/otp/request` + `/auth/otp/verify`), or Google OAuth (`/auth/google`), creating only an active user account with zero organization memberships until the user accepts an invitation, submits an organization request, or is provisioned an organization.
 
 ## Resume privacy and retention
 
@@ -381,20 +390,14 @@ py -3 -m venv .venv
 
 If script activation is blocked, allow it for the current PowerShell process with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, then activate again. The remaining Python commands are the same. Run the frontend commands from `frontend/` in a second terminal.
 
-## Final Documentation & Verification Commands
+## Documentation & Verification Commands
 
-Final project deliverables and evaluation governance documents are located in:
+Tracked documentation and evaluation governance files in this repository:
 
-- [Project Completion Report](./docs/final/PROJECT_COMPLETION_REPORT.md)
-- [Graduation Project Final Report](./docs/final/GRADUATION_PROJECT_FINAL_REPORT.md)
-- [Technical Architecture](./docs/final/TECHNICAL_ARCHITECTURE.md)
-- [Frozen `hybrid_v2` Specification](./docs/final/HYBRID_V2_FINAL_SPECIFICATION.md)
-- [AI Evaluation Limitations](./docs/final/AI_EVALUATION_LIMITATIONS.md)
-- [Final QA Report](./docs/final/FINAL_QA_REPORT.md)
-- [Mentor Requirements Compliance](./docs/final/MENTOR_REQUIREMENTS_COMPLIANCE.md)
-- [Live Demo Script](./docs/final/LIVE_DEMO_SCRIPT.md)
-- [Final Presentation Slides (HTML)](./docs/final/SMART_RESUME_SCREENER_PRESENTATION.html)
-- [Human Review & Evaluation Protocols](./docs/evaluation/AI_EVALUATION_PROTOCOL.md)
+- [Backend Data Privacy & Retention Policy](./backend/PRIVACY.md)
+- [Ranking Evaluation Methodology](./backend/eval/METHODOLOGY.md)
+- [Synthetic Evaluation Rubric (`synthetic_v1`)](./backend/eval/data/synthetic_v1/RUBRIC.md)
+- [Engineering & Evaluation Rules](./AGENTS.md)
 
 ### Verification Commands
 
@@ -405,15 +408,15 @@ Run evaluation, unit, and build checks from the respective component directories
 cd backend && .venv/bin/python -m eval.validate --data-dir eval/data
 cd backend && .venv/bin/python -m eval.validate --data-dir eval/data/synthetic_v1
 
-# Run evaluation & dual-review tests (83 tests)
+# Run evaluation & dual-review tests (86 tests)
 cd backend && .venv/bin/python -m pytest -v eval/tests
 
-# Run full backend + eval PostgreSQL suite (421 tests: 338 backend + 83 eval; uses resume_screener_test)
+# Run full backend + eval PostgreSQL suite (464 tests: 378 backend + 86 eval; uses resume_screener_test)
 cd backend && set -a && source .env.test && set +a && .venv/bin/python -m pytest -q --import-mode=importlib tests/ eval/tests/
 
 # Run full backend verification script (uses dedicated resume_screener_test database)
 cd backend && set -a && source .env.test && set +a && ./verify.sh
 
-# Run frontend unit/SSR tests (203 tests), lint, and production build
+# Run frontend unit tests (178 tests), lint, and production build
 cd frontend && npm test && npm run lint && npm run build
 ```

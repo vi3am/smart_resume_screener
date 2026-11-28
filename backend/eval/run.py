@@ -110,7 +110,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--review-file",
-        help="review CSV filename inside the dataset directory (synthetic datasets default to owner-review v2)",
+        help="review CSV filename inside the dataset directory (defaults to the manifest-declared review file, e.g. labels_review_template.csv)",
     )
     ap.add_argument(
         "--review-status-file",
