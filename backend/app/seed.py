@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.config import settings
 from app.models.models import (
+    AuthOtpChallenge,
     User,
+    UserOAuthAccount,
     Organization,
     OrganizationInvitation,
     OrganizationMembership,
@@ -47,6 +49,8 @@ def reset_data(db: Session) -> None:
     db.query(ResumeBatchItem).delete()
     db.query(ResumeBatch).delete()
     db.query(RefreshToken).delete()
+    db.query(AuthOtpChallenge).delete()
+    db.query(UserOAuthAccount).delete()
     db.query(Resume).delete()
     db.query(JobPosting).delete()
     db.query(OrganizationRequest).delete()

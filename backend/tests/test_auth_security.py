@@ -9,9 +9,11 @@ import pytest
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from app.config import settings
 from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal
 from app.models.models import Organization, OrganizationMembership, RefreshToken, User
+from app.routers import auth as auth_router
 from app.routers.auth import _token_hash
 from main import app
 
@@ -344,4 +346,49 @@ def test_concurrent_case_variant_registration_creates_single_account():
         assert count == 1
     finally:
         db.close()
+
+
+def test_login_rate_limits_repeated_failures_and_resets_on_success():
+    email = f"ratelimit_{uuid.uuid4().hex}@example.com"
+    password = "Auth-Test-Password-123!"
+    assert register(email).status_code == 200
+    auth_router.clear_login_rate_limits()
+    try:
+        for _ in range(settings.AUTH_LOGIN_MAX_ATTEMPTS):
+            res = client.post(
+                "/auth/login",
+                json={"email": email, "password": "Wrong-Password-123!"},
+            )
+            assert res.status_code == 401
+
+        blocked = client.post(
+            "/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert blocked.status_code == 429
+
+        # Once cleared, valid login succeeds cleanly
+        auth_router.clear_login_rate_limits()
+        for _ in range(settings.AUTH_LOGIN_MAX_ATTEMPTS - 1):
+            assert (
+                client.post(
+                    "/auth/login",
+                    json={"email": email, "password": "Wrong-Password-123!"},
+                ).status_code
+                == 401
+            )
+        assert (
+            client.post("/auth/login", json={"email": email, "password": password}).status_code
+            == 200
+        )
+        # Counter reset on success allows normal retries afterward
+        assert (
+            client.post(
+                "/auth/login",
+                json={"email": email, "password": "Wrong-Password-123!"},
+            ).status_code
+            == 401
+        )
+    finally:
+        auth_router.clear_login_rate_limits()
 

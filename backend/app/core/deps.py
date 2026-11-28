@@ -10,6 +10,17 @@ from app.config import settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
+
+def is_ops_actor_email(email: str | None) -> bool:
+    """Return True if email matches the backend ops-admin system actor address."""
+    if not email or not isinstance(email, str):
+        return False
+    actor_email = normalize_email(settings.OPS_ADMIN_ACTOR_EMAIL)
+    if not actor_email:
+        return False
+    return normalize_email(email) == actor_email
+
+
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     credentials_exception = HTTPException(status_code=401, detail="Could not validate credentials")
     try:
@@ -18,6 +29,9 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         if not isinstance(email, str) or payload.get("typ") != "access":
             raise credentials_exception
     except JWTError:
+        raise credentials_exception
+
+    if is_ops_actor_email(email):
         raise credentials_exception
 
     user = db.query(User).filter(func.lower(User.email) == normalize_email(email)).first()

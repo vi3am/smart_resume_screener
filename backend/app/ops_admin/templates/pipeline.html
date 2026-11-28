@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Queue, Batches &amp; Privacy Retention</h1>
+
+<div class="card">
+  <h2 style="margin-top: 0;">Operations Controls</h2>
+  <p class="muted">
+    Redis: <strong>{{ pipeline.redis.status }}</strong>
+    {% if pipeline.redis.queued_jobs is not none %}
+      · queued={{ pipeline.redis.queued_jobs }} started={{ pipeline.redis.started_jobs }} failed={{ pipeline.redis.failed_jobs }}
+    {% endif %}
+    · Expired (&gt;{{ pipeline.retention_days }}d): <strong>{{ pipeline.expired_resumes }}</strong> resume(s), <strong>{{ pipeline.expired_batches }}</strong> batch(es).
+  </p>
+  <div class="row-actions">
+    <form method="post" action="{{ base_path }}/pipeline/reconcile-queued">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf }}" />
+      <button type="submit" class="btn-primary">Re-enqueue DB queued items</button>
+    </form>
+    <form method="post" action="{{ base_path }}/pipeline/fail-interrupted">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf }}" />
+      <button type="submit">Mark interrupted items failed</button>
+    </form>
+    <form method="post" action="{{ base_path }}/pipeline/run-retention">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf }}" />
+      <button type="submit" class="btn-danger">Run retention cleanup now</button>
+    </form>
+  </div>
+</div>
+
+<h2>Recent Upload Batches</h2>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Batch ID</th>
+          <th>Job</th>
+          <th>Items Breakdown</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in pipeline.recent_batches %}
+        <tr>
+          <td class="mono">{{ b.id }}</td>
+          <td>#{{ b.job_id }} · {{ b.job_title }}</td>
+          <td class="muted">
+            done {{ b.counts.done }} · queued {{ b.counts.queued }} · proc {{ b.counts.processing }} · failed {{ b.counts.failed }}
+          </td>
+          <td class="mono muted">{{ b.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="muted">No resume upload batches recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2>Recent Resumes (Metadata Only — CV Text &amp; Parsed Fields Redacted)</h2>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Job ID</th>
+          <th>Filename</th>
+          <th>Status</th>
+          <th>Failure Reason</th>
+          <th>Uploaded</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in pipeline.recent_resumes %}
+        <tr>
+          <td class="mono">#{{ r.id }}</td>
+          <td class="mono">#{{ r.job_id }}</td>
+          <td>{{ r.filename }}</td>
+          <td><span class="badge {{ 'ok' if r.status == 'done' else ('bad' if r.status == 'failed' else 'info') }}">{{ r.status }}</span></td>
+          <td class="muted">{{ r.failure_reason or "—" }}</td>
+          <td class="mono muted">{{ r.uploaded_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No resumes uploaded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

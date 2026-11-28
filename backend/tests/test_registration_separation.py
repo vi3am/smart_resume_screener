@@ -107,7 +107,7 @@ def test_zero_organization_user_can_login_me_refresh_logout_and_respects_inactiv
     assert reg.status_code == 200, reg.text
 
     # Login works and returns access token + refresh cookie
-    session_client = TestClient(app)
+    session_client = TestClient(app, base_url="https://testserver")
     login = session_client.post("/auth/login", json={"email": email, "password": PASSWORD})
     assert login.status_code == 200, login.text
     token = login.json()["access_token"]

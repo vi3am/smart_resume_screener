@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ title }} · Ops Admin · {{ app_name }}</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #161d24;
+      --surface-2: #1d2630;
+      --border: #2a3644;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3fb950;
+      --accent-soft: rgba(63, 185, 80, 0.14);
+      --danger: #f85149;
+      --danger-soft: rgba(248, 81, 73, 0.14);
+      --warn: #d29922;
+      --warn-soft: rgba(210, 153, 34, 0.16);
+      --info: #58a6ff;
+      --info-soft: rgba(88, 166, 255, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 240px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .brand { font-weight: 700; font-size: 15px; padding: 0 10px 14px; border-bottom: 1px solid var(--border); }
+    .brand small { display: block; color: var(--muted); font-weight: 500; font-size: 11px; margin-top: 2px; }
+    nav { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-weight: 500;
+    }
+    nav a:hover { background: var(--surface-2); color: var(--text); }
+    nav a.active { background: var(--info-soft); color: var(--info); }
+    .main { flex: 1; min-width: 0; padding: 24px 28px; max-width: 1320px; }
+    h1 { margin: 0 0 18px; font-size: 20px; }
+    h2 { margin: 24px 0 10px; font-size: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .kpi-label { color: var(--muted); font-size: 12px; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .badge.ok { background: var(--accent-soft); color: var(--accent); border-color: rgba(63,185,80,0.3); }
+    .badge.bad { background: var(--danger-soft); color: var(--danger); border-color: rgba(248,81,73,0.3); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(210,153,34,0.3); }
+    .badge.info { background: var(--info-soft); color: var(--info); border-color: rgba(88,166,255,0.3); }
+    .flash { padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; border: 1px solid var(--border); }
+    .flash.success { background: var(--accent-soft); border-color: rgba(63,185,80,0.4); }
+    .flash.error { background: var(--danger-soft); border-color: rgba(248,81,73,0.4); }
+    .flash.info { background: var(--info-soft); border-color: rgba(88,166,255,0.4); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    input, select, button {
+      font: inherit;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--info); }
+    button.btn-primary { background: var(--info); color: #09111a; border-color: var(--info); }
+    button.btn-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(248,81,73,0.4); }
+    button.btn-ok { background: var(--accent-soft); color: var(--accent); border-color: rgba(63,185,80,0.4); }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          FastAPI Ops Admin
+          <small>{{ app_name }} · {{ "DEBUG" if debug_mode else "PROD" }}</small>
+        </div>
+        <nav>
+          <a href="{{ base_path }}/" class="{{ 'active' if active_nav == 'overview' else '' }}">Overview & Health</a>
+          <a href="{{ base_path }}/users" class="{{ 'active' if active_nav == 'users' else '' }}">Users & Auth Audit</a>
+          <a href="{{ base_path }}/organizations" class="{{ 'active' if active_nav == 'organizations' else '' }}">Organizations & Requests</a>
+          <a href="{{ base_path }}/pipeline" class="{{ 'active' if active_nav == 'pipeline' else '' }}">Queue & Retention</a>
+          <a href="{{ base_path }}/scoring" class="{{ 'active' if active_nav == 'scoring' else '' }}">Scoring Runs</a>
+        </nav>
+      </div>
+      <div style="border-top: 1px solid var(--border); padding-top: 12px;">
+        <div class="muted" style="font-size: 12px; margin-bottom: 8px;">
+          Operator: <strong style="color: var(--text);">{{ session.username }}</strong>
+        </div>
+        <form method="post" action="{{ base_path }}/logout">
+          <input type="hidden" name="csrf_token" value="{{ session.csrf }}" />
+          <button type="submit" style="width: 100%;">Sign out</button>
+        </form>
+      </div>
+    </aside>
+    <main class="main">
+      {% if flash %}
+        <div class="flash {{ flash.level }}">{{ flash.message }}</div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

@@ -1,6 +1,9 @@
+from collections import deque
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+import threading
+import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -9,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, is_ops_actor_email
 from app.core.security import (
     create_access_token,
     create_challenge_token,
@@ -64,6 +67,91 @@ from app.services.otp import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+_login_rate_lock = threading.Lock()
+_failed_login_by_pair: dict[tuple[str, str], deque[float]] = {}
+_failed_login_by_ip: dict[str, deque[float]] = {}
+_MAX_TRACKED_LOGIN_KEYS = 2048
+
+
+def _prune_login_entries(entries: deque[float], cutoff: float) -> None:
+    while entries and entries[0] <= cutoff:
+        entries.popleft()
+
+
+def _prune_stale_login_maps(cutoff: float) -> None:
+    for key in list(_failed_login_by_pair.keys()):
+        entries = _failed_login_by_pair[key]
+        _prune_login_entries(entries, cutoff)
+        if not entries:
+            _failed_login_by_pair.pop(key, None)
+    for ip_key in list(_failed_login_by_ip.keys()):
+        entries = _failed_login_by_ip[ip_key]
+        _prune_login_entries(entries, cutoff)
+        if not entries:
+            _failed_login_by_ip.pop(ip_key, None)
+
+
+def _check_login_rate_limit(client_ip: str | None, email: str) -> None:
+    ip_key = client_ip or "unknown"
+    pair_key = (ip_key, email)
+    now = time.monotonic()
+    cutoff = now - settings.AUTH_LOGIN_WINDOW_SECONDS
+    with _login_rate_lock:
+        pair_entries = _failed_login_by_pair.get(pair_key)
+        if pair_entries is not None:
+            _prune_login_entries(pair_entries, cutoff)
+            if not pair_entries:
+                _failed_login_by_pair.pop(pair_key, None)
+            elif len(pair_entries) >= settings.AUTH_LOGIN_MAX_ATTEMPTS:
+                raise HTTPException(
+                    429,
+                    "Too many failed login attempts. Please try again later.",
+                )
+
+        ip_entries = _failed_login_by_ip.get(ip_key)
+        if ip_entries is not None:
+            _prune_login_entries(ip_entries, cutoff)
+            if not ip_entries:
+                _failed_login_by_ip.pop(ip_key, None)
+            elif len(ip_entries) >= settings.AUTH_LOGIN_IP_MAX_ATTEMPTS:
+                raise HTTPException(
+                    429,
+                    "Too many failed login attempts. Please try again later.",
+                )
+
+
+def _record_login_failure(client_ip: str | None, email: str) -> None:
+    ip_key = client_ip or "unknown"
+    pair_key = (ip_key, email)
+    now = time.monotonic()
+    cutoff = now - settings.AUTH_LOGIN_WINDOW_SECONDS
+    with _login_rate_lock:
+        if (
+            len(_failed_login_by_pair) > _MAX_TRACKED_LOGIN_KEYS
+            or len(_failed_login_by_ip) > _MAX_TRACKED_LOGIN_KEYS
+        ):
+            _prune_stale_login_maps(cutoff)
+
+        pair_entries = _failed_login_by_pair.setdefault(pair_key, deque())
+        _prune_login_entries(pair_entries, cutoff)
+        pair_entries.append(now)
+
+        ip_entries = _failed_login_by_ip.setdefault(ip_key, deque())
+        _prune_login_entries(ip_entries, cutoff)
+        ip_entries.append(now)
+
+
+def _clear_login_failures_for_pair(client_ip: str | None, email: str) -> None:
+    ip_key = client_ip or "unknown"
+    with _login_rate_lock:
+        _failed_login_by_pair.pop((ip_key, email), None)
+
+
+def clear_login_rate_limits() -> None:
+    with _login_rate_lock:
+        _failed_login_by_pair.clear()
+        _failed_login_by_ip.clear()
 
 
 def _client_ip(request: Request) -> str | None:
@@ -176,7 +264,7 @@ def register(user: UserCreate, response: Response, db: Session = Depends(get_db)
             detail="Email verification is required for registration. Use /auth/register/start and /auth/register/verify.",
         )
     email = normalize_email(user.email)
-    if db.query(User).filter(func.lower(User.email) == email).first():
+    if is_ops_actor_email(email) or db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(400, "Email already registered")
     new_user = User(
         email=email,
@@ -200,7 +288,7 @@ def register(user: UserCreate, response: Response, db: Session = Depends(get_db)
 def register_start(user: UserCreate, request: Request, db: Session = Depends(get_db)):
     enforce_otp_ip_rate_limit(_client_ip(request))
     email = normalize_email(user.email)
-    if db.query(User).filter(func.lower(User.email) == email).first():
+    if is_ops_actor_email(email) or db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(400, "Email already registered")
 
     full_name = (
@@ -275,7 +363,7 @@ def register_verify(
         db.commit()
         raise HTTPException(400, "Registration challenge payload is invalid")
 
-    if db.query(User).filter(func.lower(User.email) == parsed["email"]).first():
+    if is_ops_actor_email(parsed["email"]) or db.query(User).filter(func.lower(User.email) == parsed["email"]).first():
         db.commit()
         raise HTTPException(400, "Email already registered")
 
@@ -305,7 +393,13 @@ def login(
     response: Response,
     db: Session = Depends(get_db),
 ):
+    client_ip = _client_ip(request)
     email = normalize_email(credentials.email)
+    _check_login_rate_limit(client_ip, email)
+    if is_ops_actor_email(email):
+        _record_login_failure(client_ip, email)
+        raise HTTPException(401, "Invalid credentials")
+
     user = db.query(User).filter(func.lower(User.email) == email).first()
     password_ok = verify_password_constant_time(
         credentials.password,
@@ -317,10 +411,13 @@ def login(
         or not password_ok
         or not user.is_active
     ):
+        _record_login_failure(client_ip, email)
         raise HTTPException(401, "Invalid credentials")
 
+    _clear_login_failures_for_pair(client_ip, email)
+
     if user.two_factor_enabled or settings.AUTH_REQUIRE_2FA_DEFAULT:
-        enforce_otp_ip_rate_limit(_client_ip(request))
+        enforce_otp_ip_rate_limit(client_ip)
         challenge, _ = issue_otp_challenge(
             db,
             email=user.email,
@@ -353,7 +450,7 @@ def login_verify_otp(
         code=payload.code,
     )
     user = db.query(User).filter(User.id == challenge.user_id).first() if challenge.user_id else None
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or is_ops_actor_email(user.email):
         db.commit()
         raise HTTPException(401, "Invalid credentials")
 
@@ -405,6 +502,19 @@ def request_passwordless_otp(
     enforce_otp_ip_rate_limit(_client_ip(request))
     email = payload.email
     if payload.purpose == "login":
+        if is_ops_actor_email(email):
+            issue_otp_challenge(
+                db,
+                email=email,
+                purpose=PURPOSE_PASSWORDLESS_LOGIN,
+                user_id=None,
+                suppress_delivery=True,
+            )
+            return OtpRequestResponse(
+                message="If an eligible account exists, a verification code has been sent.",
+                expires_in=settings.OTP_EXPIRE_SECONDS,
+                cooldown_seconds=settings.OTP_RESEND_COOLDOWN_SECONDS,
+            )
         user = db.query(User).filter(func.lower(User.email) == email).first()
         requires_password_2fa = bool(
             user is not None
@@ -425,7 +535,7 @@ def request_passwordless_otp(
             cooldown_seconds=settings.OTP_RESEND_COOLDOWN_SECONDS,
         )
 
-    if db.query(User).filter(func.lower(User.email) == email).first():
+    if is_ops_actor_email(email) or db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(400, "Email already registered")
 
     issue_otp_challenge(
@@ -456,6 +566,9 @@ def verify_passwordless_otp(
             purpose=PURPOSE_PASSWORDLESS_LOGIN,
             code=payload.code,
         )
+        if is_ops_actor_email(email):
+            db.commit()
+            raise HTTPException(401, "Invalid credentials")
         user = db.query(User).filter(func.lower(User.email) == email).first()
         if user is None or not user.is_active:
             db.commit()
@@ -478,7 +591,7 @@ def verify_passwordless_otp(
         purpose=PURPOSE_PASSWORDLESS_REGISTER,
         code=payload.code,
     )
-    if db.query(User).filter(func.lower(User.email) == email).first():
+    if is_ops_actor_email(email) or db.query(User).filter(func.lower(User.email) == email).first():
         db.commit()
         raise HTTPException(400, "Email already registered")
 
@@ -522,6 +635,9 @@ def google_auth(
     email = claims["email"] or ""
     full_name = claims["full_name"]
     now = datetime.now(timezone.utc)
+
+    if is_ops_actor_email(email):
+        raise HTTPException(401, "Invalid credentials")
 
     if not payload.code and payload.id_token:
         exp_dt = datetime.fromtimestamp(int(claims["exp"]), tz=timezone.utc)
@@ -773,7 +889,7 @@ def refresh_tokens(request: Request, response: Response, db: Session = Depends(g
         raise _invalid_refresh()
 
     user = db.query(User).filter(User.id == token_row.user_id).first()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or is_ops_actor_email(user.email):
         _revoke_family(db, token_row.family_id, now)
         db.commit()
         raise _invalid_refresh()

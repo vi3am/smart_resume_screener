@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>System Overview &amp; Health</h1>
+
+<div class="grid">
+  <div class="card">
+    <div class="kpi-label">PostgreSQL</div>
+    <div class="kpi-val">
+      <span class="badge {{ 'ok' if overview.database_status == 'connected' else 'bad' }}">{{ overview.database_status }}</span>
+    </div>
+    <div class="muted mono" style="margin-top: 6px;">Alembic: {{ overview.alembic_version }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Redis Queue &amp; Worker</div>
+    <div class="kpi-val">
+      <span class="badge {{ 'ok' if overview.redis.status == 'connected' else 'bad' }}">{{ overview.redis.status }}</span>
+    </div>
+    <div class="muted" style="margin-top: 6px;">
+      Worker lock: {{ "active (" ~ overview.redis.worker_lock_ttl ~ "s)" if overview.redis.worker_lock_active else "idle / offline" }}
+    </div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Users</div>
+    <div class="kpi-val">{{ overview.counts.total_users }}</div>
+    <div class="muted">{{ overview.counts.active_users }} active · {{ overview.counts.inactive_users }} inactive · {{ overview.counts.platform_admins }} admin</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Organizations</div>
+    <div class="kpi-val">{{ overview.counts.total_orgs }}</div>
+    <div class="muted">{{ overview.counts.active_orgs }} active · {{ overview.counts.suspended_orgs }} suspended · {{ overview.counts.pending_requests }} pending requests</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Jobs &amp; Scoring Runs</div>
+    <div class="kpi-val">{{ overview.counts.total_jobs }} jobs</div>
+    <div class="muted">{{ overview.counts.archived_jobs }} archived · {{ overview.counts.total_scoring_runs }} scoring runs</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Resumes ({{ overview.retention_days }}d retention)</div>
+    <div class="kpi-val">{{ overview.counts.resumes_total }}</div>
+    <div class="muted">
+      done {{ overview.counts.resumes.done }} · queued {{ overview.counts.resumes.queued }} · proc {{ overview.counts.resumes.processing }} · failed {{ overview.counts.resumes.failed }}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top: 0;">Queue &amp; Retention Snapshot</h2>
+  <p class="muted" style="margin: 0;">
+    RQ backlog: {{ overview.redis.queued_jobs if overview.redis.queued_jobs is not none else "n/a" }} queued,
+    {{ overview.redis.started_jobs if overview.redis.started_jobs is not none else "n/a" }} started,
+    {{ overview.redis.failed_jobs if overview.redis.failed_jobs is not none else "n/a" }} failed.
+    Expired records eligible for retention cleanup:
+    <strong>{{ overview.counts.expired_resumes }}</strong> resume(s),
+    <strong>{{ overview.counts.expired_batches }}</strong> batch(es).
+  </p>
+</div>
+{% endblock %}

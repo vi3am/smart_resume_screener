@@ -23,8 +23,10 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     INVITE_DAYS: int = Field(default=7, gt=0)
     RESUME_RETENTION_DAYS: int = Field(default=180, gt=0)
+    RESUME_ORPHAN_UPLOAD_HOURS: int = Field(default=24, gt=0)
     RESUME_QUEUE_REDIS_URL: str = "redis://localhost:6379/0"
     RESUME_QUEUE_NAME: str = "resume-processing"
+    RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0)
     RESUME_BATCH_MAX_FILES: int = Field(default=100, gt=0, le=100)
     RESUME_BATCH_MAX_BYTES: int = Field(
         default=100 * 1024 * 1024,
@@ -50,6 +52,9 @@ class Settings(BaseSettings):
     OTP_MAX_REQUESTS_PER_WINDOW: int = Field(default=5, gt=0)
     OTP_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, gt=0)
     OTP_IP_MAX_REQUESTS_PER_WINDOW: int = Field(default=50, gt=0)
+    AUTH_LOGIN_MAX_ATTEMPTS: int = Field(default=10, gt=0)
+    AUTH_LOGIN_IP_MAX_ATTEMPTS: int = Field(default=100, gt=0)
+    AUTH_LOGIN_WINDOW_SECONDS: int = Field(default=900, gt=0)
 
     EMAIL_PROVIDER: str = "console"
     SMTP_HOST: str | None = None
@@ -60,6 +65,15 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str | None = None
     EMAIL_FROM: str = "no-reply@smart-resume-screener.local"
     AUTH_REQUIRE_2FA_DEFAULT: bool = False
+
+    OPS_ADMIN_ENABLED: bool = False
+    OPS_ADMIN_PATH: str = "/ops-admin"
+    OPS_ADMIN_USERNAME: str | None = None
+    OPS_ADMIN_PASSWORD_HASH: str | None = None
+    OPS_ADMIN_SESSION_MAX_AGE_SECONDS: int = Field(default=3600, gt=0, le=86400)
+    OPS_ADMIN_LOGIN_MAX_ATTEMPTS: int = Field(default=10, gt=0)
+    OPS_ADMIN_LOGIN_WINDOW_SECONDS: int = Field(default=900, gt=0)
+    OPS_ADMIN_ACTOR_EMAIL: str = "ops-admin@system.local"
 
     @property
     def allow_unverified_register(self) -> bool:
@@ -102,6 +116,53 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS cannot contain '*' when credentials are enabled")
         return value
 
+    @field_validator("OPS_ADMIN_PATH")
+    @classmethod
+    def _validate_ops_admin_path(cls, value: str) -> str:
+        stripped = value.strip()
+        if any(ch.isspace() for ch in stripped) or any(tok in stripped for tok in ("?", "#", "..")):
+            raise ValueError(
+                f"OPS_ADMIN_PATH {value!r} contains invalid URL characters"
+            )
+        normalized = "/" + stripped.strip("/")
+        reserved_prefixes = (
+            "/",
+            "/auth",
+            "/jobs",
+            "/organizations",
+            "/organization-requests",
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+        )
+        if normalized in reserved_prefixes or any(
+            normalized.startswith(f"{prefix}/")
+            for prefix in (
+                "/auth",
+                "/jobs",
+                "/organizations",
+                "/organization-requests",
+                "/docs",
+                "/redoc",
+                "/openapi.json",
+            )
+        ):
+            raise ValueError(
+                f"OPS_ADMIN_PATH {value!r} conflicts with application API routes"
+            )
+        return normalized
+
+    @field_validator("OPS_ADMIN_ACTOR_EMAIL")
+    @classmethod
+    def _validate_ops_admin_actor_email(cls, value: str) -> str:
+        stripped = value.strip().lower()
+        local, sep, domain = stripped.partition("@")
+        if not sep or not local or not domain or any(ch.isspace() for ch in stripped):
+            raise ValueError(
+                "OPS_ADMIN_ACTOR_EMAIL must be a valid non-blank email address"
+            )
+        return stripped
+
     @model_validator(mode="after")
     def _validate_jwt_secret(self) -> "Settings":
         secret = self.JWT_SECRET_KEY.strip()
@@ -111,6 +172,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET_KEY must be at least 32 characters when DEBUG is False"
             )
+        if self.OPS_ADMIN_ENABLED:
+            username = (self.OPS_ADMIN_USERNAME or "").strip()
+            pw_hash = (self.OPS_ADMIN_PASSWORD_HASH or "").strip()
+            if not username:
+                raise ValueError("OPS_ADMIN_USERNAME must be set when OPS_ADMIN_ENABLED is True")
+            if not pw_hash.startswith(("$2a$", "$2b$", "$2y$")):
+                raise ValueError(
+                    "OPS_ADMIN_PASSWORD_HASH must be a valid bcrypt hash when OPS_ADMIN_ENABLED is True"
+                )
         return self
 
 

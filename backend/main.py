@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.config import settings
+from app.ops_admin.router import router as ops_admin_router
 from app.routers import auth, jobs, organization_requests, organizations, resumes, scoring, resume_batch
 from app.database import get_db
 
@@ -26,6 +27,7 @@ app.include_router(jobs.router)
 app.include_router(resumes.router)
 app.include_router(scoring.router)
 app.include_router(resume_batch.router)
+app.include_router(ops_admin_router)
 
 
 @app.get("/")

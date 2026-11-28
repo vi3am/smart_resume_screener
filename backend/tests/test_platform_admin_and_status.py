@@ -331,7 +331,7 @@ def test_inactive_user_refresh_revokes_family_and_blocks_reentry():
     _, initial_refresh = register_user(email)
     assert initial_refresh
 
-    refresh_client = TestClient(app)
+    refresh_client = TestClient(app, base_url="https://testserver")
     refresh_client.cookies.set("refresh_token", initial_refresh)
 
     # Active user can rotate cleanly

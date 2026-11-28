@@ -244,7 +244,7 @@ def test_suspension_blocks_header_and_path_org_routes_while_preserving_global_au
     )
 
     # 4. Global account endpoints continue working for active members of a suspended org
-    auth_client = TestClient(app)
+    auth_client = TestClient(app, base_url="https://testserver")
     login = auth_client.post("/auth/login", json={"email": owner_email, "password": PASSWORD})
     assert login.status_code == 200
     fresh_token = login.json()["access_token"]
