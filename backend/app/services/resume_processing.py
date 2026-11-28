@@ -143,6 +143,7 @@ def _lock_claimed_item(
 def process_resume(item_id: int) -> None:
     db = SessionLocal()
     path: Path | None = None
+    cleanup_path: Path | None = None
     claimed_storage_key: str | None = None
     try:
         # Atomically claim one queued item. A duplicate delivery can only
@@ -166,6 +167,7 @@ def process_resume(item_id: int) -> None:
             db.rollback()
             return
         if resume is None or path is None or not path.is_file():
+            cleanup_path = path
             _set_failed(
                 db,
                 item,
@@ -176,10 +178,11 @@ def process_resume(item_id: int) -> None:
 
         resume.status = "processing"
         db.commit()
+        cleanup_path = path
 
         from app.services.parser import extract_text, parse_resume
 
-        raw_text = extract_text(str(path))
+        raw_text = extract_text(str(path)).replace("\x00", "")
         parsed = parse_resume(raw_text)
 
         # Fence final completion against concurrent deletion, timeout, or retry.
@@ -201,18 +204,21 @@ def process_resume(item_id: int) -> None:
         db.rollback()
         item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is not None:
+            cleanup_path = path
             _set_failed(db, item, str(exc), resume=resume)
     except UnreadableResumeError as exc:
         db.rollback()
         item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is not None:
+            cleanup_path = path
             _set_failed(db, item, str(exc), resume=resume)
     except Exception:
         db.rollback()
         logger.exception("Resume processing failed for batch_item_id=%s", item_id)
         item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is not None:
+            cleanup_path = path
             _set_failed(db, item, GENERIC_FAILURE, resume=resume)
     finally:
         db.close()
-        _remove_file(path, item_id)
+        _remove_file(cleanup_path, item_id)

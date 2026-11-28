@@ -11,17 +11,33 @@ _MON = (
     r"jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
     r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
 )
+_NUM_MON = r"(?:1[0-2]|0?[1-9])"
+_YEAR = r"(?:19|20)\d{2}"
+_START_TOKEN = (
+    rf"(?:"
+    rf"(?<!/)\b(?P<m1_num>{_NUM_MON})/(?P<y1_num>{_YEAR})\b"
+    rf"|\b(?P<y1_iso>{_YEAR})[-/](?P<m1_iso>{_NUM_MON})\b(?!-)"
+    rf"|(?:\b(?P<m1>{_MON})\s+)?(?P<y1>{_YEAR})\b"
+    rf")"
+)
+_END_TOKEN = (
+    rf"(?:"
+    rf"(?<!/)\b(?P<m2_num>{_NUM_MON})/(?P<y2_num>{_YEAR})\b"
+    rf"|\b(?P<y2_iso>{_YEAR})[-/](?P<m2_iso>{_NUM_MON})\b(?!-)"
+    rf"|(?:\b(?P<m2>{_MON})\s+)?(?P<y2>{_YEAR}|present|current|now|ongoing)\b"
+    rf")"
+)
 _RANGE_RE = re.compile(
-    r"(?:\b(?P<m1>" + _MON + r")\s+)?(?P<y1>(?:19|20)\d{2})\s*(?:-|–|—|to)\s*"
-    r"(?:\b(?P<m2>" + _MON + r")\s+)?(?P<y2>(?:19|20)\d{2}|present|current|now|ongoing)\b",
+    rf"{_START_TOKEN}\s*(?:-|–|—|\bto\b)\s*{_END_TOKEN}",
     re.IGNORECASE,
 )
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
 
 _EXP_HEADINGS = {
-    "experience", "work experience", "professional experience", "employment",
-    "employment history", "work history", "career history", "career summary",
+    "experience", "work experience", "professional experience", "relevant experience",
+    "technical experience", "professional work experience", "industry experience",
+    "employment", "employment history", "work history", "career history", "career summary",
     "internship", "internships",
 }
 _EDU_HEADINGS = {"education", "educational background", "academic history", "academic background"}
@@ -91,6 +107,17 @@ def _months(year: int, month: str | None) -> int:
     return year * 12 + (_MONTHS[month[:3].lower()] if month else 1)
 
 
+def _parse_range_endpoint(match: re.Match[str], which: str, now: int) -> int:
+    if match[f"y{which}_num"]:
+        return int(match[f"y{which}_num"]) * 12 + int(match[f"m{which}_num"])
+    if match[f"y{which}_iso"]:
+        return int(match[f"y{which}_iso"]) * 12 + int(match[f"m{which}_iso"])
+    raw_year = match[f"y{which}"].lower()
+    if not raw_year.isdigit():
+        return now
+    return _months(int(raw_year), match[f"m{which}"])
+
+
 def extract_experience_entries(
     text: str,
     as_of: date | None = None,
@@ -110,7 +137,7 @@ def extract_experience_entries(
     for pos, idx in enumerate(date_idxs):
         prev_idx = date_idxs[pos - 1] if pos > 0 else -1
         stripped_date = _RANGE_RE.sub("", lines[idx]).strip(_STRIP_PUNCT)
-        if len(stripped_date) >= 4:
+        if len(stripped_date) >= 2:
             start_i = idx
         elif idx - 1 > prev_idx and not _is_bullet_line(lines[idx - 1]):
             start_i = idx - 1
@@ -122,7 +149,7 @@ def extract_experience_entries(
         if next_idx < len(lines):
             next_stripped = _RANGE_RE.sub("", lines[next_idx]).strip(_STRIP_PUNCT)
             if (
-                len(next_stripped) < 4
+                len(next_stripped) < 2
                 and next_idx - 1 > idx
                 and not _is_bullet_line(lines[next_idx - 1])
             ):
@@ -132,9 +159,8 @@ def extract_experience_entries(
         entry_text = re.sub(r"\s+", " ", _RANGE_RE.sub(" ", raw_block)).strip(_STRIP_PUNCT)
 
         for m in _RANGE_RE.finditer(lines[idx]):
-            start = _months(int(m["y1"]), m["m1"])
-            end_raw = m["y2"].lower()
-            end = now if not end_raw.isdigit() else _months(int(end_raw), m["m2"])
+            start = _parse_range_endpoint(m, "1", now)
+            end = _parse_range_endpoint(m, "2", now)
             if ignore_future:
                 if start >= now:  # starts in the future (template placeholder dates)
                     continue
@@ -169,7 +195,7 @@ _PATTERNS = [
         r"|\bB[AS]\s+(?i:degree|of|in)\b")),
     ("associate", re.compile(
         r"(?i:\bassociate(?:'s|’s|s)?\s+(?:degree|diploma|of|in)\b"
-        r"|\bhigher national diploma\b)"
+        r"|\bhigher national diploma\b|\bvocational\s+diploma\b)"
         r"|\bHND\b"
         r"|(?<![A-Za-z0-9.])A\.\s?A\.\s?S\.?(?![A-Za-z0-9.])"
         r"|(?<![A-Za-z0-9.])A\.\s?(?:A|S)\.?(?![A-Za-z0-9.])"

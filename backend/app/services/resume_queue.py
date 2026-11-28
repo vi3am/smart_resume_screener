@@ -25,7 +25,12 @@ def _get_redis_pool() -> ConnectionPool:
             if _redis_pool is None or _redis_pool_url != url:
                 if _redis_pool is not None:
                     _redis_pool.disconnect()
-                _redis_pool = ConnectionPool.from_url(url)
+                timeout = settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
+                _redis_pool = ConnectionPool.from_url(
+                    url,
+                    socket_connect_timeout=timeout,
+                    socket_timeout=timeout,
+                )
                 _redis_pool_url = url
     return _redis_pool
 
@@ -42,6 +47,15 @@ def reset_redis_pool() -> None:
 
 def get_redis_connection() -> Redis:
     return Redis(connection_pool=_get_redis_pool())
+
+
+def get_worker_redis_connection() -> Redis:
+    """Dedicated blocking Redis connection for the RQ worker (bounded connect, no read timeout)."""
+    return Redis.from_url(
+        settings.RESUME_QUEUE_REDIS_URL,
+        socket_connect_timeout=settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS,
+        socket_timeout=None,
+    )
 
 
 def get_resume_queue(connection: Redis | None = None) -> Queue:

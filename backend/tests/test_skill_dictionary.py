@@ -184,3 +184,29 @@ def test_known_skills_are_retained_when_more_than_50_custom_skills_exist():
     assert "Python" in skills
     assert "Docker" in skills
 
+
+def test_skill_section_does_not_truncate_on_category_prefixes_or_soft_skill_phrases():
+    skills = extract_skills(
+        "Skills\n"
+        "Languages & Frameworks: Python, FastAPI, CustomFrameworkXYZ\n"
+        "Detail Oriented, CustomSkillABC\n"
+        "Work Ethic, SQL\n"
+        "Relevant Experience\n"
+        "InternalOnlyTool 2022 - 2024\n"
+    )
+    for expected in ("Python", "FastAPI", "CustomFrameworkXYZ", "Detail Oriented", "CustomSkillABC", "Work Ethic", "SQL"):
+        assert expected in skills
+    assert "InternalOnlyTool" not in skills
+
+
+def test_skill_section_stops_at_empty_colon_heading_and_parenthetical_heading():
+    skills = extract_skills(
+        "Skills\n"
+        "Python\n"
+        "Languages:\n"
+        "CustomIgnoredLanguage\n"
+        "Work Experience (2020-2024)\n"
+        "CustomIgnoredTool"
+    )
+    assert skills == ["Python"]
+

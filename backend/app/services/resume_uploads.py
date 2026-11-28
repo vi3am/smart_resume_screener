@@ -283,10 +283,12 @@ def submit_resume_batch(
                 db.add(item)
                 db.commit()
                 db.refresh(item)
-            except OSError:
+            except OSError as exc:
                 db.rollback()
                 _delete_stored_file(stored_path, None)
                 logger.exception("Could not store resume upload for job_id=%s", job.id)
+                if strict:
+                    raise HTTPException(500, STORAGE_FAILURE_DETAIL) from exc
                 db.add(ResumeBatchItem(
                     batch_id=batch.id,
                     filename=filename,
@@ -361,6 +363,7 @@ def retry_resume_batch_item(
     )
     if locked_item is None:
         raise HTTPException(404, "Resume batch item not found")
+    locked_item_id = locked_item.id
     if locked_item.status != "failed":
         db.rollback()
         raise HTTPException(409, "Only failed resume files can be retried")
@@ -369,7 +372,7 @@ def retry_resume_batch_item(
         reserved = reserve_resume_uploads(job.organization_id, 1)
     except RedisError as exc:
         db.rollback()
-        logger.exception("Could not reserve retry rate capacity for batch_item_id=%s", locked_item.id)
+        logger.exception("Could not reserve retry rate capacity for batch_item_id=%s", locked_item_id)
         raise HTTPException(503, QUEUE_FAILURE_DETAIL) from exc
     if not reserved:
         db.rollback()
@@ -422,10 +425,10 @@ def retry_resume_batch_item(
         db.refresh(locked_item)
     except OSError:
         db.rollback()
-        _delete_stored_file(stored_path, locked_item.id)
-        logger.exception("Could not store retried resume for batch_item_id=%s", locked_item.id)
+        _delete_stored_file(stored_path, locked_item_id)
+        logger.exception("Could not store retried resume for batch_item_id=%s", locked_item_id)
         locked_item = db.query(ResumeBatchItem).filter(
-            ResumeBatchItem.id == item.id
+            ResumeBatchItem.id == locked_item_id
         ).with_for_update().one()
         locked_item.status = "failed"
         locked_item.failure_reason = STORAGE_FAILURE_DETAIL
@@ -433,34 +436,34 @@ def retry_resume_batch_item(
         return locked_item
     except IntegrityError as exc:
         db.rollback()
-        _delete_stored_file(stored_path, locked_item.id)
+        _delete_stored_file(stored_path, locked_item_id)
         raise HTTPException(
             409,
             f"A resume named '{filename}' is already active for this job",
         ) from exc
     except SQLAlchemyError:
         db.rollback()
-        _delete_stored_file(stored_path, locked_item.id)
-        logger.exception("Could not record retried resume for batch_item_id=%s", locked_item.id)
+        _delete_stored_file(stored_path, locked_item_id)
+        logger.exception("Could not record retried resume for batch_item_id=%s", locked_item_id)
         raise
 
     if previous_storage_key and previous_storage_key != storage_key and Path(previous_storage_key).name == previous_storage_key:
-        _delete_stored_file(UPLOAD_DIR / previous_storage_key, locked_item.id)
+        _delete_stored_file(UPLOAD_DIR / previous_storage_key, locked_item_id)
 
     try:
-        enqueue_resume_item(locked_item.id)
+        enqueue_resume_item(locked_item_id)
     except (RedisError, ResumeQueueUnavailable):
-        if _mark_enqueue_failed(db, locked_item.id, QUEUE_FAILURE_DETAIL, storage_key):
-            _delete_stored_file(stored_path, locked_item.id)
+        if _mark_enqueue_failed(db, locked_item_id, QUEUE_FAILURE_DETAIL, storage_key):
+            _delete_stored_file(stored_path, locked_item_id)
     except Exception:
         if _mark_enqueue_failed(
             db,
-            locked_item.id,
+            locked_item_id,
             "Resume could not be queued. Try uploading again.",
             storage_key,
         ):
-            _delete_stored_file(stored_path, locked_item.id)
-        logger.exception("Could not enqueue retried resume batch_item_id=%s", locked_item.id)
+            _delete_stored_file(stored_path, locked_item_id)
+        logger.exception("Could not enqueue retried resume batch_item_id=%s", locked_item_id)
 
     db.refresh(locked_item)
     return locked_item

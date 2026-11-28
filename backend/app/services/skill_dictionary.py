@@ -72,15 +72,17 @@ _SKILL_SECTION = re.compile(
     re.IGNORECASE,
 )
 _SECTION_HEADINGS = {
-    "about me", "academic background", "academic history", "career",
-    "certification", "certifications", "computer skill", "computer skills",
-    "competencies", "contact", "core competencies", "core skills", "detail",
-    "details", "education", "educational background", "employment history",
-    "experience", "expertise", "history", "interests", "key skills",
-    "language", "language skill", "language skills", "languages", "objective",
-    "profile", "professional experience", "professional profile",
-    "professional summary", "professional skills", "projects", "references",
-    "skills", "soft skills", "summary", "technical skills",
+    "about me", "academic background", "academic history", "academic projects",
+    "achievements", "awards", "career", "certification", "certifications",
+    "computer skill", "computer skills", "competencies", "contact",
+    "core competencies", "core skills", "detail", "details", "education",
+    "educational background", "employment history", "experience", "expertise",
+    "history", "industry experience", "interests", "key skills", "language",
+    "language skill", "language skills", "languages", "objective",
+    "professional experience", "professional profile", "professional summary",
+    "professional skills", "professional work experience", "projects",
+    "references", "relevant experience", "skills", "soft skills", "summary",
+    "technical experience", "technical skills", "training",
     "volunteer experience", "volunteer experiences", "work", "work experience",
     "work history",
 }
@@ -192,6 +194,22 @@ def _plausible_custom_skill(item: str) -> bool:
     return not (word_set & _NON_SKILL_WORDS) and words[0] not in _SENTENCE_STARTS
 
 
+def _is_section_boundary_heading(line: str) -> bool:
+    if re.search(r"[,;|\t•▪◦]", line):
+        return False
+    if ":" in line:
+        prefix, _, rest = line.partition(":")
+        if rest.strip():
+            return False
+        candidate = prefix
+    else:
+        candidate = line
+    candidate = re.sub(r"[:\-–—]+$", "", candidate).strip()
+    candidate = re.sub(r"\s*\([^)]*\)$", "", candidate).strip()
+    normalized = re.sub(r"\s+", " ", candidate).casefold()
+    return normalized in _SECTION_HEADINGS
+
+
 def _skill_section_items(text: str) -> list[str]:
     items: list[str] = []
     capturing = False
@@ -213,11 +231,7 @@ def _skill_section_items(text: str) -> list[str]:
                 items.extend(_split_items(heading.group(1)))
             continue
         if capturing:
-            normalized_heading = re.sub(r"[:\-–—]+$", "", stripped).strip().casefold()
-            if normalized_heading in _SECTION_HEADINGS or any(
-                normalized_heading.startswith(f"{section} ")
-                for section in _SECTION_HEADINGS
-            ):
+            if _is_section_boundary_heading(stripped):
                 capturing = False
                 blank_streak = 0
                 continue

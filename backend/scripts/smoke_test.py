@@ -105,6 +105,42 @@ def logout_silently(http: httpx.Client) -> None:
         pass
 
 
+def register_or_verify_user(
+    http: httpx.Client,
+    *,
+    email: str,
+    password: str,
+    full_name: str | None = None,
+) -> httpx.Response:
+    """Register via /auth/register when unverified registration is enabled, or OTP verify interactively."""
+    payload: dict[str, str] = {"email": email, "password": password}
+    if full_name:
+        payload["full_name"] = full_name
+
+    reg = http.post("/auth/register", json=payload)
+    if reg.status_code != 403:
+        return reg
+
+    start = http.post("/auth/register/start", json=payload)
+    if start.status_code != 200:
+        return start
+    if not sys.stdin.isatty():
+        print(
+            "FAIL  /auth/register returned 403 because AUTH_ALLOW_UNVERIFIED_REGISTER=False. "
+            "Run smoke_test.py interactively with EMAIL_PROVIDER=console or set "
+            "AUTH_ALLOW_UNVERIFIED_REGISTER=True in your local dev backend/.env."
+        )
+        return reg
+
+    challenge = start.json()
+    masked = challenge.get("masked_email", email)
+    code = input(f"Enter 6-digit registration OTP sent to {masked}: ").strip()
+    return http.post(
+        "/auth/register/verify",
+        json={"challenge_token": challenge["challenge_token"], "code": code},
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=(
@@ -182,9 +218,11 @@ def main() -> int:
                 return 1
 
             # Step 1: Public registration creates a normal active user with zero organizations.
-            reg = owner_http.post(
-                "/auth/register",
-                json={"email": owner_email, "password": PASSWORD, "full_name": f"Smoke Owner {uid}"},
+            reg = register_or_verify_user(
+                owner_http,
+                email=owner_email,
+                password=PASSWORD,
+                full_name=f"Smoke Owner {uid}",
             )
             owner_token = reg.json().get("access_token", "") if reg.status_code == 200 else ""
             owner_auth = {"Authorization": f"Bearer {owner_token}"}
@@ -365,9 +403,10 @@ def main() -> int:
 
             # Cross-organization isolation check:
             # 1) Zero-org user gets 403; 2) Member of a separate org gets 404.
-            other_reg = other_http.post(
-                "/auth/register",
-                json={"email": other_email, "password": PASSWORD},
+            other_reg = register_or_verify_user(
+                other_http,
+                email=other_email,
+                password=PASSWORD,
             )
             other_token = other_reg.json().get("access_token", "") if other_reg.status_code == 200 else ""
             other_auth = {"Authorization": f"Bearer {other_token}"}

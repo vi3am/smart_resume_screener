@@ -139,16 +139,16 @@ def test_redis_connection_reuses_shared_pool_and_resets_on_url_change(monkeypatc
     created_pools = []
 
     class FakePool:
-        def __init__(self, url: str):
+        def __init__(self, url: str, **kwargs):
             self.url = url
-            self.connection_kwargs = {}
+            self.connection_kwargs = dict(kwargs)
             self.disconnected = False
 
         def disconnect(self):
             self.disconnected = True
 
-    def fake_from_url(url: str):
-        pool = FakePool(url)
+    def fake_from_url(url: str, **kwargs):
+        pool = FakePool(url, **kwargs)
         created_pools.append(pool)
         return pool
 
@@ -159,6 +159,8 @@ def test_redis_connection_reuses_shared_pool_and_resets_on_url_change(monkeypatc
         conn_b = resume_queue.get_redis_connection()
         assert conn_a.connection_pool is conn_b.connection_pool
         assert len(created_pools) == 1
+        assert created_pools[0].connection_kwargs["socket_timeout"] == settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
+        assert created_pools[0].connection_kwargs["socket_connect_timeout"] == settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
 
         monkeypatch.setattr(settings, "RESUME_QUEUE_REDIS_URL", "redis://localhost:6379/2")
         conn_c = resume_queue.get_redis_connection()
@@ -166,6 +168,24 @@ def test_redis_connection_reuses_shared_pool_and_resets_on_url_change(monkeypatc
         assert created_pools[0].disconnected is True
     finally:
         resume_queue.reset_redis_pool()
+
+
+def test_worker_redis_connection_keeps_blocking_read_timeout_disabled(monkeypatch):
+    captured = {}
+
+    def fake_redis_from_url(url: str, **kwargs):
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return SimpleNamespace(url=url, kwargs=kwargs)
+
+    monkeypatch.setattr(resume_queue.Redis, "from_url", fake_redis_from_url)
+    resume_queue.get_worker_redis_connection()
+    assert captured["url"] == settings.RESUME_QUEUE_REDIS_URL
+    assert captured["kwargs"]["socket_timeout"] is None
+    assert (
+        captured["kwargs"]["socket_connect_timeout"]
+        == settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
+    )
 
 
 def test_worker_lock_loop_retries_transient_errors_and_signals_on_loss():

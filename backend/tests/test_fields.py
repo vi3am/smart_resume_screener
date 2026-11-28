@@ -221,3 +221,19 @@ def test_preceding_in_progress_date_does_not_bleed_into_completed_degree():
     assert education_levels(
         "Education\nAssociate Degree\n2024 - Present\nHigh School Diploma\n2017 - 2023"
     ) == ("high_school", "associate")
+
+
+def test_numeric_iso_dates_experience_headings_short_titles_and_vocational_diploma():
+    assert yrs("Relevant Experience\n01/2021 - 06/2024\nDeveloper") == 3.4
+    assert yrs("Technical Experience\n2021-01 - 2024-06\nEngineer") == 3.4
+    assert yrs("Relevant Experience\n2025-10 - Present\nSRE") == 1.0
+
+    entries = extract_experience_entries(
+        "Technical Experience\nCo-Founder\nCTO 2022 - 2024\nBuilt systems",
+        as_of=NOW,
+    )
+    assert len(entries) == 1
+    assert entries[0].text.startswith("CTO")
+    assert "Co-Founder" not in entries[0].text
+
+    assert education_levels("Education\nVocational Diploma in Graphic Design") == ("associate", None)

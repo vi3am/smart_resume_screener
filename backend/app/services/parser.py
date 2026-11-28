@@ -128,15 +128,21 @@ def _extract_phones(text: str) -> list[str]:
         if sum(character.isdigit() for character in phone) >= 9
     ]
 
+def _strip_nul(text: str) -> str:
+    return text.replace("\x00", "")
+
+
 def extract_text(file_path: str) -> str:
     lower_path = file_path.lower()
     if lower_path.endswith(".pdf"):
         with pdfplumber.open(file_path) as pdf:
-            pages = [page.extract_text() or "" for page in pdf.pages]
+            pages = [_strip_nul(page.extract_text() or "") for page in pdf.pages]
+        if not pages:
+            raise UnreadableResumeError(UNREADABLE_RESUME_MESSAGE)
         if is_scanned(pages):
             if not settings.RESUME_OCR_ENABLED:
                 raise ScannedPdfError(OCR_DISABLED_MESSAGE)
-            return extract_scanned_pdf(file_path)
+            return _strip_nul(extract_scanned_pdf(file_path))
         return "\n".join(pages)
     elif lower_path.endswith(".docx"):
         d = docx.Document(file_path)
@@ -147,7 +153,7 @@ def extract_text(file_path: str) -> str:
             elif block.tag == qn("w:tbl"):
                 table = Table(block, d)
                 lines.extend("\t".join(cell.text for cell in row.cells) for row in table.rows)
-        text = "\n".join(lines).strip()
+        text = _strip_nul("\n".join(lines)).strip()
         if not text:
             raise UnreadableResumeError(UNREADABLE_RESUME_MESSAGE)
         return text

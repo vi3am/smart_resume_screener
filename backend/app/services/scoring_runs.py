@@ -143,6 +143,11 @@ def run_out(db: Session, run: ScoringRun) -> ScoringRunOut:
         .order_by(ScoringResult.overall_score.desc(), Resume.id.asc())
         .all()
     )
+    run_as_of = (
+        run.created_at.astimezone(timezone.utc).date()
+        if run.created_at.tzinfo is not None
+        else run.created_at.date()
+    )
     results = [
         ScoredResumeOut(
             rank=i, resume_id=res.id, filename=res.filename,
@@ -151,7 +156,7 @@ def run_out(db: Session, run: ScoringRun) -> ScoringRunOut:
             experience_score=sr.experience_score, education_score=sr.education_score,
             semantic_score=sr.semantic_score,
             matched_skills=list(sr.matched_skills or []), missing_skills=list(sr.missing_skills or []),
-            **_score_evidence(sr, res, job, run.created_at.date()),
+            **_score_evidence(sr, res, job, run_as_of),
         )
         for i, (sr, res) in enumerate(rows, start=1)
     ]

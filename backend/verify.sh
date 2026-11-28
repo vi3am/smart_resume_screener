@@ -4,7 +4,21 @@ pass=0; fail=0
 
 # Derive the test database URL from .env if it isn't set already
 if [ -z "${TEST_DATABASE_URL:-}" ] && [ -f .env ]; then
-  export TEST_DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2- | tr -d "\"'" | sed 's#/resume_screener$#/resume_screener_test#')"
+  RAW_DB_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2- | tr -d "\"'")"
+  if command -v python3 >/dev/null 2>&1; then
+    export TEST_DATABASE_URL="$(RAW_DB_URL="$RAW_DB_URL" python3 -c '
+import os
+from urllib.parse import urlparse, urlunparse
+raw = os.environ["RAW_DB_URL"]
+u = urlparse(raw)
+db = (u.path or "").lstrip("/")
+if db and not db.endswith("_test"):
+    u = u._replace(path="/" + db + "_test")
+print(urlunparse(u))
+' 2>/dev/null || echo "$RAW_DB_URL" | sed 's#/resume_screener$#/resume_screener_test#')"
+  else
+    export TEST_DATABASE_URL="$(echo "$RAW_DB_URL" | sed 's#/resume_screener$#/resume_screener_test#')"
+  fi
 fi
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   export DATABASE_URL="$TEST_DATABASE_URL"
@@ -48,7 +62,7 @@ check "parser returns the new fields" python -c "from app.services.parser import
 
 echo "== Secrets and personal data =="
 check_empty "no .env file tracked by git" bash -c "git ls-files | grep -E '(^|/)\.env(\..*)?$' | grep -vE '(^|/)\.env\.example$' || true"
-check_empty "no uploaded files tracked by git" git ls-files uploads
+check_empty "no uploaded files tracked by git" git ls-files app/uploads uploads
 check_empty "no raw CVs tracked by git" git ls-files eval/raw
 check_empty "no raw CVs anywhere in git history" git log --all --oneline -- eval/raw
 

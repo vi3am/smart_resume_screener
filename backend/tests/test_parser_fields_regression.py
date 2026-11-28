@@ -177,3 +177,51 @@ def test_parser_accepts_initials_diacritics_uppercase_extension_and_lazy_nlp(mon
     assert parser.get_nlp() is sentinel_nlp
     assert parser.get_nlp() is sentinel_nlp
     assert loads == 1
+
+
+def test_extract_text_strips_nul_bytes_and_rejects_zero_page_pdf(monkeypatch, tmp_path):
+    docx_path = tmp_path / "nul_content.docx"
+    document = Document()
+    document.add_paragraph("Placeholder")
+    document.save(docx_path)
+
+    class _FakeParagraph:
+        def __init__(self, _block, _doc):
+            self.text = "Jane\x00 Doe\nExperience\x00"
+
+    monkeypatch.setattr(parser, "Paragraph", _FakeParagraph)
+    extracted_docx = extract_text(str(docx_path))
+    assert "\x00" not in extracted_docx
+    assert "Jane Doe" in extracted_docx
+
+    class _FakePdf:
+        def __init__(self, pages):
+            self.pages = pages
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    class _NulPage:
+        def __init__(self, content):
+            self._content = content
+
+        def extract_text(self):
+            return self._content
+
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4\n")
+    monkeypatch.setattr(
+        parser.pdfplumber,
+        "open",
+        lambda _path: _FakePdf([_NulPage("Alex\x00 Developer\n" + "Python backend experience " * 8)]),
+    )
+    extracted_pdf = extract_text(str(pdf_path))
+    assert "\x00" not in extracted_pdf
+    assert "Alex Developer" in extracted_pdf
+
+    monkeypatch.setattr(parser.pdfplumber, "open", lambda _path: _FakePdf([]))
+    with pytest.raises(parser.UnreadableResumeError, match="No readable text"):
+        extract_text(str(pdf_path))

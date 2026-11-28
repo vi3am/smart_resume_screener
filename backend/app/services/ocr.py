@@ -35,7 +35,10 @@ def extract_scanned_pdf(file_path: str | Path) -> str:
         if page_count == 0:
             raise ScannedPdfError(SCANNED_MESSAGE)
         if page_count > settings.RESUME_OCR_MAX_PAGES:
-            raise ScannedPdfError(OCR_PAGE_LIMIT_MESSAGE)
+            raise ScannedPdfError(
+                f"Scanned PDFs are limited to {settings.RESUME_OCR_MAX_PAGES} pages for OCR. "
+                "Upload a shorter PDF."
+            )
 
         pages: list[str] = []
         for index in range(page_count):
@@ -66,7 +69,7 @@ def extract_scanned_pdf(file_path: str | Path) -> str:
                     raise ScannedPdfError(OCR_ENGINE_FAILURE_MESSAGE) from exc
                 except RuntimeError as exc:
                     raise ScannedPdfError(OCR_TIMEOUT_MESSAGE) from exc
-                pages.append(text or "")
+                pages.append((text or "").replace("\x00", ""))
             finally:
                 if image is not None:
                     image.close()

@@ -252,6 +252,22 @@ def test_stale_file_cleanup_only_removes_expired_app_uploads(tmp_path):
     assert unrelated.exists()
 
 
+def test_orphan_upload_cleanup_uses_24h_window_instead_of_180_days(tmp_path):
+    now = datetime.now(timezone.utc)
+    orphan_25h = tmp_path / "12_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf"
+    active_1h = tmp_path / "12_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf"
+    for path in (orphan_25h, active_1h):
+        path.write_bytes(b"pdf")
+    ts_25h = (now - timedelta(hours=25)).timestamp()
+    ts_1h = (now - timedelta(hours=1)).timestamp()
+    os.utime(orphan_25h, (ts_25h, ts_25h))
+    os.utime(active_1h, (ts_1h, ts_1h))
+
+    assert delete_expired_upload_files(tmp_path, now=now) == 1
+    assert not orphan_25h.exists()
+    assert active_1h.exists()
+
+
 def test_retention_batch_deletes_multiple_resumes_and_skips_symlinks(tmp_path):
     now = datetime.now(timezone.utc)
     target = tmp_path / "real-target.txt"

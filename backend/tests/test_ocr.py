@@ -66,6 +66,10 @@ def test_pdf_page_limit_is_checked_before_ocr(tmp_path, monkeypatch):
     with pytest.raises(ScannedPdfError, match="limited to 5 pages"):
         ocr.extract_scanned_pdf(path)
 
+    monkeypatch.setattr(settings, "RESUME_OCR_MAX_PAGES", 2)
+    with pytest.raises(ScannedPdfError, match="limited to 2 pages"):
+        ocr.extract_scanned_pdf(path)
+
 
 def test_missing_tesseract_has_a_clear_failure_reason(tmp_path, monkeypatch):
     path = tmp_path / "scanned.pdf"

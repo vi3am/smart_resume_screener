@@ -12,8 +12,8 @@ from app.config import settings
 from app.services.resume_queue import (
     enqueue_pending_resume_items,
     fail_interrupted_resume_items,
-    get_redis_connection,
     get_resume_queue,
+    get_worker_redis_connection,
     resume_job_killed,
 )
 
@@ -55,7 +55,7 @@ def _renew_worker_lock_loop(
 
 
 def main() -> None:
-    connection = get_redis_connection()
+    connection = get_worker_redis_connection()
     connection.ping()
     lock_ttl = settings.RESUME_PROCESSING_TIMEOUT_SECONDS + 30
     worker_lock = connection.lock(
