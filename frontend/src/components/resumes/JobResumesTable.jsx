@@ -2,6 +2,7 @@ import {
   FiCheckCircle,
   FiEye,
   FiFileText,
+  FiLoader,
   FiRefreshCw,
   FiTrash2,
 } from "react-icons/fi";
@@ -21,8 +22,21 @@ function CandidateCell({ resume, parsed }) {
   if (parsed.name) {
     return <span className="text-sm font-medium text-ink break-words">{parsed.name}</span>;
   }
-  if (resume.status === "queued" || resume.status === "processing") {
-    return <span className="text-xs text-ink-muted">Pending extraction</span>;
+  if (resume.status === "processing") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-warning-text font-medium">
+        <span className="h-1.5 w-1.5 rounded-full bg-warning-text animate-pulse" aria-hidden="true" />
+        Extracting...
+      </span>
+    );
+  }
+  if (resume.status === "queued") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-info-text font-medium">
+        <span className="h-1.5 w-1.5 rounded-full bg-info-text animate-pulse" aria-hidden="true" />
+        Queued...
+      </span>
+    );
   }
   if (resume.status === "failed") {
     return <span className="text-xs text-ink-muted">Unavailable</span>;
@@ -31,6 +45,17 @@ function CandidateCell({ resume, parsed }) {
 }
 
 function SkillsCell({ resume, parsed }) {
+  if (resume.status === "queued" || resume.status === "processing") {
+    return (
+      <span className="inline-flex items-center">
+        <span
+          className="inline-block h-4 w-16 rounded-full bg-surface-subtle animate-pulse"
+          aria-hidden="true"
+        />
+        <span className="sr-only">Extracting skills</span>
+      </span>
+    );
+  }
   if (resume.status !== "done") {
     return <span className="text-xs text-ink-muted">—</span>;
   }
@@ -53,6 +78,9 @@ export default function JobResumesTable({
   resumes = [],
   loading = false,
   refreshing = false,
+  liveSyncActive = false,
+  liveSyncError = "",
+  liveSyncPaused = false,
   error = "",
   statusAnnouncement = "",
   orgContext,
@@ -68,7 +96,13 @@ export default function JobResumesTable({
     { queued: 0, processing: 0, done: 0, failed: 0 },
   );
 
-  const hasInFlight = statusCounts.queued > 0 || statusCounts.processing > 0;
+  const inFlightCount = statusCounts.queued + statusCounts.processing;
+  const settledCount = statusCounts.done + statusCounts.failed;
+  const hasInFlight = inFlightCount > 0;
+  const settledPercent =
+    resumes.length > 0 && settledCount > 0
+      ? Math.min(100, Math.round((settledCount / resumes.length) * 100))
+      : 0;
 
   return (
     <div className="surface-card overflow-hidden">
@@ -79,6 +113,12 @@ export default function JobResumesTable({
             {!loading && !error && (
               <span className="text-xs font-medium text-ink-muted tabular-nums">
                 · {resumes.length} {resumes.length === 1 ? "resume" : "resumes"}
+              </span>
+            )}
+            {hasInFlight && liveSyncActive && !loading && !error && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" aria-hidden="true" />
+                Live
               </span>
             )}
           </div>
@@ -128,9 +168,41 @@ export default function JobResumesTable({
       </span>
 
       {hasInFlight && !loading && !error && (
-        <div className="px-5 py-2.5 bg-info-bg/60 border-b border-info-border text-xs text-info-text">
-          Background extraction is still running for {statusCounts.queued + statusCounts.processing} resume(s). Click Refresh to fetch updated processing statuses.
-        </div>
+        liveSyncPaused ? (
+          <div className="px-5 py-2.5 bg-warning-bg border-b border-warning-border text-xs text-warning-text flex items-center justify-between gap-3">
+            <span>
+              {liveSyncError || "Connection interrupted."} Live updates paused — click Refresh to resume.
+            </span>
+          </div>
+        ) : (
+          <div
+            className="px-5 py-2.5 bg-info-bg/60 border-b border-info-border space-y-2"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-info-text">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <FiLoader className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+                Extracting {inFlightCount} {inFlightCount === 1 ? "resume" : "resumes"} in real time...
+              </span>
+              {settledCount > 0 && (
+                <span className="tabular-nums font-semibold">
+                  {settledCount} / {resumes.length} ({settledPercent}%)
+                </span>
+              )}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden border border-info-border/60">
+              {settledPercent > 0 ? (
+                <div
+                  className="h-full bg-brand-accent transition-[width] duration-300 ease-[var(--ease-out)]"
+                  style={{ width: `${settledPercent}%` }}
+                />
+              ) : (
+                <div className="h-full bg-brand-accent srs-progress-indeterminate" />
+              )}
+            </div>
+          </div>
+        )
       )}
 
       {error ? (
@@ -190,11 +262,14 @@ export default function JobResumesTable({
                   const parsed = parseResumeDataSafe(resume.parsed_data);
                   const statusMeta = getResumeStatusMeta(resume.status);
                   const permissions = getResumeActionPermissions(resume, orgContext);
+                  const inFlight = resume.status === "queued" || resume.status === "processing";
 
                   return (
                     <tr
                       key={resume.id}
-                      className="hover:bg-surface-hover transition-colors align-top"
+                      className={`hover:bg-surface-hover transition-colors align-top ${
+                        inFlight ? "bg-surface-subtle/35" : ""
+                      }`}
                     >
                       <td>
                         <div className="min-w-0 space-y-1">
@@ -216,9 +291,15 @@ export default function JobResumesTable({
                         <CandidateCell resume={resume} parsed={parsed} />
                       </td>
                       <td>
-                        <Badge variant={statusMeta.variant} dot>
-                          {statusMeta.label}
-                        </Badge>
+                        {inFlight ? (
+                          <Badge variant={statusMeta.variant} icon={FiLoader} iconClassName="animate-spin">
+                            {statusMeta.label}
+                          </Badge>
+                        ) : (
+                          <Badge variant={statusMeta.variant} dot>
+                            {statusMeta.label}
+                          </Badge>
+                        )}
                       </td>
                       <td>
                         <SkillsCell resume={resume} parsed={parsed} />
@@ -265,9 +346,13 @@ export default function JobResumesTable({
               const parsed = parseResumeDataSafe(resume.parsed_data);
               const statusMeta = getResumeStatusMeta(resume.status);
               const permissions = getResumeActionPermissions(resume, orgContext);
+              const inFlight = resume.status === "queued" || resume.status === "processing";
 
               return (
-                <li key={resume.id} className="p-4 space-y-3">
+                <li
+                  key={resume.id}
+                  className={`p-4 space-y-3 ${inFlight ? "bg-surface-subtle/35" : ""}`}
+                >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1 space-y-1">
                       <button
@@ -281,9 +366,20 @@ export default function JobResumesTable({
                         <CandidateCell resume={resume} parsed={parsed} />
                       </div>
                     </div>
-                    <Badge variant={statusMeta.variant} className="shrink-0">
-                      {statusMeta.label}
-                    </Badge>
+                    {inFlight ? (
+                      <Badge
+                        variant={statusMeta.variant}
+                        icon={FiLoader}
+                        iconClassName="animate-spin"
+                        className="shrink-0"
+                      >
+                        {statusMeta.label}
+                      </Badge>
+                    ) : (
+                      <Badge variant={statusMeta.variant} className="shrink-0">
+                        {statusMeta.label}
+                      </Badge>
+                    )}
                   </div>
 
                   {resume.status === "failed" && resume.failure_reason && (

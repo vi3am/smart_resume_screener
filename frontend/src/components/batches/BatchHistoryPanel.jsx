@@ -21,6 +21,7 @@ export default function BatchHistoryPanel({
   batches = [],
   loading = false,
   refreshing = false,
+  liveSyncActive = false,
   error = "",
   onRefresh,
   onSelectBatch,
@@ -41,6 +42,9 @@ export default function BatchHistoryPanel({
             )}
             {!loading && !error && activeCount > 0 && (
               <Badge variant="info" className="tabular-nums">
+                {liveSyncActive && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-info-text animate-pulse" aria-hidden="true" />
+                )}
                 {activeCount} active
               </Badge>
             )}
@@ -153,10 +157,14 @@ export default function BatchHistoryPanel({
                         aria-label={`Batch ${formatShortBatchId(batch.batch_id)} progress ${progress.percent}%`}
                         className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden"
                       >
-                        <div
-                          className="h-full rounded-full bg-brand-accent transition-[width] duration-300 ease-[var(--ease-out)]"
-                          style={{ width: `${progress.percent}%` }}
-                        />
+                        {progress.percent === 0 ? (
+                          <div className="h-full bg-brand-accent srs-progress-indeterminate" />
+                        ) : (
+                          <div
+                            className="h-full rounded-full bg-brand-accent transition-[width] duration-300 ease-[var(--ease-out)]"
+                            style={{ width: `${progress.percent}%` }}
+                          />
+                        )}
                       </div>
                     </div>
                   )}

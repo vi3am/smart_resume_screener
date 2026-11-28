@@ -54,6 +54,7 @@ export function useBatchPolling({
       isActive: isBatchActive,
       isDocumentHidden: () =>
         typeof document !== "undefined" && document.visibilityState === "hidden",
+      baseIntervalMs: 2000,
       onData: (nextBatch) => {
         setPollState({
           key: pollKey,

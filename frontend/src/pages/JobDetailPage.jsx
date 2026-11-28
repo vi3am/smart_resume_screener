@@ -288,6 +288,9 @@ export default function JobDetailPage() {
 
   const requiredSkills = Array.isArray(job.required_skills) ? job.required_skills : [];
   const completedResumesCount = sharedResumes.filter((item) => item?.status === "done").length;
+  const inFlightResumesCount = sharedResumes.filter(
+    (item) => item?.status === "queued" || item?.status === "processing",
+  ).length;
 
   const workspaceTabs = [
     {
@@ -462,6 +465,13 @@ export default function JobDetailPage() {
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{tab.label}</span>
+                  {tab.id === "resumes" && inFlightResumesCount > 0 && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse"
+                      title={`${inFlightResumesCount} resume(s) processing`}
+                      aria-hidden="true"
+                    />
+                  )}
                   {tab.count !== null && (
                     <span
                       className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${

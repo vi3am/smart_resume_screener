@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { listJobBatches } from "../../api/batchesApi.js";
 import { extractApiError } from "../../api/errorMessage.js";
 import { deleteResume, listResumes } from "../../api/resumesApi.js";
+import { useJobResumesLiveSync } from "../../hooks/useJobResumesLiveSync.js";
+import {
+  detectResumeStatusTransitions,
+  hasInFlightJobWork,
+  upsertResumeItem,
+} from "../../utils/resumeLiveSync.js";
 import { sanitizeResumeFilename } from "../../utils/resumeUploadValidation.js";
 import { canWriteJobs } from "../../utils/rolePermissions.js";
 import { markScoringStale } from "../../utils/scoringState.js";
@@ -80,6 +87,16 @@ export default function JobResumesSection({
   const isBatchesRefreshing = batchesState.loadedOnce && batchesState.key !== batchesFetchKey;
   const batches = batchesState.items;
   const batchesError = batchesState.error;
+
+  const resumesRef = useRef(resumes);
+  useEffect(() => {
+    resumesRef.current = resumes;
+  }, [resumes]);
+
+  const hasInFlight = useMemo(
+    () => hasInFlightJobWork({ resumes, batches }),
+    [resumes, batches],
+  );
 
   useEffect(() => {
     if (!activeOrganizationId || !jobId) return undefined;
@@ -161,6 +178,74 @@ export default function JobResumesSection({
     setBatchesRefreshToken((token) => token + 1);
   }, []);
 
+  const handleLiveSyncData = useCallback(
+    (snapshot) => {
+      const nextResumes = Array.isArray(snapshot?.resumes) ? snapshot.resumes : [];
+      const nextBatches = Array.isArray(snapshot?.batches) ? snapshot.batches : [];
+      const transitions = detectResumeStatusTransitions(resumesRef.current, nextResumes);
+
+      setResumesState((prev) => ({
+        loadedOnce: true,
+        key: prev.key ?? fetchKey,
+        items: nextResumes,
+        error: "",
+      }));
+      setBatchesState((prev) => ({
+        loadedOnce: true,
+        key: prev.key ?? batchesFetchKey,
+        items: nextBatches,
+        error: "",
+      }));
+      onResumesLoaded?.(nextResumes);
+
+      if (transitions.newlyDone > 0) {
+        markScoringStale(jobId);
+        onResumeMutated?.();
+        const doneMsg =
+          transitions.newlyDone === 1
+            ? "1 resume finished processing."
+            : `${transitions.newlyDone} resumes finished processing.`;
+        setRefreshAnnouncement(doneMsg);
+        toast.success(doneMsg);
+      } else if (transitions.newlyFailed > 0) {
+        const failMsg =
+          transitions.newlyFailed === 1
+            ? "1 resume failed during processing."
+            : `${transitions.newlyFailed} resumes failed during processing.`;
+        setRefreshAnnouncement(failMsg);
+        toast.error(failMsg);
+      }
+    },
+    [batchesFetchKey, fetchKey, jobId, onResumeMutated, onResumesLoaded],
+  );
+
+  const {
+    isLiveSyncing,
+    syncError,
+    pausedOnError,
+    syncNow,
+  } = useJobResumesLiveSync({
+    enabled: Boolean(activeOrganizationId && jobId),
+    jobId,
+    activeOrganizationId,
+    hasInFlight,
+    onSyncData: handleLiveSyncData,
+  });
+
+  const handleManualRefresh = useCallback(() => {
+    triggerRefresh();
+    if (pausedOnError) {
+      void syncNow();
+    }
+  }, [pausedOnError, syncNow, triggerRefresh]);
+
+  const handleManualBatchesRefresh = useCallback(() => {
+    triggerBatchesRefresh();
+    if (pausedOnError) {
+      void syncNow();
+    }
+  }, [pausedOnError, syncNow, triggerBatchesRefresh]);
+
   const handleBatchUpdated = useCallback((updatedBatch) => {
     if (!updatedBatch?.batch_id) return;
     setBatchesState((prev) => {
@@ -189,6 +274,16 @@ export default function JobResumesSection({
           return next;
         });
       }
+      if (payload?.resume?.id != null) {
+        const nextItems = upsertResumeItem(resumesRef.current, payload.resume);
+        setResumesState((prev) => ({
+          loadedOnce: true,
+          key: prev.key ?? fetchKey,
+          items: nextItems,
+          error: "",
+        }));
+        onResumesLoaded?.(nextItems);
+      }
       if (payload?.batch?.batch_id) {
         handleBatchUpdated(payload.batch);
       }
@@ -196,7 +291,14 @@ export default function JobResumesSection({
       triggerRefresh();
       triggerBatchesRefresh();
     },
-    [handleBatchUpdated, onResumeMutated, triggerRefresh, triggerBatchesRefresh],
+    [
+      fetchKey,
+      handleBatchUpdated,
+      onResumeMutated,
+      onResumesLoaded,
+      triggerRefresh,
+      triggerBatchesRefresh,
+    ],
   );
 
   const handleOpenBatch = useCallback(
@@ -312,8 +414,14 @@ export default function JobResumesSection({
           <ResumeUploadDropzone
             jobId={jobId}
             existingResumes={resumes}
+            batches={batches}
+            liveSyncActive={isLiveSyncing}
             onUploaded={handleUploaded}
             onInspectBatch={handleOpenBatch}
+            onInspectResume={(resumeId) => {
+              setSelectedBatchId(null);
+              setSelectedResumeId(resumeId);
+            }}
           />
         )}
 
@@ -321,10 +429,13 @@ export default function JobResumesSection({
           resumes={resumes}
           loading={isFirstLoad}
           refreshing={isRefreshing}
+          liveSyncActive={isLiveSyncing}
+          liveSyncError={syncError}
+          liveSyncPaused={pausedOnError}
           error={loadError}
           statusAnnouncement={refreshAnnouncement}
           orgContext={orgContext}
-          onRefresh={triggerRefresh}
+          onRefresh={handleManualRefresh}
           onInspect={(resume) => {
             setSelectedBatchId(null);
             setSelectedResumeId(resume.id);
@@ -336,8 +447,9 @@ export default function JobResumesSection({
           batches={batches}
           loading={isBatchesFirstLoad}
           refreshing={isBatchesRefreshing}
+          liveSyncActive={isLiveSyncing}
           error={batchesError}
-          onRefresh={triggerBatchesRefresh}
+          onRefresh={handleManualBatchesRefresh}
           onSelectBatch={handleOpenBatch}
         />
       </section>

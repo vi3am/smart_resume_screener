@@ -19,6 +19,7 @@ const DOT_CLASSES = {
 export default function Badge({
   variant = "neutral",
   icon,
+  iconClassName = "",
   dot = false,
   className = "",
   children,
@@ -38,7 +39,10 @@ export default function Badge({
         .join(" ")}
     >
       {Icon ? (
-        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <Icon
+          className={["h-3.5 w-3.5 shrink-0", iconClassName].filter(Boolean).join(" ")}
+          aria-hidden="true"
+        />
       ) : dot ? (
         <span
           className={`h-1.5 w-1.5 rounded-full shrink-0 ${dotClass}`}

@@ -3,18 +3,23 @@ import {
   FiAlertCircle,
   FiAlertTriangle,
   FiCheckCircle,
+  FiEye,
   FiFileText,
   FiInfo,
+  FiLoader,
   FiTrash2,
   FiUploadCloud,
   FiX,
 } from "react-icons/fi";
 import { extractApiError } from "../../api/errorMessage.js";
 import { uploadResume, uploadResumeBatch } from "../../api/resumesApi.js";
+import { getBatchStatusMeta, isBatchPartialSuccess } from "../../utils/batchDomain.js";
 import {
   getResumeStatusMeta,
+  parseResumeDataSafe,
   shouldMarkScoringStaleAfterBatchUpload,
 } from "../../utils/resumeDomain.js";
+import { resolveTrackedUpload } from "../../utils/resumeLiveSync.js";
 import {
   RESUME_FILE_ACCEPT_ATTRIBUTE,
   formatBytes,
@@ -37,9 +42,12 @@ function formatUploadErrorTitle(status) {
 export default function ResumeUploadDropzone({
   jobId,
   existingResumes = [],
+  batches = [],
+  liveSyncActive = false,
   disabled = false,
   onUploaded,
   onInspectBatch,
+  onInspectResume,
 }) {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -54,6 +62,11 @@ export default function ResumeUploadDropzone({
   const validation = useMemo(
     () => validateResumeSelection(selectedFiles, existingResumes),
     [selectedFiles, existingResumes],
+  );
+
+  const trackedUpload = useMemo(
+    () => resolveTrackedUpload(uploadResult, existingResumes, batches),
+    [uploadResult, existingResumes, batches],
   );
 
   function addFiles(incomingFileList) {
@@ -136,12 +149,14 @@ export default function ResumeUploadDropzone({
     try {
       let batchId = null;
       let batchResponse = null;
+      let singleResumeResponse = null;
       if (uploadedFiles.length === 1) {
         const response = await uploadResume(jobId, uploadedFiles[0], { onUploadProgress });
         if (response?.id && response.status !== "failed") {
           markScoringStale(jobId);
         }
         batchId = response?.batch_id ?? null;
+        singleResumeResponse = response ?? null;
         setUploadResult({ type: "single", resume: response });
       } else {
         const response = await uploadResumeBatch(jobId, uploadedFiles, { onUploadProgress });
@@ -154,7 +169,12 @@ export default function ResumeUploadDropzone({
       }
 
       setSelectedFiles([]);
-      onUploaded?.({ files: uploadedFiles, batchId, batch: batchResponse });
+      onUploaded?.({
+        files: uploadedFiles,
+        batchId,
+        batch: batchResponse,
+        resume: singleResumeResponse,
+      });
     } catch (error) {
       const parsed = extractApiError(
         error,
@@ -306,6 +326,10 @@ export default function ResumeUploadDropzone({
                     </span>
                     {!item.isValid ? (
                       <Badge variant="danger">Invalid</Badge>
+                    ) : uploading ? (
+                      <Badge variant="info" icon={FiLoader} iconClassName="animate-spin">
+                        Uploading
+                      </Badge>
                     ) : item.warnings.length > 0 ? (
                       <Badge variant="warning">Warning</Badge>
                     ) : (
@@ -361,8 +385,11 @@ export default function ResumeUploadDropzone({
           {uploading && (
             <div className="space-y-1.5" role="status" aria-live="polite">
               <div className="flex items-center justify-between text-xs text-ink-secondary">
-                <span>
-                  Uploading {selectedFiles.length === 1 ? "resume" : `${selectedFiles.length} resumes`}...
+                <span className="inline-flex items-center gap-1.5">
+                  <FiLoader className="h-3.5 w-3.5 animate-spin text-brand" aria-hidden="true" />
+                  {uploadPercent === 100
+                    ? "Validating & queuing..."
+                    : `Uploading ${selectedFiles.length === 1 ? "resume" : `${selectedFiles.length} resumes`}...`}
                 </span>
                 {uploadPercent !== null && (
                   <span className="tabular-nums font-semibold">{uploadPercent}%</span>
@@ -376,10 +403,14 @@ export default function ResumeUploadDropzone({
                 aria-label="Upload transfer progress"
                 className="h-2 w-full rounded-full bg-surface-subtle overflow-hidden"
               >
-                <div
-                  className="h-full bg-brand-accent transition-[width] duration-150"
-                  style={{ width: `${uploadPercent ?? 15}%` }}
-                />
+                {uploadPercent === 100 ? (
+                  <div className="h-full bg-brand-accent srs-progress-indeterminate" />
+                ) : (
+                  <div
+                    className="h-full bg-brand-accent transition-[width] duration-150"
+                    style={{ width: `${uploadPercent ?? 15}%` }}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -418,115 +449,281 @@ export default function ResumeUploadDropzone({
       )}
 
       <div aria-live="polite" className="space-y-3">
-        {uploadResult?.type === "single" && uploadResult.resume && (
-          <GlobalNoticeBanner
-            variant={uploadResult.resume.status === "failed" ? "warning" : "info"}
-            title={
-              uploadResult.resume.status === "failed"
-                ? "Upload failed"
-                : "Resume queued"
-            }
-            message={
-              uploadResult.resume.status === "failed"
-                ? `"${uploadResult.resume.filename}": ${uploadResult.resume.failure_reason || "Unknown error."}`
-                : `"${uploadResult.resume.filename}" queued (${getResumeStatusMeta(uploadResult.resume.status).label}). Click Refresh to update.`
-            }
-            onDismiss={() => setUploadResult(null)}
-          />
-        )}
+        {trackedUpload?.type === "single" && trackedUpload.resume && (() => {
+          const trackedResume = trackedUpload.resume;
+          const statusMeta = getResumeStatusMeta(trackedResume.status);
+          const parsed = parseResumeDataSafe(trackedResume.parsed_data);
+          const isFailed = trackedResume.status === "failed";
+          const isDone = trackedResume.status === "done";
+          const isProcessing = trackedResume.status === "processing";
 
-        {uploadResult?.type === "batch" && uploadResult.batch && (
-          <div className="rounded-lg border border-line bg-surface-subtle/60 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <FiCheckCircle className="h-4 w-4 text-brand shrink-0" aria-hidden="true" />
-                  <h4 className="text-sm font-semibold text-ink">
-                    Batch queued
-                  </h4>
-                  <Badge variant={getResumeStatusMeta(uploadResult.batch.status).variant}>
-                    {getResumeStatusMeta(uploadResult.batch.status).label}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  {uploadResult.batch.queued > 0 || uploadResult.batch.processing > 0
-                    ? `${uploadResult.batch.queued + uploadResult.batch.processing} of ${uploadResult.batch.total} queued for processing. Click Refresh to update.`
-                    : `Processed ${uploadResult.batch.total} file(s).`}
-                  {uploadResult.batch.failed > 0 && (
-                    <span className="font-medium text-danger-text">
-                      {" "}{uploadResult.batch.failed} failed validation.
-                    </span>
-                  )}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {onInspectBatch && uploadResult.batch.batch_id && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onInspectBatch(uploadResult.batch.batch_id)}
-                  >
-                    Monitor batch
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setUploadResult(null)}
-                  aria-label="Dismiss batch upload summary"
-                  className="min-h-9 min-w-9 -mr-1 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface transition-colors shrink-0"
-                >
-                  <FiX className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-              <span className="font-medium text-ink-secondary">
-                {uploadResult.batch.total} {uploadResult.batch.total === 1 ? "file" : "files"}
-              </span>
-              <Badge variant="info">Queued: {uploadResult.batch.queued}</Badge>
-              {uploadResult.batch.processing > 0 && (
-                <Badge variant="warning">Processing: {uploadResult.batch.processing}</Badge>
-              )}
-              {uploadResult.batch.done > 0 && (
-                <Badge variant="success">Completed: {uploadResult.batch.done}</Badge>
-              )}
-              {uploadResult.batch.failed > 0 && (
-                <Badge variant="danger">Failed: {uploadResult.batch.failed}</Badge>
-              )}
-            </div>
-
-            {Array.isArray(uploadResult.batch.results) && uploadResult.batch.results.length > 0 && (
-              <ul
-                className="divide-y divide-line rounded-md border border-line bg-surface max-h-56 overflow-y-auto"
-                aria-label="Initial batch upload results"
-              >
-                {uploadResult.batch.results.map((item) => {
-                  const meta = getResumeStatusMeta(item.status);
-                  return (
-                    <li
-                      key={item.item_id}
-                      className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+          return (
+            <div
+              className={[
+                "rounded-lg border p-4 space-y-2.5",
+                isFailed
+                  ? "border-danger-border bg-danger-bg/60"
+                  : isDone
+                    ? "border-success-border bg-success-bg/60"
+                    : "border-line bg-surface-subtle/60",
+              ].join(" ")}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {trackedUpload.isActive ? (
+                      <FiLoader className="h-4 w-4 text-brand animate-spin shrink-0" aria-hidden="true" />
+                    ) : isDone ? (
+                      <FiCheckCircle className="h-4 w-4 text-success-text shrink-0" aria-hidden="true" />
+                    ) : (
+                      <FiAlertCircle className="h-4 w-4 text-danger-text shrink-0" aria-hidden="true" />
+                    )}
+                    <h4 className="text-sm font-semibold text-ink">
+                      {isFailed
+                        ? "Upload failed"
+                        : isDone
+                          ? "Resume ready"
+                          : isProcessing
+                            ? "Extracting resume"
+                            : "Resume queued"}
+                    </h4>
+                    <Badge
+                      variant={statusMeta.variant}
+                      icon={trackedUpload.isActive ? FiLoader : undefined}
+                      iconClassName={trackedUpload.isActive ? "animate-spin" : ""}
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-ink break-words">{item.filename}</p>
-                        {item.failure_reason && (
-                          <p className="text-danger-text mt-0.5 leading-snug">
-                            {item.failure_reason}
-                          </p>
-                        )}
-                      </div>
-                      <Badge variant={meta.variant} className="self-start sm:self-center shrink-0">
-                        {meta.label}
-                      </Badge>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        )}
+                      {statusMeta.label}
+                    </Badge>
+                    {trackedUpload.isActive && liveSyncActive && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" aria-hidden="true" />
+                        Live
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-ink-secondary break-words">
+                    {isFailed
+                      ? `"${trackedResume.filename}": ${trackedResume.failure_reason || "Unknown error."}`
+                      : isDone
+                        ? [
+                            `"${trackedResume.filename}"`,
+                            parsed.name ? `Candidate: ${parsed.name}` : null,
+                            `${parsed.skills.length} ${parsed.skills.length === 1 ? "skill" : "skills"}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : `"${trackedResume.filename}" · Updating automatically`}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isDone && trackedResume.id != null && onInspectResume && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onInspectResume(trackedResume.id)}
+                    >
+                      <FiEye className="h-3.5 w-3.5" aria-hidden="true" />
+                      View details
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setUploadResult(null)}
+                    aria-label="Dismiss upload summary"
+                    className="min-h-9 min-w-9 -mr-1 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface transition-colors shrink-0"
+                  >
+                    <FiX className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              {(trackedUpload.isActive || isDone) && (
+                <div
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={isDone ? 100 : isProcessing ? 60 : 25}
+                  aria-label="Resume extraction progress"
+                  className="h-1.5 w-full rounded-full bg-surface overflow-hidden border border-line"
+                >
+                  {trackedUpload.isActive ? (
+                    <div className="h-full bg-brand-accent srs-progress-indeterminate" />
+                  ) : (
+                    <div className="h-full w-full bg-success-text transition-[width] duration-300" />
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {trackedUpload?.type === "batch" && trackedUpload.batch && (() => {
+          const liveBatch = trackedUpload.batch;
+          const progress = trackedUpload.progress;
+          const batchActive = trackedUpload.isActive;
+          const statusMeta = getBatchStatusMeta(liveBatch);
+          const partialSuccess = isBatchPartialSuccess(liveBatch);
+          const allFailed = !batchActive && liveBatch.done === 0 && liveBatch.failed > 0;
+
+          return (
+            <div className="rounded-lg border border-line bg-surface-subtle/60 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {batchActive ? (
+                      <FiLoader className="h-4 w-4 text-brand animate-spin shrink-0" aria-hidden="true" />
+                    ) : partialSuccess ? (
+                      <FiAlertTriangle className="h-4 w-4 text-warning-text shrink-0" aria-hidden="true" />
+                    ) : allFailed ? (
+                      <FiAlertCircle className="h-4 w-4 text-danger-text shrink-0" aria-hidden="true" />
+                    ) : (
+                      <FiCheckCircle className="h-4 w-4 text-success-text shrink-0" aria-hidden="true" />
+                    )}
+                    <h4 className="text-sm font-semibold text-ink">
+                      {batchActive
+                        ? liveBatch.processing > 0
+                          ? "Processing batch"
+                          : "Batch queued"
+                        : partialSuccess
+                          ? "Batch completed with failures"
+                          : allFailed
+                            ? "Batch failed"
+                            : "Batch completed"}
+                    </h4>
+                    <Badge
+                      variant={statusMeta.variant}
+                      icon={batchActive ? FiLoader : undefined}
+                      iconClassName={batchActive ? "animate-spin" : ""}
+                    >
+                      {statusMeta.label}
+                    </Badge>
+                    {batchActive && liveSyncActive && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" aria-hidden="true" />
+                        Live
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-ink-secondary tabular-nums">
+                    {batchActive
+                      ? `${progress.settled} of ${progress.effectiveTotal} processed (${progress.percent}%) · Updating automatically`
+                      : `Processed ${liveBatch.total} file(s).`}
+                    {liveBatch.failed > 0 && (
+                      <span className="font-medium text-danger-text">
+                        {" "}{liveBatch.failed} failed.
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onInspectBatch && liveBatch.batch_id && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onInspectBatch(liveBatch.batch_id)}
+                    >
+                      Monitor batch
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setUploadResult(null)}
+                    aria-label="Dismiss batch upload summary"
+                    className="min-h-9 min-w-9 -mr-1 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface transition-colors shrink-0"
+                  >
+                    <FiX className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={batchActive ? progress.percent : 100}
+                aria-label={`Batch processing progress ${batchActive ? progress.percent : 100}%`}
+                className="h-1.5 w-full rounded-full bg-surface overflow-hidden border border-line"
+              >
+                {batchActive && progress.percent === 0 ? (
+                  <div className="h-full bg-brand-accent srs-progress-indeterminate" />
+                ) : (
+                  <div
+                    className="h-full bg-brand-accent transition-[width] duration-300 ease-[var(--ease-out)]"
+                    style={{ width: `${batchActive ? progress.percent : 100}%` }}
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                <span className="font-medium text-ink-secondary">
+                  {liveBatch.total} {liveBatch.total === 1 ? "file" : "files"}
+                </span>
+                {liveBatch.queued > 0 && (
+                  <Badge variant="info">Queued: {liveBatch.queued}</Badge>
+                )}
+                {liveBatch.processing > 0 && (
+                  <Badge variant="warning">Processing: {liveBatch.processing}</Badge>
+                )}
+                {liveBatch.done > 0 && (
+                  <Badge variant="success">Completed: {liveBatch.done}</Badge>
+                )}
+                {liveBatch.failed > 0 && (
+                  <Badge variant="danger">Failed: {liveBatch.failed}</Badge>
+                )}
+              </div>
+
+              {Array.isArray(liveBatch.results) && liveBatch.results.length > 0 && (
+                <ul
+                  className="divide-y divide-line rounded-md border border-line bg-surface max-h-56 overflow-y-auto"
+                  aria-label="Batch upload results"
+                >
+                  {liveBatch.results.map((item) => {
+                    const meta = getResumeStatusMeta(item.status);
+                    const itemInFlight = item.status === "queued" || item.status === "processing";
+                    return (
+                      <li
+                        key={item.item_id ?? item.filename}
+                        className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-ink break-words">{item.filename}</p>
+                          {item.failure_reason && (
+                            <p className="text-danger-text mt-0.5 leading-snug">
+                              {item.failure_reason}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+                          {item.status === "done" && item.resume_id != null && onInspectResume && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onInspectResume(item.resume_id)}
+                            >
+                              <FiEye className="h-3.5 w-3.5" aria-hidden="true" />
+                              View
+                            </Button>
+                          )}
+                          <Badge
+                            variant={meta.variant}
+                            icon={itemInFlight ? FiLoader : undefined}
+                            iconClassName={itemInFlight ? "animate-spin" : ""}
+                          >
+                            {meta.label}
+                          </Badge>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
