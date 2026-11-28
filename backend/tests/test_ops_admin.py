@@ -69,12 +69,12 @@ def _login_ops_client(monkeypatch) -> tuple[TestClient, str]:
 
 def test_ops_admin_disabled_by_default_and_excluded_from_openapi():
     anon = TestClient(app)
-    assert anon.get("/ops-admin").status_code == 404
-    assert anon.get("/ops-admin/login").status_code == 404
-    assert anon.post("/ops-admin/login", data={"username": "x", "password": "y"}).status_code == 404
+    assert anon.get(settings.OPS_ADMIN_PATH).status_code == 404
+    assert anon.get(f"{settings.OPS_ADMIN_PATH}/login").status_code == 404
+    assert anon.post(f"{settings.OPS_ADMIN_PATH}/login", data={"username": "x", "password": "y"}).status_code == 404
 
     paths = app.openapi()["paths"]
-    assert not any(path.startswith("/ops-admin") for path in paths)
+    assert not any(path.startswith(settings.OPS_ADMIN_PATH) for path in paths)
 
 
 def test_ops_admin_config_validation_and_hash_cli(monkeypatch, capsys):
@@ -147,7 +147,7 @@ def test_ops_admin_rejects_frontend_platform_admin_jwt_and_enforces_rate_limit(m
         follow_redirects=False,
     )
     assert get_res.status_code == 303
-    assert get_res.headers["location"].endswith("/ops-admin/login")
+    assert get_res.headers["location"].endswith(f"{settings.OPS_ADMIN_PATH}/login")
 
     post_res = anon.post(
         f"{settings.OPS_ADMIN_PATH}/users/1/revoke-sessions",
@@ -200,7 +200,7 @@ def test_ops_admin_session_security_csrf_and_logout(monkeypatch):
 
     after_logout = ops_client.get(f"{settings.OPS_ADMIN_PATH}/", follow_redirects=False)
     assert after_logout.status_code == 303
-    assert after_logout.headers["location"].endswith("/ops-admin/login")
+    assert after_logout.headers["location"].endswith(f"{settings.OPS_ADMIN_PATH}/login")
 
 
 def test_ops_admin_redacts_secrets_and_candidate_pii(monkeypatch):
@@ -523,7 +523,7 @@ def test_ops_admin_password_rotation_worker_lock_and_db_disconnect_resilience(mo
     monkeypatch.setattr(settings, "OPS_ADMIN_PASSWORD_HASH", hash_password("Rotated-Ops-Secret-456!"))
     after_rotate = ops_client.get(f"{settings.OPS_ADMIN_PATH}/", follow_redirects=False)
     assert after_rotate.status_code == 303
-    assert after_rotate.headers["location"].endswith("/ops-admin/login")
+    assert after_rotate.headers["location"].endswith(f"{settings.OPS_ADMIN_PATH}/login")
 
     # Re-login with current hash and test fail-interrupted worker lock safety
     ops_client_2, csrf_2 = _login_ops_client(monkeypatch)

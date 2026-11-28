@@ -41,7 +41,7 @@ or reduces bias.
   stored as salted/HMAC digests with short expiry (`OTP_EXPIRE_SECONDS`) and staged
   registration payloads are cleared upon verification or consumption; OAuth rows
   store provider subject/email bindings without storing OAuth access tokens.
-- An optional server-rendered FastAPI operations console (`/ops-admin`, disabled by
+- An optional server-rendered FastAPI operations console (`/admin`, disabled by
   default when `OPS_ADMIN_ENABLED=False`) uses an isolated signed HTTP-only cookie
   session, CSRF protection, and query-level projection/redaction so password hashes,
   OTP digests/payloads, raw resume text, parsed resume JSON, and upload storage keys

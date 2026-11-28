@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     AUTH_REQUIRE_2FA_DEFAULT: bool = False
 
     OPS_ADMIN_ENABLED: bool = False
-    OPS_ADMIN_PATH: str = "/ops-admin"
+    OPS_ADMIN_PATH: str = "/admin"
     OPS_ADMIN_USERNAME: str | None = None
     OPS_ADMIN_PASSWORD_HASH: str | None = None
     OPS_ADMIN_SESSION_MAX_AGE_SECONDS: int = Field(default=3600, gt=0, le=86400)

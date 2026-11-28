@@ -19,7 +19,7 @@ A full-stack app for creating job postings, uploading resumes, and matching cand
 | Scanned PDFs | Reject scanned/image-only PDFs (default `RESUME_OCR_ENABLED=False`) | Optional local Tesseract OCR (`RESUME_OCR_ENABLED=True`, capped at 5 pages and 15 s/page) |
 | Job & skill review | Job CRUD + deterministic skill extraction & normalization | Non-destructive job archiving (`PATCH /jobs/{id}/archive`), recruiter skill editing (`PUT /resumes/{id}/skills`), and extracted-text viewer |
 
-See [the resume privacy policy](./backend/PRIVACY.md), [evaluation methodology](./backend/eval/METHODOLOGY.md), [review rubric](./backend/eval/data/synthetic_v1/RUBRIC.md), and [project engineering rules](./AGENTS.md) for verified behavior, security/retention controls, and evaluation governance.
+See [the resume privacy policy](./backend/PRIVACY.md), [evaluation methodology](./backend/eval/METHODOLOGY.md), and [review rubric](./backend/eval/data/synthetic_v1/RUBRIC.md) for verified behavior, security/retention controls, and evaluation governance.
 
 ## Resume parsing support
 
@@ -143,11 +143,16 @@ AUTH_REQUIRE_2FA_DEFAULT=False
 AUTH_ALLOW_UNVERIFIED_REGISTER=False
 GOOGLE_REDIRECT_URIS=postmessage
 OTP_IP_MAX_REQUESTS_PER_WINDOW=50
+AUTH_LOGIN_MAX_ATTEMPTS=10
+AUTH_LOGIN_IP_MAX_ATTEMPTS=100
+AUTH_LOGIN_WINDOW_SECONDS=900
 OPS_ADMIN_ENABLED=False
-OPS_ADMIN_PATH=/ops-admin
+OPS_ADMIN_PATH=/admin
 OPS_ADMIN_USERNAME=
 OPS_ADMIN_PASSWORD_HASH=
 OPS_ADMIN_SESSION_MAX_AGE_SECONDS=3600
+OPS_ADMIN_LOGIN_MAX_ATTEMPTS=10
+OPS_ADMIN_LOGIN_WINDOW_SECONDS=900
 OPS_ADMIN_ACTOR_EMAIL=ops-admin@system.local
 ```
 
@@ -314,7 +319,7 @@ To promote an existing active user account to Platform Admin from `backend/`, ru
 
 The command normalizes the email address, verifies that the account already exists and is active, refuses to create accounts automatically, and requires typing `yes` at an interactive confirmation prompt before saving the change.
 
-Creating an organization via `POST /organizations/` or reviewing workspace requests via `/organization-requests/` requires an active Platform Admin, or operators can use the server-rendered FastAPI Ops Admin console (`OPS_ADMIN_PATH`, default `/ops-admin`, disabled by default when `OPS_ADMIN_ENABLED=False`). Generate a bcrypt hash for `OPS_ADMIN_PASSWORD_HASH` via `.venv/bin/python -m app.ops_admin.hash_password` (isolated HTTP-only cookie auth + CSRF protection; the frontend does not expose `/admin/*` UI routes). The organization creation endpoint accepts `{"name": "..."}` and an optional `"owner_email"` to assign an existing active user as the initial `owner`; when `"owner_email"` is omitted, the creator becomes the initial `owner`. With `AUTH_ALLOW_UNVERIFIED_REGISTER=False` (the `.env.example` default), direct `POST /auth/register` returns `403`: public registration uses email-verified OTP (`/auth/register/start` + `/auth/register/verify`), passwordless Email OTP (`/auth/otp/request` + `/auth/otp/verify`), or Google OAuth (`/auth/google`), creating only an active user account with zero organization memberships until the user accepts an invitation, submits an organization request, or is provisioned an organization.
+Creating an organization via `POST /organizations/` or reviewing workspace requests via `/organization-requests/` requires an active Platform Admin, or operators can use the server-rendered FastAPI Ops Admin console (`OPS_ADMIN_PATH`, default `/admin`, disabled by default when `OPS_ADMIN_ENABLED=False`). Generate a bcrypt hash for `OPS_ADMIN_PASSWORD_HASH` via `.venv/bin/python -m app.ops_admin.hash_password` (isolated HTTP-only cookie auth + CSRF protection; the frontend does not expose `/admin/*` UI routes). The organization creation endpoint accepts `{"name": "..."}` and an optional `"owner_email"` to assign an existing active user as the initial `owner`; when `"owner_email"` is omitted, the creator becomes the initial `owner`. With `AUTH_ALLOW_UNVERIFIED_REGISTER=False` (the `.env.example` default), direct `POST /auth/register` returns `403`: public registration uses email-verified OTP (`/auth/register/start` + `/auth/register/verify`), passwordless Email OTP (`/auth/otp/request` + `/auth/otp/verify`), or Google OAuth (`/auth/google`), creating only an active user account with zero organization memberships until the user accepts an invitation, submits an organization request, or is provisioned an organization.
 
 ## Resume privacy and retention
 

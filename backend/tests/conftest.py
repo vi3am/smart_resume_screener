@@ -32,6 +32,6 @@ def pytest_configure() -> None:
     os.environ.setdefault("AUTH_ALLOW_UNVERIFIED_REGISTER", "true")
     # Isolate tests from developer overrides in backend/.env.
     os.environ["OPS_ADMIN_ENABLED"] = "false"
-    os.environ["OPS_ADMIN_PATH"] = "/ops-admin"
+    os.environ["OPS_ADMIN_PATH"] = "/admin"
     os.environ["EMAIL_PROVIDER"] = "console"
     os.environ["AUTH_REQUIRE_2FA_DEFAULT"] = "false"
