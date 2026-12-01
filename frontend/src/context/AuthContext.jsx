@@ -303,6 +303,14 @@ export function AuthProvider({ children }) {
     setAuthNotice("");
   }, []);
 
+  const clearLocalSession = useCallback(
+    (notice = "") => {
+      clearSavedOrganizationId();
+      clearSessionState(notice);
+    },
+    [clearSessionState],
+  );
+
   const value = useMemo(
     () => ({
       user,
@@ -323,6 +331,7 @@ export function AuthProvider({ children }) {
       logout,
       refreshUser,
       clearAuthNotice,
+      clearLocalSession,
     }),
     [
       user,
@@ -341,6 +350,7 @@ export function AuthProvider({ children }) {
       logout,
       refreshUser,
       clearAuthNotice,
+      clearLocalSession,
     ],
   );
 

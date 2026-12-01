@@ -1,5 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="10" fill="#0B2B26"/>
-  <path d="M15 7C10.5817 7 7 10.5817 7 15C7 19.4183 10.5817 23 15 23V7Z" fill="#DAF1DE"/>
-  <path d="M18 9C21.866 9 25 12.134 25 16C25 19.866 21.866 23 18 23V9Z" fill="#8EB69B"/>
+  <rect width="32" height="32" rx="10" fill="currentColor"/>
+  <g transform="translate(8.5 7.5)">
+    <path
+      d="M1 2h14v2.6H1zm0 5.7h10v2.6H1zm0 5.7h14v2.6H1z"
+      fill="#f7f7f5"
+    />
+  </g>
 </svg>

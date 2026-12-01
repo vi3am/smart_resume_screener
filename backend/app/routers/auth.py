@@ -7,7 +7,7 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,8 +25,10 @@ from app.core.security import (
 )
 from app.database import get_db
 from app.models.models import (
+    AuthOtpChallenge,
     Organization,
     OrganizationMembership,
+    OrganizationRequest,
     RefreshToken,
     User,
     UserOAuthAccount,
@@ -39,29 +41,43 @@ from app.schemas.auth import (
     ChallengeIssuedResponse,
     ChallengeResendRequest,
     ChallengeVerifyRequest,
+    DeleteAccountOut,
+    DeleteAccountRequest,
     DisableTwoFactorRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordVerifyOut,
+    ForgotPasswordVerifyRequest,
     GoogleAuthRequest,
     LogoutResponse,
     OtpRequest,
     OtpRequestResponse,
     OtpVerifyRequest,
+    PasswordChangeRequest,
+    PasswordResetOut,
+    ResetPasswordRequest,
     Token,
     UserCreate,
     UserLogin,
+    UserProfileUpdate,
 )
 from app.services.google_oauth import exchange_google_code, verify_google_id_token
 from app.services.otp import (
+    PURPOSE_DELETE_ACCOUNT,
     PURPOSE_DISABLE_2FA,
     PURPOSE_ENABLE_2FA,
     PURPOSE_LOGIN_2FA,
+    PURPOSE_PASSWORD_RESET,
+    PURPOSE_PASSWORD_RESET_VERIFIED,
     PURPOSE_PASSWORDLESS_LOGIN,
     PURPOSE_PASSWORDLESS_REGISTER,
     PURPOSE_REGISTER_VERIFY,
     clear_pre_registration_login_challenges,
     consume_google_id_token_once,
+    consume_password_reset_session,
     enforce_otp_ip_rate_limit,
     get_active_challenge,
     issue_otp_challenge,
+    issue_password_reset_session,
     verify_latest_otp_for_email,
     verify_otp_by_challenge_id,
 )
@@ -186,7 +202,7 @@ def _set_refresh_cookie(response: Response, raw_token: str) -> None:
         value=raw_token,
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
         httponly=True,
-        secure=not settings.DEBUG,
+        secure=settings.cookie_secure,
         samesite="strict",
         path="/auth",
     )
@@ -919,11 +935,35 @@ def logout(
     response.delete_cookie(
         key="refresh_token",
         httponly=True,
-        secure=not settings.DEBUG,
+        secure=settings.cookie_secure,
         samesite="strict",
         path="/auth",
     )
     return {"revoked": True}
+
+
+def _build_auth_me(db: Session, user: User) -> AuthMeOut:
+    rows = (
+        db.query(Organization.id, Organization.name, OrganizationMembership.role)
+        .join(
+            OrganizationMembership,
+            OrganizationMembership.organization_id == Organization.id,
+        )
+        .filter(OrganizationMembership.user_id == user.id)
+        .order_by(OrganizationMembership.id)
+        .all()
+    )
+    return AuthMeOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        is_active=user.is_active,
+        is_platform_admin=user.is_platform_admin,
+        organizations=[
+            AuthOrganizationOut(id=org_id, name=org_name, role=role)
+            for org_id, org_name, role in rows
+        ],
+    )
 
 
 @router.get("/me", response_model=AuthMeOut)
@@ -931,24 +971,343 @@ def get_me(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = (
-        db.query(Organization.id, Organization.name, OrganizationMembership.role)
-        .join(
-            OrganizationMembership,
-            OrganizationMembership.organization_id == Organization.id,
+    return _build_auth_me(db, current_user)
+
+
+@router.patch("/me", response_model=AuthMeOut)
+def update_me(
+    payload: UserProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = (
+        db.query(User)
+        .filter(User.id == current_user.id)
+        .with_for_update()
+        .first()
+    )
+    if user is None or not user.is_active or user.deleted_at is not None:
+        raise HTTPException(401, "Could not validate credentials")
+
+    user.full_name = payload.full_name
+    db.commit()
+    db.refresh(user)
+    return _build_auth_me(db, user)
+
+
+@router.post("/password/change", response_model=AuthSecurityOut)
+def change_password(
+    payload: PasswordChangeRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = (
+        db.query(User)
+        .filter(User.id == current_user.id)
+        .with_for_update()
+        .first()
+    )
+    if user is None or not user.is_active or user.deleted_at is not None:
+        raise HTTPException(401, "Could not validate credentials")
+    if is_ops_actor_email(user.email):
+        raise HTTPException(403, "Cannot modify password for the system ops actor account")
+    if not user.hashed_password:
+        raise HTTPException(
+            400,
+            "This account does not have a password set. Use Forgot Password to set one.",
         )
-        .filter(OrganizationMembership.user_id == current_user.id)
-        .order_by(OrganizationMembership.id)
-        .all()
+    if not verify_password(payload.current_password, user.hashed_password):
+        raise HTTPException(401, "Invalid current password")
+    if payload.new_password == payload.current_password:
+        raise HTTPException(400, "New password must be different from your current password")
+
+    now = datetime.now(timezone.utc)
+    user.hashed_password = hash_password(payload.new_password)
+
+    current_family_id: str | None = None
+    raw_refresh_token = request.cookies.get("refresh_token")
+    if raw_refresh_token:
+        current_token_row = (
+            db.query(RefreshToken)
+            .filter(
+                RefreshToken.token_hash == _token_hash(raw_refresh_token),
+                RefreshToken.user_id == user.id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .first()
+        )
+        if current_token_row is not None:
+            current_family_id = current_token_row.family_id
+
+    revoke_query = db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id,
+        RefreshToken.revoked_at.is_(None),
     )
-    return AuthMeOut(
-        id=current_user.id,
+    if current_family_id is not None:
+        revoke_query = revoke_query.filter(RefreshToken.family_id != current_family_id)
+    revoke_query.update({RefreshToken.revoked_at: now}, synchronize_session=False)
+
+    db.commit()
+    _clear_login_failures_for_pair(_client_ip(request), user.email)
+    db.refresh(user)
+    return _build_security_out(db, user)
+
+
+@router.post("/password/forgot", response_model=OtpRequestResponse)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    enforce_otp_ip_rate_limit(_client_ip(request))
+    email = payload.email
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    eligible = bool(
+        user is not None
+        and user.is_active
+        and user.deleted_at is None
+        and not is_ops_actor_email(email)
+    )
+    issue_otp_challenge(
+        db,
+        email=email,
+        purpose=PURPOSE_PASSWORD_RESET,
+        user_id=user.id if eligible else None,
+        suppress_delivery=not eligible,
+    )
+    return OtpRequestResponse(
+        message="If an account exists for this email, a password reset code has been sent.",
+        expires_in=settings.OTP_EXPIRE_SECONDS,
+        cooldown_seconds=settings.OTP_RESEND_COOLDOWN_SECONDS,
+    )
+
+
+@router.post("/password/verify-otp", response_model=ForgotPasswordVerifyOut)
+def verify_forgot_password_otp(
+    payload: ForgotPasswordVerifyRequest,
+    db: Session = Depends(get_db),
+):
+    email = payload.email
+    verify_latest_otp_for_email(
+        db,
+        email=email,
+        purpose=PURPOSE_PASSWORD_RESET,
+        code=payload.code,
+    )
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == email)
+        .with_for_update()
+        .first()
+    )
+    if (
+        user is None
+        or not user.is_active
+        or user.deleted_at is not None
+        or is_ops_actor_email(email)
+    ):
+        db.commit()
+        raise HTTPException(401, "Invalid or expired verification code")
+
+    reset_session = issue_password_reset_session(
+        db,
+        email=email,
+        user_id=user.id,
+    )
+    db.commit()
+    return ForgotPasswordVerifyOut(
+        verified=True,
+        reset_token=create_challenge_token(
+            challenge_id=reset_session.id,
+            purpose=PURPOSE_PASSWORD_RESET_VERIFIED,
+            email=email,
+            expires_seconds=settings.OTP_EXPIRE_SECONDS,
+        ),
+        expires_in=settings.OTP_EXPIRE_SECONDS,
+    )
+
+
+@router.post("/password/reset", response_model=PasswordResetOut)
+def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    if payload.reset_token:
+        try:
+            parsed = decode_challenge_token(
+                payload.reset_token,
+                PURPOSE_PASSWORD_RESET_VERIFIED,
+            )
+        except ValueError as exc:
+            raise HTTPException(401, "Invalid or expired reset session. Please request a new code.") from exc
+        email = parsed["email"]
+        consume_password_reset_session(
+            db,
+            challenge_id=parsed["challenge_id"],
+            email=email,
+        )
+    else:
+        email = payload.email or ""
+        verify_latest_otp_for_email(
+            db,
+            email=email,
+            purpose=PURPOSE_PASSWORD_RESET,
+            code=payload.code or "",
+        )
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == email)
+        .with_for_update()
+        .first()
+    )
+    if (
+        user is None
+        or not user.is_active
+        or user.deleted_at is not None
+        or is_ops_actor_email(email)
+    ):
+        db.commit()
+        raise HTTPException(401, "Invalid or expired verification code")
+
+    now = datetime.now(timezone.utc)
+    user.hashed_password = hash_password(payload.new_password)
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user.id,
+        RefreshToken.revoked_at.is_(None),
+    ).update({RefreshToken.revoked_at: now}, synchronize_session=False)
+
+    db.commit()
+    _clear_login_failures_for_pair(_client_ip(request), email)
+    return PasswordResetOut(reset=True)
+
+
+@router.post("/account/delete/request", response_model=ChallengeIssuedResponse)
+def request_delete_account_otp(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if is_ops_actor_email(current_user.email):
+        raise HTTPException(403, "Cannot delete the system ops actor account")
+    if current_user.hashed_password:
+        raise HTTPException(400, "Enter your password to confirm account deletion")
+
+    enforce_otp_ip_rate_limit(_client_ip(request))
+    challenge, _ = issue_otp_challenge(
+        db,
         email=current_user.email,
-        full_name=current_user.full_name,
-        is_active=current_user.is_active,
-        is_platform_admin=current_user.is_platform_admin,
-        organizations=[
-            AuthOrganizationOut(id=org_id, name=org_name, role=role)
-            for org_id, org_name, role in rows
-        ],
+        purpose=PURPOSE_DELETE_ACCOUNT,
+        user_id=current_user.id,
     )
+    return _build_challenge_response(challenge.id, PURPOSE_DELETE_ACCOUNT, current_user.email)
+
+
+@router.delete("/me", response_model=DeleteAccountOut)
+def delete_my_account(
+    payload: DeleteAccountRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = (
+        db.query(User)
+        .filter(User.id == current_user.id)
+        .with_for_update()
+        .first()
+    )
+    if user is None or not user.is_active or user.deleted_at is not None:
+        raise HTTPException(401, "Could not validate credentials")
+    if is_ops_actor_email(user.email):
+        raise HTTPException(403, "Cannot delete the system ops actor account")
+
+    owned_org_names = [
+        org_name
+        for (org_name,) in db.query(Organization.name)
+        .join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
+        .filter(
+            OrganizationMembership.user_id == user.id,
+            OrganizationMembership.role == "owner",
+        )
+        .order_by(Organization.id)
+        .all()
+    ]
+    if owned_org_names:
+        raise HTTPException(
+            409,
+            "Transfer ownership or delete the organizations you own before deleting your account: "
+            + ", ".join(owned_org_names),
+        )
+
+    original_email = normalize_email(user.email)
+    if user.hashed_password:
+        if not payload.password:
+            raise HTTPException(400, "Password is required to delete your account")
+        if not verify_password(payload.password, user.hashed_password):
+            raise HTTPException(401, "Invalid password")
+    else:
+        if not payload.challenge_token or not payload.code:
+            raise HTTPException(400, "Verification code is required to delete your account")
+        try:
+            parsed = decode_challenge_token(payload.challenge_token, PURPOSE_DELETE_ACCOUNT)
+        except ValueError as exc:
+            raise HTTPException(401, str(exc)) from exc
+
+        if parsed["email"] != original_email:
+            raise HTTPException(401, "Invalid or expired verification code")
+
+        challenge = verify_otp_by_challenge_id(
+            db,
+            challenge_id=parsed["challenge_id"],
+            email=parsed["email"],
+            purpose=PURPOSE_DELETE_ACCOUNT,
+            code=payload.code,
+        )
+        if challenge.user_id != user.id:
+            db.commit()
+            raise HTTPException(401, "Invalid or expired verification code")
+
+    now = datetime.now(timezone.utc)
+    db.query(RefreshToken).filter(RefreshToken.user_id == user.id).delete(synchronize_session=False)
+    db.query(UserOAuthAccount).filter(UserOAuthAccount.user_id == user.id).delete(synchronize_session=False)
+    db.query(AuthOtpChallenge).filter(
+        or_(
+            AuthOtpChallenge.user_id == user.id,
+            AuthOtpChallenge.email == original_email,
+        )
+    ).delete(synchronize_session=False)
+    db.query(OrganizationMembership).filter(
+        OrganizationMembership.user_id == user.id
+    ).delete(synchronize_session=False)
+    db.query(OrganizationRequest).filter(
+        OrganizationRequest.requested_by == user.id,
+        OrganizationRequest.status == "pending",
+    ).update(
+        {
+            OrganizationRequest.status: "cancelled",
+            OrganizationRequest.cancelled_at: now,
+        },
+        synchronize_session=False,
+    )
+
+    user.email = f"deleted-user-{user.id}-{uuid.uuid4().hex[:12]}@deleted.invalid"
+    user.full_name = None
+    user.hashed_password = None
+    user.email_verified_at = None
+    user.two_factor_enabled = False
+    user.is_active = False
+    user.is_platform_admin = False
+    user.deleted_at = now
+    db.commit()
+
+    response.delete_cookie(
+        key="refresh_token",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="strict",
+        path="/auth",
+    )
+    return DeleteAccountOut(deleted=True)

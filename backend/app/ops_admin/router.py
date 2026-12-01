@@ -45,9 +45,11 @@ from app.ops_admin.queries import (
     list_users_overview,
 )
 from app.services.organization_lifecycle import (
+    delete_organization_as_platform_admin,
     reactivate_organization,
     recover_organization_ownership,
     suspend_organization,
+    update_organization_as_platform_admin,
 )
 from app.services.organization_requests import (
     approve_organization_request,
@@ -282,6 +284,11 @@ def toggle_user_active(
         db.rollback()
         return _redirect_with_flash(
             "/users", "error", "Cannot deactivate the system ops actor account."
+        )
+    if target.deleted_at is not None:
+        db.rollback()
+        return _redirect_with_flash(
+            "/users", "error", "Cannot reactivate a deleted user account."
         )
 
     target.is_active = not bool(target.is_active)
@@ -542,6 +549,86 @@ def recover_ownership_action(
         "/organizations",
         "success",
         f"Recovered ownership of organization #{org_id} to user #{recovery.new_owner_user_id}.",
+    )
+
+
+@router.post("/organizations/{org_id}/rename")
+def rename_organization_action(
+    org_id: int,
+    request: Request,
+    csrf_token: str = Form(default=""),
+    name: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    session = _require_ops_post_session(request)
+    _require_csrf(session, csrf_token)
+    clean_name = name.strip()
+    if not clean_name or len(clean_name) > 160:
+        return _redirect_with_flash(
+            "/organizations", "error", "Organization name must be 1-160 characters."
+        )
+    try:
+        actor = get_or_create_ops_actor(db)
+        updated = update_organization_as_platform_admin(db, org_id, clean_name, actor)
+    except OpsActorConflictError as exc:
+        db.rollback()
+        return _redirect_with_flash("/organizations", "error", str(exc))
+    except HTTPException as exc:
+        return _redirect_with_flash("/organizations", "error", str(exc.detail))
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("ops_admin_action action=rename_org failed")
+        return _redirect_with_flash(
+            "/organizations", "error", "Could not rename organization due to database error."
+        )
+    logger.info(
+        "ops_admin_action actor=%s action=rename_org org_id=%s",
+        session["username"],
+        org_id,
+    )
+    return _redirect_with_flash(
+        "/organizations", "success", f"Renamed organization #{org_id} to '{updated.name}'."
+    )
+
+
+@router.post("/organizations/{org_id}/delete")
+def delete_organization_action(
+    org_id: int,
+    request: Request,
+    csrf_token: str = Form(default=""),
+    confirm_name: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    session = _require_ops_post_session(request)
+    _require_csrf(session, csrf_token)
+    clean_confirm = confirm_name.strip()
+    if not clean_confirm or len(clean_confirm) > 160:
+        return _redirect_with_flash(
+            "/organizations", "error", "Confirmation name is required to delete an organization."
+        )
+    try:
+        actor = get_or_create_ops_actor(db)
+        deleted_out = delete_organization_as_platform_admin(db, org_id, clean_confirm, actor)
+    except OpsActorConflictError as exc:
+        db.rollback()
+        return _redirect_with_flash("/organizations", "error", str(exc))
+    except HTTPException as exc:
+        return _redirect_with_flash("/organizations", "error", str(exc.detail))
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("ops_admin_action action=delete_org failed")
+        return _redirect_with_flash(
+            "/organizations", "error", "Could not delete organization due to database error."
+        )
+    logger.info(
+        "ops_admin_action actor=%s action=delete_org org_id=%s",
+        session["username"],
+        org_id,
+    )
+    return _redirect_with_flash(
+        "/organizations",
+        "success",
+        f"Deleted organization '{deleted_out.name}' (#{org_id}).",
     )
 
 

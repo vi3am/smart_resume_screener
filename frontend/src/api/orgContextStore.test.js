@@ -34,6 +34,8 @@ test("global endpoints never receive X-Organization-ID even when an org is verif
     "/organizations/42/reactivate",
     "/organizations/42/status",
     "/organizations/42/recover-ownership",
+    "/organizations/42/admin",
+    "/organizations/42/admin/invitations/inv-1",
   ];
 
   for (const path of globalPaths) {
@@ -54,9 +56,11 @@ test("org-scoped endpoints receive X-Organization-ID only when verified and matc
   assert.equal(resolveOrganizationHeader("/jobs/15/scoring-runs/latest", {}, "7"), "7");
   assert.equal(resolveOrganizationHeader("/organizations/7/members", {}, "7"), "7");
   assert.equal(resolveOrganizationHeader("/organizations/7/invitations", {}, "7"), "7");
+  assert.equal(resolveOrganizationHeader("/organizations/7", {}, "7"), "7");
 
   // Never attach a mismatched X-Organization-ID header on path-scoped org routes
   assert.equal(resolveOrganizationHeader("/organizations/9/members", {}, "7"), null);
+  assert.equal(resolveOrganizationHeader("/organizations/9", {}, "7"), null);
 });
 
 test("verified organization store only accepts positive integer IDs", () => {

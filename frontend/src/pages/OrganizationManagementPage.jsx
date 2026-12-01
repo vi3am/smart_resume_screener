@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  LuBriefcaseBusiness,
+  LuCrown,
+  LuEye,
+  LuShieldCheck,
+} from "react-icons/lu";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
 import ChangeRoleDialog from "../components/organization/ChangeRoleDialog.jsx";
+import DeleteOrganizationDialog from "../components/organization/DeleteOrganizationDialog.jsx";
 import InvitationsPanel from "../components/organization/InvitationsPanel.jsx";
 import InviteMemberDialog from "../components/organization/InviteMemberDialog.jsx";
 import MembershipLifecycleSection from "../components/organization/MembershipLifecycleSection.jsx";
 import MembersPanel from "../components/organization/MembersPanel.jsx";
+import OrganizationSettingsSection from "../components/organization/OrganizationSettingsSection.jsx";
 import TransferOwnershipDialog from "../components/organization/TransferOwnershipDialog.jsx";
 import Badge from "../components/ui/Badge.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
@@ -26,11 +35,13 @@ import {
 import {
   loadOrganizationManagementData,
   submitCreateInvitation,
+  submitDeleteOrganization,
   submitLeaveOrganization,
   submitRemoveMember,
   submitRevokeInvitation,
   submitTransferOwnership,
   submitUpdateMemberRole,
+  submitUpdateOrganization,
 } from "../utils/organizationWorkflow.js";
 
 const EMPTY_LIST = [];
@@ -86,6 +97,13 @@ export default function OrganizationManagementPage() {
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   const [leaveSubmitting, setLeaveSubmitting] = useState(false);
   const [leaveError, setLeaveError] = useState("");
+
+  const [renameSubmitting, setRenameSubmitting] = useState(false);
+  const [renameError, setRenameError] = useState("");
+
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const showInvitationsSection = canViewInvitations(orgContext);
   const canManage = canManageMembers(orgContext);
@@ -190,7 +208,9 @@ export default function OrganizationManagementPage() {
 
     const revokedEmail = revokeTarget.email;
     setRevokeTarget(null);
-    setSuccessNotice(`Revoked pending invitation for ${revokedEmail}.`);
+    const revokeMsg = `Revoked pending invitation for ${revokedEmail}.`;
+    setSuccessNotice(revokeMsg);
+    toast.success(revokeMsg);
     setDataState((prev) => ({
       ...prev,
       key: fetchKey,
@@ -218,7 +238,9 @@ export default function OrganizationManagementPage() {
 
     const targetLabel = roleTargetMember.full_name?.trim() || roleTargetMember.email;
     setRoleTargetMember(null);
-    setSuccessNotice(`Updated ${targetLabel}'s role to ${getRoleLabel(nextRole)}.`);
+    const roleMsg = `Updated ${targetLabel}'s role to ${getRoleLabel(nextRole)}.`;
+    setSuccessNotice(roleMsg);
+    toast.success(roleMsg);
     setDataState((prev) => ({
       ...prev,
       key: fetchKey,
@@ -245,7 +267,9 @@ export default function OrganizationManagementPage() {
 
     const removedLabel = removeTargetMember.full_name?.trim() || removeTargetMember.email;
     setRemoveTargetMember(null);
-    setSuccessNotice(`Removed ${removedLabel} from ${activeOrganization?.name || "the organization"}.`);
+    const removeMsg = `Removed ${removedLabel} from ${activeOrganization?.name || "the organization"}.`;
+    setSuccessNotice(removeMsg);
+    toast.success(removeMsg);
     setDataState((prev) => ({
       ...prev,
       key: fetchKey,
@@ -273,7 +297,10 @@ export default function OrganizationManagementPage() {
 
     const newOwnerLabel = targetMember.full_name?.trim() || targetMember.email;
     setTransferDialogOpen(false);
-    setSuccessNotice(`Ownership transferred to ${newOwnerLabel}. Your organization role is now Admin.`);
+    const transferMsg = `Ownership transferred to ${newOwnerLabel}. Your organization role is now Admin.`;
+    setSuccessNotice(transferMsg);
+    toast.success(transferMsg);
+    triggerReload();
   }
 
   async function handleConfirmLeaveOrganization() {
@@ -297,53 +324,119 @@ export default function OrganizationManagementPage() {
     navigate(result.destination, { replace: true });
   }
 
+  async function handleUpdateOrganizationName(nextName) {
+    setRenameSubmitting(true);
+    setRenameError("");
+    const result = await submitUpdateOrganization({
+      organizationId: activeOrganizationId,
+      currentName: activeOrganization?.name ?? "",
+      nextName,
+      orgContext,
+      refreshOrganizations,
+    });
+    setRenameSubmitting(false);
+
+    if (!result.ok) {
+      setRenameError(result.errorMessage);
+      return;
+    }
+
+    const updatedName = result.organization?.name ?? nextName;
+    const renameMsg = `Organization renamed to ${updatedName}.`;
+    setSuccessNotice(renameMsg);
+    toast.success(renameMsg);
+  }
+
+  async function handleConfirmDeleteOrganization(confirmName) {
+    setDeleteSubmitting(true);
+    setDeleteError("");
+    const result = await submitDeleteOrganization({
+      organizationId: activeOrganizationId,
+      organizationName: activeOrganization?.name ?? "",
+      confirmName,
+      orgContext,
+      clearOrganizationSelection,
+      refreshUser,
+    });
+    setDeleteSubmitting(false);
+
+    if (!result.ok) {
+      setDeleteError(result.errorMessage);
+      return;
+    }
+
+    setEphemeralInvite(null);
+    setDeleteDialogOpen(false);
+    toast.success(`Deleted ${activeOrganization?.name || "organization"}.`);
+    navigate(result.destination, { replace: true });
+  }
+
   const orgDisplayName = activeOrganization?.name || "Organization management";
   const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
   const roleProfile = getRoleProfile(normalizedRole);
   const roleCounts = summarizeMembersByRole(members);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={orgDisplayName}
         badge={
-          <div className="flex flex-wrap items-center gap-2">
-            <RoleBadge role={normalizedRole} size="sm" />
-            <Badge variant={isActiveOrgSuspended ? "warning" : "success"}>
-              {isActiveOrgSuspended ? "Suspended" : "Active"}
-            </Badge>
-          </div>
+          <Badge variant={isActiveOrgSuspended ? "warning" : "success"} dot>
+            {isActiveOrgSuspended ? "Suspended" : "Active"}
+          </Badge>
         }
       />
 
       {canManage && !loadingData && !membersError && members.length > 0 && (
         <section
           aria-label="Role distribution summary"
-          className="surface-card rounded-[20px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+          className="surface-card rounded-[16px] overflow-hidden"
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <RoleBadge role="owner" size="xs" soft labelOverride={`${roleCounts.owner} Owner`} />
-            <RoleBadge
-              role="admin"
-              size="xs"
-              labelOverride={`${roleCounts.admin} ${roleCounts.admin === 1 ? "Admin" : "Admins"}`}
-            />
-            <RoleBadge
-              role="recruiter"
-              size="xs"
-              labelOverride={`${roleCounts.recruiter} ${roleCounts.recruiter === 1 ? "Recruiter" : "Recruiters"}`}
-            />
-            <RoleBadge
-              role="viewer"
-              size="xs"
-              labelOverride={`${roleCounts.viewer} ${roleCounts.viewer === 1 ? "Viewer" : "Viewers"}`}
-            />
-          </div>
+          <dl className="px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-y-3 gap-x-4 sm:gap-0 sm:divide-x sm:divide-[#e6e6e1] text-xs">
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuCrown className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Owners
+              </dt>
+              <dd className="mt-0.5 text-lg font-semibold font-display text-[#111111] tabular-nums">
+                {roleCounts.owner}
+              </dd>
+            </div>
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuShieldCheck className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Admins
+              </dt>
+              <dd className="mt-0.5 text-lg font-semibold font-display text-[#111111] tabular-nums">
+                {roleCounts.admin}
+              </dd>
+            </div>
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuBriefcaseBusiness className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Recruiters
+              </dt>
+              <dd className="mt-0.5 text-lg font-semibold font-display text-[#111111] tabular-nums">
+                {roleCounts.recruiter}
+              </dd>
+            </div>
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuEye className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Viewers
+              </dt>
+              <dd className="mt-0.5 text-lg font-semibold font-display text-[#111111] tabular-nums">
+                {roleCounts.viewer}
+              </dd>
+            </div>
+          </dl>
 
           {normalizedRole === "admin" && (
-            <span className="rounded-full border border-role-admin-border bg-role-admin-bg px-2.5 py-0.5 text-[11px] font-medium text-role-admin-text">
-              Recruiter &amp; Viewer scope
-            </span>
+            <div className="px-5 py-2 bg-[#fafaf8] border-t border-[#e6e6e1] flex items-center justify-end">
+              <span className="rounded-full border border-role-admin-border bg-role-admin-bg px-2.5 py-0.5 text-[11px] font-medium text-role-admin-text">
+                Recruiter &amp; Viewer scope
+              </span>
+            </div>
           )}
         </section>
       )}
@@ -366,6 +459,17 @@ export default function OrganizationManagementPage() {
           title="Organization updated"
           message={successNotice}
           onDismiss={() => setSuccessNotice("")}
+        />
+      )}
+
+      {normalizedRole === "owner" && (
+        <OrganizationSettingsSection
+          key={`org-settings-${activeOrganizationId}-${activeOrganization?.name ?? ""}`}
+          organizationName={activeOrganization?.name ?? ""}
+          orgContext={orgContext}
+          submitting={renameSubmitting}
+          serverError={renameError}
+          onSubmit={handleUpdateOrganizationName}
         />
       )}
 
@@ -419,6 +523,10 @@ export default function OrganizationManagementPage() {
         onOpenLeaveDialog={() => {
           setLeaveError("");
           setLeaveDialogOpen(true);
+        }}
+        onOpenDeleteDialog={() => {
+          setDeleteError("");
+          setDeleteDialogOpen(true);
         }}
       />
 
@@ -519,6 +627,20 @@ export default function OrganizationManagementPage() {
           if (!leaveSubmitting) setLeaveDialogOpen(false);
         }}
       />
+
+      {deleteDialogOpen && (
+        <DeleteOrganizationDialog
+          key={`delete-org-${activeOrganizationId}-${activeOrganization?.name ?? ""}`}
+          open
+          organizationName={activeOrganization?.name ?? orgDisplayName}
+          submitting={deleteSubmitting}
+          serverError={deleteError}
+          onConfirm={handleConfirmDeleteOrganization}
+          onClose={() => {
+            if (!deleteSubmitting) setDeleteDialogOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,6 @@
 """Phase 2B consolidation regression tests for AUD-07 and AUD-09.
 
 Covers:
-- AUD-07A: Platform Admin promotion CLI closes initial transaction before input()
-  and re-locks/re-validates User.is_active after confirmation.
 - AUD-07B: Organization creation locks target initial owner User row and rejects
   concurrently deactivated accounts.
 - AUD-07C: Organization request approval locks requester User row and rejects
@@ -29,7 +27,6 @@ from app.models.models import (
     OrganizationRequest,
     User,
 )
-from app.promote_platform_admin import promote_platform_admin
 from main import app
 from tests.org_helpers import (
     DEFAULT_TEST_PASSWORD,
@@ -111,59 +108,6 @@ def pause_once_after_query(
         yield
     finally:
         event.remove(engine, "after_cursor_execute", listener)
-
-
-# ---------------------------------------------------------------------------
-# AUD-07A — Platform Admin promotion CLI TOCTOU tests
-# ---------------------------------------------------------------------------
-
-
-def test_aud07_cli_aborts_when_target_user_deactivated_during_confirmation_prompt():
-    target_email = unique_email("aud07_cli_target")
-    user_id, _ = register_account(target_email)
-    outputs: list[str] = []
-
-    def deactivate_during_prompt(_prompt: str) -> str:
-        other_db = SessionLocal()
-        try:
-            u = other_db.get(User, user_id)
-            u.is_active = False
-            other_db.commit()
-        finally:
-            other_db.close()
-        return "yes"
-
-    code = promote_platform_admin(
-        target_email,
-        input_fn=deactivate_during_prompt,
-        output_fn=outputs.append,
-    )
-    assert code == 1
-    assert any("inactive" in line.lower() for line in outputs)
-
-    db = SessionLocal()
-    try:
-        user = db.get(User, user_id)
-        assert user.is_active is False
-        assert user.is_platform_admin is False
-        # Re-activate and confirm normal promotion still works
-        user.is_active = True
-        db.commit()
-    finally:
-        db.close()
-
-    ok_outputs: list[str] = []
-    ok_code = promote_platform_admin(
-        target_email,
-        input_fn=lambda _: "yes",
-        output_fn=ok_outputs.append,
-    )
-    assert ok_code == 0
-    db = SessionLocal()
-    try:
-        assert db.get(User, user_id).is_platform_admin is True
-    finally:
-        db.close()
 
 
 # ---------------------------------------------------------------------------

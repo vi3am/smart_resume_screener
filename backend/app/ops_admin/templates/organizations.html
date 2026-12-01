@@ -71,6 +71,16 @@
                 <button type="submit">Recover owner</button>
               </form>
               {% endif %}
+              <form method="post" action="{{ base_path }}/organizations/{{ org.id }}/rename" class="row-actions">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf }}" />
+                <input type="text" name="name" value="{{ org.name }}" aria-label="New organization name" required maxlength="160" />
+                <button type="submit">Rename</button>
+              </form>
+              <form method="post" action="{{ base_path }}/organizations/{{ org.id }}/delete" class="row-actions">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf }}" />
+                <input type="text" name="confirm_name" placeholder="Type exact name to delete" aria-label="Confirm organization name" required maxlength="160" />
+                <button type="submit" class="btn-danger">Delete</button>
+              </form>
             </div>
           </td>
         </tr>

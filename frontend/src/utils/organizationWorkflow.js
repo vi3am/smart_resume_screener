@@ -2,16 +2,19 @@ import { extractApiError } from "../api/errorMessage.js";
 import * as defaultOrgApi from "../api/organizationsApi.js";
 import {
   canChangeMemberRole,
+  canDeleteOrganization,
   canLeaveOrganization,
   canRemoveMember,
   canRevokeInvitation,
   canTransferOwnership,
+  canUpdateOrganization,
   canViewInvitations,
   getAssignableRolesForMember,
   getEligibleOwnershipTransferTargets,
   normalizeOrganizationRole,
   resolvePostLeaveDestination,
   validateInviteForm,
+  validateOrganizationName,
 } from "./organizationDomain.js";
 
 /**
@@ -260,6 +263,91 @@ export async function submitLeaveOrganization({
     await api.leaveOrganization(organizationId);
   } catch (error) {
     const parsed = extractApiError(error, "Unable to leave this organization.");
+    return { ok: false, errorMessage: parsed.message, status: parsed.status };
+  }
+
+  clearOrganizationSelection?.();
+
+  try {
+    const freshProfile = await refreshUser?.();
+    const remainingOrganizations = Array.isArray(freshProfile?.organizations)
+      ? freshProfile.organizations
+      : [];
+    return {
+      ok: true,
+      destination: resolvePostLeaveDestination(remainingOrganizations),
+    };
+  } catch {
+    return { ok: true, destination: "/select-organization" };
+  }
+}
+
+export async function submitUpdateOrganization({
+  organizationId,
+  currentName = "",
+  nextName,
+  orgContext,
+  api = defaultOrgApi,
+  refreshOrganizations,
+}) {
+  if (!canUpdateOrganization(orgContext)) {
+    return {
+      ok: false,
+      errorMessage: "Only the active organization owner can rename this organization.",
+    };
+  }
+
+  const validation = validateOrganizationName(nextName, currentName);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      errorMessage: validation.error,
+    };
+  }
+
+  try {
+    const organization = await api.updateOrganization(organizationId, {
+      name: validation.value,
+    });
+    if (typeof refreshOrganizations === "function") {
+      await refreshOrganizations();
+    }
+    return { ok: true, organization };
+  } catch (error) {
+    const parsed = extractApiError(error, "Unable to update organization name.");
+    return { ok: false, errorMessage: parsed.message, status: parsed.status };
+  }
+}
+
+export async function submitDeleteOrganization({
+  organizationId,
+  organizationName = "",
+  confirmName,
+  orgContext,
+  api = defaultOrgApi,
+  clearOrganizationSelection,
+  refreshUser,
+}) {
+  if (!canDeleteOrganization(orgContext)) {
+    return {
+      ok: false,
+      errorMessage: "Only the active organization owner can delete this organization.",
+    };
+  }
+
+  const trimmedConfirm = typeof confirmName === "string" ? confirmName.trim() : "";
+  const trimmedOrgName = typeof organizationName === "string" ? organizationName.trim() : "";
+  if (!trimmedConfirm || (trimmedOrgName && trimmedConfirm !== trimmedOrgName)) {
+    return {
+      ok: false,
+      errorMessage: "Type the exact organization name to confirm deletion.",
+    };
+  }
+
+  try {
+    await api.deleteOrganization(organizationId, { confirmName: trimmedConfirm });
+  } catch (error) {
+    const parsed = extractApiError(error, "Unable to delete this organization.");
     return { ok: false, errorMessage: parsed.message, status: parsed.status };
   }
 

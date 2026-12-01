@@ -34,8 +34,11 @@ from app.schemas.organization import (
     LeaveOrganizationOut,
     MemberOut,
     OrganizationCreate,
+    OrganizationDeleteOut,
+    OrganizationDeleteRequest,
     OrganizationOut,
     OrganizationStatusOut,
+    OrganizationUpdate,
     OwnershipRecoveryOut,
     OwnershipRecoveryRequest,
     OwnershipTransferOut,
@@ -43,11 +46,15 @@ from app.schemas.organization import (
     PendingInviteOut,
 )
 from app.services.organization_lifecycle import (
+    delete_organization_as_owner,
+    delete_organization_as_platform_admin,
     get_organization_status,
     reactivate_organization,
     recover_organization_ownership,
     revoke_invitation_as_platform_admin,
     suspend_organization,
+    update_organization_as_owner,
+    update_organization_as_platform_admin,
 )
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -197,6 +204,28 @@ def create_organization(
         role=membership.role,
         created_at=organization.created_at,
     )
+
+
+@router.patch("/{organization_id}", response_model=OrganizationOut)
+def update_organization_endpoint(
+    organization_id: int,
+    payload: OrganizationUpdate,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_path_organization_roles("owner")),
+):
+    _require_path_organization(organization_id, access)
+    return update_organization_as_owner(db, organization_id, payload.name, access.user)
+
+
+@router.delete("/{organization_id}", response_model=OrganizationDeleteOut)
+def delete_organization_endpoint(
+    organization_id: int,
+    payload: OrganizationDeleteRequest,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_path_organization_roles("owner")),
+):
+    _require_path_organization(organization_id, access)
+    return delete_organization_as_owner(db, organization_id, payload.confirm_name, access.user)
 
 
 @router.get("/{organization_id}/members", response_model=list[MemberOut])
@@ -788,3 +817,39 @@ def admin_revoke_invitation_endpoint(
     current_admin: User = Depends(require_platform_admin),
 ):
     return revoke_invitation_as_platform_admin(db, organization_id, invitation_id, current_admin)
+
+
+@router.patch(
+    "/{organization_id}/admin",
+    response_model=OrganizationStatusOut,
+)
+def admin_update_organization_endpoint(
+    organization_id: int,
+    payload: OrganizationUpdate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_platform_admin),
+):
+    return update_organization_as_platform_admin(
+        db,
+        organization_id,
+        payload.name,
+        current_admin,
+    )
+
+
+@router.delete(
+    "/{organization_id}/admin",
+    response_model=OrganizationDeleteOut,
+)
+def admin_delete_organization_endpoint(
+    organization_id: int,
+    payload: OrganizationDeleteRequest,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_platform_admin),
+):
+    return delete_organization_as_platform_admin(
+        db,
+        organization_id,
+        payload.confirm_name,
+        current_admin,
+    )

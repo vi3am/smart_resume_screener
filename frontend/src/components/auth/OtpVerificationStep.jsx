@@ -51,10 +51,10 @@ export default function OtpVerificationStep({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      <div className="rounded-2xl border border-line bg-surface-subtle/70 px-4 py-3 text-xs text-ink-secondary">
-        <p className="font-semibold text-ink">{title}</p>
+      <div className="rounded-[12px] border border-[#e6e6e1] bg-[#f7f7f5] px-4 py-3.5 text-xs text-[#595959]">
+        <p className="font-semibold text-[#111111]">{title}</p>
         <p className="mt-0.5 leading-relaxed wrap-anywhere">
-          {description || <span className="font-medium text-ink wrap-anywhere">{emailLabel}</span>}
+          {description || <span className="font-medium text-[#111111] wrap-anywhere">{emailLabel}</span>}
         </p>
       </div>
 
@@ -69,10 +69,9 @@ export default function OtpVerificationStep({
           id={inputId}
           name="otp_code"
           type="text"
-          rounded="pill"
+          rounded="default"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
           required
           leadingIcon={FiKey}
           invalid={Boolean(error)}
@@ -83,20 +82,22 @@ export default function OtpVerificationStep({
             onCodeChange?.(digitsOnly);
           }}
           placeholder="000000"
-          className="font-mono tracking-[0.35em] text-center"
+          className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none! font-mono tracking-[0.35em] text-center"
         />
       </Field>
 
-      <Button
-        type="submit"
-        size="lg"
-        loading={submitting}
-        loadingLabel="Verifying..."
-        className="w-full"
-      >
-        <span>{submitLabel}</span>
-        <FiArrowRight className="h-4 w-4" aria-hidden="true" />
-      </Button>
+      <div className="kd-glow-wrap flex! w-full">
+        <Button
+          type="submit"
+          size="lg"
+          loading={submitting}
+          loadingLabel="Verifying..."
+          className="min-h-11 w-full rounded-full! bg-[#111111]! hover:bg-black! active:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium text-[13.5px] shadow-none!"
+        >
+          <span>{submitLabel}</span>
+          <FiArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
 
       <div className="flex items-center justify-between gap-2 pt-1 text-xs">
         <button

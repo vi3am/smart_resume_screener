@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     
     APP_NAME : str = "Smart Resume Screener"
     DEBUG: bool = False
+    COOKIE_SECURE: bool | None = None
     JWT_SECRET_KEY: str
     DATABASE_URL: str
     JWT_ALGORITHM: str = "HS256"
@@ -74,6 +75,12 @@ class Settings(BaseSettings):
     OPS_ADMIN_LOGIN_MAX_ATTEMPTS: int = Field(default=10, gt=0)
     OPS_ADMIN_LOGIN_WINDOW_SECONDS: int = Field(default=900, gt=0)
     OPS_ADMIN_ACTOR_EMAIL: str = "ops-admin@system.local"
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.COOKIE_SECURE is not None:
+            return self.COOKIE_SECURE
+        return not self.DEBUG
 
     @property
     def allow_unverified_register(self) -> bool:

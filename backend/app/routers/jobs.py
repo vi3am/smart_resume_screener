@@ -3,7 +3,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
 from app.models.models import JobPosting, Resume, ResumeBatch, ResumeBatchItem
-from app.schemas.job import JobArchiveUpdate, JobCreate, JobOut
+from app.schemas.job import (
+    JobArchiveUpdate,
+    JobCreate,
+    JobOut,
+    JobSkillExtractOut,
+    JobSkillExtractRequest,
+)
+from app.services.skill_dictionary import extract_skills
 from app.core.organization_access import (
     JOB_DELETE_ROLES,
     JOB_WRITE_ROLES,
@@ -40,6 +47,18 @@ def list_jobs(
     return db.query(JobPosting).filter(
         JobPosting.organization_id == access.organization_id
     ).order_by(JobPosting.id.desc()).all()
+
+
+@router.post("/extract-skills", response_model=JobSkillExtractOut)
+def extract_job_skills(
+    payload: JobSkillExtractRequest,
+    _access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    combined = "\n".join(
+        part.strip() for part in (payload.title, payload.description) if part.strip()
+    )
+    return JobSkillExtractOut(skills=extract_skills(combined) if combined else [])
+
 
 @router.get("/{job_id}", response_model=JobOut)
 def get_job(

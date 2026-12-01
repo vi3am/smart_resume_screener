@@ -77,6 +77,7 @@ export default function JobResumesSection({
   });
   const [selectedBatchId, setSelectedBatchId] = useState(null);
   const [sessionFileCache, setSessionFileCache] = useState(() => new Map());
+  const [deletedResumeIds, setDeletedResumeIds] = useState(() => new Set());
 
   const isFirstLoad = !resumesState.loadedOnce;
   const isRefreshing = resumesState.loadedOnce && resumesState.key !== fetchKey;
@@ -224,6 +225,7 @@ export default function JobResumesSection({
     syncError,
     pausedOnError,
     syncNow,
+    invalidateInFlight,
   } = useJobResumesLiveSync({
     enabled: Boolean(activeOrganizationId && jobId),
     jobId,
@@ -248,6 +250,7 @@ export default function JobResumesSection({
 
   const handleBatchUpdated = useCallback((updatedBatch) => {
     if (!updatedBatch?.batch_id) return;
+    invalidateInFlight();
     setBatchesState((prev) => {
       const exists = prev.items.some((item) => item.batch_id === updatedBatch.batch_id);
       return {
@@ -259,10 +262,11 @@ export default function JobResumesSection({
           : [updatedBatch, ...prev.items],
       };
     });
-  }, []);
+  }, [invalidateInFlight]);
 
   const handleUploaded = useCallback(
     (payload) => {
+      invalidateInFlight();
       const files = Array.isArray(payload?.files) ? payload.files : [];
       if (files.length > 0) {
         setSessionFileCache((prev) => {
@@ -276,6 +280,7 @@ export default function JobResumesSection({
       }
       if (payload?.resume?.id != null) {
         const nextItems = upsertResumeItem(resumesRef.current, payload.resume);
+        resumesRef.current = nextItems;
         setResumesState((prev) => ({
           loadedOnce: true,
           key: prev.key ?? fetchKey,
@@ -294,6 +299,7 @@ export default function JobResumesSection({
     [
       fetchKey,
       handleBatchUpdated,
+      invalidateInFlight,
       onResumeMutated,
       onResumesLoaded,
       triggerRefresh,
@@ -310,9 +316,10 @@ export default function JobResumesSection({
   );
 
   const handleCompletedWorkChanged = useCallback(() => {
+    invalidateInFlight();
     onResumeMutated?.();
     triggerRefresh();
-  }, [onResumeMutated, triggerRefresh]);
+  }, [invalidateInFlight, onResumeMutated, triggerRefresh]);
 
   const selectedBatch = useMemo(
     () => batches.find((item) => item.batch_id === selectedBatchId) ?? null,
@@ -326,18 +333,24 @@ export default function JobResumesSection({
 
   const handleResumeUpdated = useCallback(
     (updatedResume) => {
+      invalidateInFlight();
       if (updatedResume?.id != null) {
+        const nextItems = resumesRef.current.map((item) =>
+          item.id === updatedResume.id ? updatedResume : item,
+        );
+        resumesRef.current = nextItems;
         setResumesState((prev) => ({
-          ...prev,
-          items: prev.items.map((item) =>
-            item.id === updatedResume.id ? updatedResume : item,
-          ),
+          loadedOnce: true,
+          key: prev.key ?? fetchKey,
+          items: nextItems,
+          error: "",
         }));
+        onResumesLoaded?.(nextItems);
       }
       onResumeMutated?.();
       triggerRefresh();
     },
-    [onResumeMutated, triggerRefresh],
+    [fetchKey, invalidateInFlight, onResumeMutated, onResumesLoaded, triggerRefresh],
   );
 
   const handleRequestDelete = useCallback(
@@ -360,13 +373,25 @@ export default function JobResumesSection({
 
     try {
       await deleteResume(jobId, target.id);
+      invalidateInFlight();
       markScoringStale(jobId);
       setResumeToDelete(null);
+      setDeletedResumeIds((prev) => {
+        const next = new Set(prev);
+        next.add(target.id);
+        return next;
+      });
+      const nextItems = resumesRef.current.filter((item) => item.id !== target.id);
+      resumesRef.current = nextItems;
       setResumesState((prev) => ({
-        ...prev,
-        items: prev.items.filter((item) => item.id !== target.id),
+        loadedOnce: true,
+        key: prev.key ?? fetchKey,
+        items: nextItems,
+        error: "",
       }));
+      onResumesLoaded?.(nextItems);
       setResumeNotice(`Resume "${target.filename}" has been permanently deleted.`);
+      toast.success(`Resume "${target.filename}" deleted.`);
       onResumeMutated?.();
       triggerRefresh();
       triggerBatchesRefresh();
@@ -415,6 +440,7 @@ export default function JobResumesSection({
             jobId={jobId}
             existingResumes={resumes}
             batches={batches}
+            deletedResumeIds={deletedResumeIds}
             liveSyncActive={isLiveSyncing}
             onUploaded={handleUploaded}
             onInspectBatch={handleOpenBatch}
@@ -429,6 +455,7 @@ export default function JobResumesSection({
           resumes={resumes}
           loading={isFirstLoad}
           refreshing={isRefreshing}
+          deletingResumeId={deletingResume ? (resumeToDelete?.id ?? null) : null}
           liveSyncActive={isLiveSyncing}
           liveSyncError={syncError}
           liveSyncPaused={pausedOnError}

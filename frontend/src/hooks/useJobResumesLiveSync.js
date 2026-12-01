@@ -36,6 +36,11 @@ export function useJobResumesLiveSync({
 
   const pollerRef = useRef(null);
   const onSyncDataRef = useRef(onSyncData);
+  const syncEpochRef = useRef(0);
+
+  const invalidateInFlight = useCallback(() => {
+    syncEpochRef.current += 1;
+  }, []);
 
   useEffect(() => {
     onSyncDataRef.current = onSyncData;
@@ -50,11 +55,12 @@ export function useJobResumesLiveSync({
 
     const poller = createBatchPoller({
       fetchBatch: async () => {
+        const requestEpoch = syncEpochRef.current;
         const [resumes, batches] = await Promise.all([
           listResumes(jobId),
           listJobBatches(jobId, { limit: 10 }),
         ]);
-        return { resumes, batches };
+        return { resumes, batches, _epoch: requestEpoch };
       },
       isActive: hasInFlightJobWork,
       isDocumentHidden: () =>
@@ -63,11 +69,17 @@ export function useJobResumesLiveSync({
       maxBackoffMs: LIVE_POLL_MAX_BACKOFF_MS,
       maxConsecutiveErrors: LIVE_POLL_MAX_CONSECUTIVE_ERRORS,
       onData: (snapshot) => {
+        if (snapshot?._epoch !== syncEpochRef.current) {
+          return;
+        }
         setSyncState({
           key: scopeKey,
           ...EMPTY_SYNC_STATE,
         });
-        onSyncDataRef.current?.(snapshot);
+        onSyncDataRef.current?.({
+          resumes: snapshot.resumes,
+          batches: snapshot.batches,
+        });
       },
       onError: (error, info) => {
         const parsed = extractApiError(
@@ -136,5 +148,6 @@ export function useJobResumesLiveSync({
     syncError: status.error,
     pausedOnError: status.pausedOnError,
     syncNow,
+    invalidateInFlight,
   };
 }

@@ -1,5 +1,6 @@
-import { FiLogOut, FiRepeat } from "react-icons/fi";
+import { FiLogOut, FiRepeat, FiTrash2 } from "react-icons/fi";
 import {
+  canDeleteOrganization,
   canLeaveOrganization,
   canTransferOwnership,
   getEligibleOwnershipTransferTargets,
@@ -15,6 +16,7 @@ export default function MembershipLifecycleSection({
   orgContext,
   onOpenTransferDialog,
   onOpenLeaveDialog,
+  onOpenDeleteDialog,
 }) {
   const role = normalizeOrganizationRole(
     orgContext?.activeRole ?? orgContext?.activeOrganization?.role,
@@ -22,6 +24,7 @@ export default function MembershipLifecycleSection({
   const isOwner = role === "owner";
   const allowTransfer = canTransferOwnership(orgContext);
   const allowLeave = canLeaveOrganization(orgContext);
+  const allowDelete = canDeleteOrganization(orgContext);
   const transferTargets = getEligibleOwnershipTransferTargets(members, orgContext);
 
   return (
@@ -98,6 +101,30 @@ export default function MembershipLifecycleSection({
           </Button>
         )}
       </div>
+
+      {isOwner && (
+        <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-ink">Delete organization</h3>
+              <RoleBadge role="owner" size="xs" soft labelOverride="Owner action" />
+            </div>
+            <p className="text-xs text-ink-muted max-w-2xl">
+              Permanently delete {organizationName} and all of its jobs, resumes, scores, invitations, and memberships.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="danger"
+            disabled={!allowDelete}
+            onClick={() => onOpenDeleteDialog?.()}
+            className="shrink-0"
+          >
+            <FiTrash2 className="h-4 w-4" aria-hidden="true" />
+            Delete organization
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

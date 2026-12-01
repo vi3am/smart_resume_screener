@@ -43,6 +43,40 @@ class OrganizationOut(BaseModel):
     created_at: datetime
 
 
+class OrganizationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=160)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Organization name must not be blank")
+        return value
+
+
+class OrganizationDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_name: str = Field(min_length=1, max_length=160)
+
+    @field_validator("confirm_name")
+    @classmethod
+    def clean_confirm_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Confirmation name must not be blank")
+        return value
+
+
+class OrganizationDeleteOut(BaseModel):
+    id: int
+    name: str
+    deleted: bool = True
+
+
 class MemberOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

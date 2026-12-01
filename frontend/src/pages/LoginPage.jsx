@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail } from "react-icons/fi";
+import { FiLock, FiMail } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
 import GoogleAuthButton from "../components/auth/GoogleAuthButton.jsx";
 import OtpVerificationStep from "../components/auth/OtpVerificationStep.jsx";
@@ -11,6 +11,7 @@ import Button from "../components/ui/Button.jsx";
 import Field from "../components/ui/Field.jsx";
 import Input from "../components/ui/Input.jsx";
 import {
+  consumeOneTimeLocationFlag,
   resolvePostAuthDestination,
   shouldRedirectAuthenticatedAuthRoute,
   validateEmailOnly,
@@ -35,10 +36,20 @@ export default function LoginPage() {
     authNotice,
     clearAuthNotice,
   } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [authMode, setAuthMode] = useState("password");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() =>
+    typeof location.state?.email === "string" ? location.state.email : "",
+  );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [passwordResetNotice, setPasswordResetNotice] = useState(() =>
+    location.state?.passwordResetSuccess
+      ? "Your password has been reset. Sign in with your new password."
+      : "",
+  );
   const [challengeStep, setChallengeStep] = useState(null);
   const [otpCode, setOtpCode] = useState("");
   const [otpError, setOtpError] = useState("");
@@ -46,8 +57,6 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  const location = useLocation();
-  const navigate = useNavigate();
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -65,6 +74,19 @@ export default function LoginPage() {
   useEffect(() => {
     document.title = "Sign in — Smart Resume Screener";
   }, []);
+
+  useEffect(() => {
+    const { consumed, nextState } = consumeOneTimeLocationFlag(
+      location.state,
+      "passwordResetSuccess",
+    );
+    if (consumed) {
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: nextState,
+      });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   if (isBootstrapping) {
     return <FullPageLoader label="Checking your session..." />;
@@ -265,6 +287,7 @@ export default function LoginPage() {
       if (challengeStep.kind === "login_2fa") {
         const refreshed = await resendLoginOtp(challengeStep.challengeToken);
         const cooldown = refreshed.cooldownSeconds ?? 60;
+        setOtpCode("");
         setChallengeStep((prev) =>
           prev
             ? {
@@ -281,6 +304,7 @@ export default function LoginPage() {
           purpose: "login",
         });
         const cooldown = response?.cooldown_seconds ?? 60;
+        setOtpCode("");
         setChallengeStep((prev) =>
           prev
             ? {
@@ -310,17 +334,33 @@ export default function LoginPage() {
     >
       <div>
         <div className="mb-6 text-center">
-          <h1 className="text-[28px] sm:text-[32px] font-semibold text-ink tracking-[-0.035em] leading-[1.12]">
-            {challengeStep ? "Verify sign in" : "Sign in"}
+          <h1 className="text-[26px] sm:text-[28px] font-medium text-[#111111] tracking-[-0.035em] leading-[1.12]">
+            {challengeStep ? (
+              <>
+                <span className="text-[#6b6b6b]">Verify</span> sign in
+              </>
+            ) : (
+              <>
+                <span className="text-[#6b6b6b]">Sign in</span> to Screener
+              </>
+            )}
           </h1>
-          {challengeStep && (
-            <p className="text-xs sm:text-[13px] text-ink-muted mt-1.5">
-              Enter your 6-digit code.
-            </p>
-          )}
+          <p className="text-[13.5px] text-[#595959] mt-1.5 max-w-[290px] mx-auto leading-relaxed">
+            {challengeStep
+              ? "Enter your 6-digit code."
+              : "Enter your credentials to open your workspace."}
+          </p>
         </div>
 
         <div className="space-y-3 mb-5 empty:mb-0">
+          {passwordResetNotice && (
+            <GlobalNoticeBanner
+              variant="success"
+              title="Password updated"
+              message={passwordResetNotice}
+              onDismiss={() => setPasswordResetNotice("")}
+            />
+          )}
           {authNotice && (
             <GlobalNoticeBanner
               variant="warning"
@@ -386,7 +426,7 @@ export default function LoginPage() {
             <div
               role="tablist"
               aria-label="Email sign-in method"
-              className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface-subtle p-1 mb-5"
+              className="grid grid-cols-2 gap-1 rounded-full border border-[#e6e6e1] bg-[#f2f2ee] p-1 mb-5"
             >
               <button
                 id="login-auth-tab-password"
@@ -405,10 +445,10 @@ export default function LoginPage() {
                     "login-auth-tab-",
                   )
                 }
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "password"
-                    ? "bg-[#111111] text-white shadow-2xs"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
+                    : "text-[#6b6b6b] hover:text-[#111111]"
                 }`}
               >
                 Password
@@ -430,10 +470,10 @@ export default function LoginPage() {
                     "login-auth-tab-",
                   )
                 }
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "otp"
-                    ? "bg-[#111111] text-white shadow-2xs"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
+                    : "text-[#6b6b6b] hover:text-[#111111]"
                 }`}
               >
                 Email OTP
@@ -457,7 +497,7 @@ export default function LoginPage() {
                   id="login-email"
                   name="email"
                   type="email"
-                  rounded="pill"
+                  rounded="default"
                   autoComplete="email"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -472,11 +512,13 @@ export default function LoginPage() {
                       setFieldErrors((prev) => ({ ...prev, email: undefined }));
                     }
                   }}
-                  placeholder="you@company.com"
+                  placeholder="Enter your work email"
+                  className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none!"
                 />
               </Field>
 
               {authMode === "password" && (
+                <div className="space-y-1.5">
                 <Field
                   id="login-password"
                   label="Password"
@@ -488,7 +530,7 @@ export default function LoginPage() {
                     id="login-password"
                     name="password"
                     type={showPassword ? "text" : "password"}
-                    rounded="pill"
+                    rounded="default"
                     autoComplete="current-password"
                     required
                     minLength={8}
@@ -502,43 +544,51 @@ export default function LoginPage() {
                         setFieldErrors((prev) => ({ ...prev, password: undefined }));
                       }
                     }}
-                    placeholder="••••••••"
+                    placeholder="Password"
+                    className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none! pr-16!"
                     trailingAction={
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
                         aria-pressed={showPassword}
-                        className="min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors"
+                        className="px-2.5 py-1 rounded-md text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
                       >
-                        {showPassword ? (
-                          <FiEyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <FiEye className="h-4 w-4" aria-hidden="true" />
-                        )}
+                        {showPassword ? "Hide" : "Show"}
                       </button>
                     }
                   />
                 </Field>
+                <div className="flex justify-end">
+                  <Link
+                    to="/forgot-password"
+                    state={email.trim() ? { email: email.trim() } : undefined}
+                    className="text-xs font-medium text-[#595959] hover:text-[#111111] hover:underline underline-offset-2 transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                </div>
               )}
 
-              <Button
-                type="submit"
-                size="lg"
-                loading={submitting}
-                loadingLabel={authMode === "password" ? "Signing in..." : "Sending code..."}
-                className="w-full mt-1"
-              >
-                <span>{authMode === "password" ? "Sign in" : "Send code"}</span>
-                <FiArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              <div className="kd-glow-wrap flex! w-full mt-2">
+                <Button
+                  type="submit"
+                  size="lg"
+                  loading={submitting}
+                  loadingLabel={authMode === "password" ? "Signing in..." : "Sending code..."}
+                  className="min-h-11 w-full rounded-full! bg-[#111111]! hover:bg-black! active:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium text-[13.5px] shadow-none!"
+                >
+                  <span>{authMode === "password" ? "Sign in" : "Send code"}</span>
+                </Button>
+              </div>
             </form>
             </div>
 
-            <div className="relative my-5 flex items-center">
-              <div className="flex-1 border-t border-line" />
-              <span className="px-3 text-xs text-ink-muted">or</span>
-              <div className="flex-1 border-t border-line" />
+            <div className="relative my-5 flex items-center justify-center">
+              <div className="flex-1 border-t border-[#e6e6e1]" />
+              <span className="px-3 text-[11.5px] font-medium text-[#6b6b6b]">Or sign in with</span>
+              <div className="flex-1 border-t border-[#e6e6e1]" />
             </div>
 
             <GoogleAuthButton
@@ -550,14 +600,14 @@ export default function LoginPage() {
           </>
         )}
 
-        <p className="mt-6 text-center text-xs text-ink-muted">
-          No account?{" "}
+        <p className="mt-6 text-center text-xs text-[#6b6b6b]">
+          Don&apos;t have an account?{" "}
           <Link
             to="/register"
             state={preservedAuthState}
-            className="font-semibold text-ink hover:text-ink-secondary underline underline-offset-2"
+            className="font-semibold text-[#111111] hover:underline underline-offset-2"
           >
-            Create one
+            Create account
           </Link>
         </p>
       </div>

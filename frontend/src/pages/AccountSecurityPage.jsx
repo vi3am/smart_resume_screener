@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   FiCheckCircle,
   FiEye,
@@ -7,16 +8,23 @@ import {
   FiLock,
   FiMail,
   FiShield,
+  FiTrash2,
+  FiUser,
 } from "react-icons/fi";
 import { toast } from "sonner";
 import {
+  changePassword,
+  deleteAccount,
   disableTwoFactor,
   fetchAuthSecurity,
+  requestDeleteAccountOtp,
   requestDisableTwoFactor,
   requestEnableTwoFactor,
+  updateUserProfile,
   verifyEnableTwoFactor,
 } from "../api/authApi.js";
 import { extractApiError } from "../api/errorMessage.js";
+import DeleteAccountDialog from "../components/auth/DeleteAccountDialog.jsx";
 import OtpVerificationStep from "../components/auth/OtpVerificationStep.jsx";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
 import Badge from "../components/ui/Badge.jsx";
@@ -24,7 +32,11 @@ import Button from "../components/ui/Button.jsx";
 import Field from "../components/ui/Field.jsx";
 import Input from "../components/ui/Input.jsx";
 import PageHeader from "../components/ui/PageHeader.jsx";
-import { validateOtpCode } from "../context/authValidation.js";
+import {
+  validateOtpCode,
+  validatePasswordChangeFields,
+} from "../context/authValidation.js";
+import { useAuth } from "../hooks/useAuth.js";
 
 function formatVerifiedDate(isoString) {
   if (!isoString) return "";
@@ -39,11 +51,132 @@ function formatVerifiedDate(isoString) {
   }
 }
 
+function ProfileDetailsCard({
+  initialFullName = "",
+  email = "",
+  submitting = false,
+  serverError = "",
+  onSubmit,
+}) {
+  const [fullName, setFullName] = useState(initialFullName);
+  const [localError, setLocalError] = useState("");
+
+  const trimmedInitial = initialFullName.trim();
+  const trimmedDraft = fullName.trim();
+  const unchanged = trimmedDraft === trimmedInitial;
+  const activeError = localError || serverError;
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (submitting) return;
+    if (trimmedDraft.length > 160) {
+      setLocalError("Full name must be 160 characters or fewer.");
+      return;
+    }
+    setLocalError("");
+    await onSubmit?.(trimmedDraft || null);
+  }
+
+  return (
+    <section className="surface-card p-6 space-y-5" aria-labelledby="profile-details-heading">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="profile-details-heading" className="text-base font-semibold text-ink">
+            Profile details
+          </h2>
+          <p className="text-xs text-ink-muted mt-1">
+            Update the display name shown across your workspaces.
+          </p>
+        </div>
+        <FiUser className="h-5 w-5 text-ink-muted shrink-0" aria-hidden="true" />
+      </div>
+
+      {activeError && (
+        <GlobalNoticeBanner variant="error" message={activeError} />
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Field
+            id="account-full-name"
+            label="Full name"
+            helpText="Up to 160 characters. Leave blank to clear."
+          >
+            <Input
+              id="account-full-name"
+              name="full_name"
+              type="text"
+              maxLength={160}
+              leadingIcon={FiUser}
+              invalid={Boolean(activeError)}
+              disabled={submitting}
+              value={fullName}
+              onChange={(event) => {
+                setFullName(event.target.value);
+                if (localError) setLocalError("");
+              }}
+              placeholder="Your name"
+            />
+          </Field>
+
+          <Field
+            id="account-email-readonly"
+            label="Email address"
+            helpText="Your primary sign-in email."
+          >
+            <Input
+              id="account-email-readonly"
+              type="email"
+              leadingIcon={FiMail}
+              value={email}
+              disabled
+              readOnly
+            />
+          </Field>
+        </div>
+
+        <div className="flex justify-end">
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={unchanged}
+            loading={submitting}
+            loadingLabel="Saving..."
+          >
+            Save changes
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export default function AccountSecurityPage() {
+  const { user, refreshUser, clearLocalSession } = useAuth();
+  const navigate = useNavigate();
   const [security, setSecurity] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
+
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState("");
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState({});
+  const [passwordFormError, setPasswordFormError] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteChallenge, setDeleteChallenge] = useState(null);
+  const [requestingDeleteOtp, setRequestingDeleteOtp] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const [enableChallenge, setEnableChallenge] = useState(null);
   const [otpCode, setOtpCode] = useState("");
@@ -241,12 +374,102 @@ export default function AccountSecurityPage() {
   }
 
   const googleConnected = Boolean(security?.oauth_providers?.includes("google"));
+  const ownedOrganizations = (user?.organizations ?? []).filter((org) => org.role === "owner");
+
+  async function handleSaveProfile(nextFullName) {
+    setProfileError("");
+    setSavingProfile(true);
+    try {
+      await updateUserProfile({ full_name: nextFullName });
+      await refreshUser();
+      toast.success("Profile details updated.");
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to update your profile.");
+      setProfileError(parsed.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleChangePassword(event) {
+    event.preventDefault();
+    setPasswordFormError("");
+    setPasswordFieldErrors({});
+
+    const check = validatePasswordChangeFields({
+      currentPassword,
+      newPassword,
+      confirmPassword: confirmNewPassword,
+    });
+    if (!check.valid) {
+      setPasswordFieldErrors(check.fieldErrors);
+      setPasswordFormError(check.summaryMessage);
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const updated = await changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setSecurity(updated);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      toast.success("Password updated. Other sessions have been signed out.");
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to update your password.");
+      setPasswordFormError(parsed.message);
+      setPasswordFieldErrors(parsed.fieldErrors);
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleRequestDeleteOtp() {
+    setDeleteError("");
+    setRequestingDeleteOtp(true);
+    try {
+      const challenge = await requestDeleteAccountOtp();
+      const cooldown = challenge.cooldown_seconds ?? 60;
+      setDeleteChallenge({
+        challengeToken: challenge.challenge_token,
+        maskedEmail: challenge.masked_email,
+        cooldownSeconds: cooldown,
+        cooldownUntil: Date.now() + cooldown * 1000,
+      });
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to send verification code.");
+      setDeleteError(parsed.message);
+    } finally {
+      setRequestingDeleteOtp(false);
+    }
+  }
+
+  async function handleConfirmDeleteAccount(payload) {
+    setDeleteError("");
+    setDeletingAccount(true);
+    try {
+      await deleteAccount(payload);
+      setDeleteDialogOpen(false);
+      setDeleteChallenge(null);
+      clearLocalSession("Your account has been permanently deleted.");
+      toast.success("Your account has been deleted.");
+      navigate("/login", { replace: true });
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to delete your account.");
+      setDeleteError(parsed.message);
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Account security"
-        description="Manage email verification, connected Google sign-in, and email two-factor authentication (2FA)."
+        title="Account & security"
+        description="Manage your profile details, password, two-factor authentication, and account deletion."
       />
 
       {loadError && (
@@ -274,7 +497,17 @@ export default function AccountSecurityPage() {
           Loading account security settings...
         </div>
       ) : security ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div className="space-y-5">
+          <ProfileDetailsCard
+            key={`profile-${user?.id ?? "self"}-${user?.full_name ?? ""}`}
+            initialFullName={user?.full_name ?? ""}
+            email={security.email}
+            submitting={savingProfile}
+            serverError={profileError}
+            onSubmit={handleSaveProfile}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           <section className="surface-card p-6 space-y-5" aria-labelledby="identity-methods-heading">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -503,7 +736,230 @@ export default function AccountSecurityPage() {
             )}
           </section>
         </div>
+
+          <section className="surface-card p-6 space-y-5" aria-labelledby="password-settings-heading">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="password-settings-heading" className="text-base font-semibold text-ink">
+                  Password
+                </h2>
+                <p className="text-xs text-ink-muted mt-1">
+                  {security.has_password
+                    ? "Change your account password. Other active sessions will be signed out."
+                    : "Your account currently signs in without a password (Google or Email OTP)."}
+                </p>
+              </div>
+              <FiLock className="h-5 w-5 text-ink-muted shrink-0" aria-hidden="true" />
+            </div>
+
+            {security.has_password ? (
+              <form onSubmit={handleChangePassword} className="space-y-4" noValidate>
+                {passwordFormError && (
+                  <GlobalNoticeBanner variant="error" message={passwordFormError} />
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Field
+                    id="change-current-password"
+                    label="Current password"
+                    required
+                    error={passwordFieldErrors.currentPassword}
+                  >
+                    <Input
+                      id="change-current-password"
+                      name="current_password"
+                      type={showCurrentPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      required
+                      leadingIcon={FiLock}
+                      invalid={Boolean(passwordFieldErrors.currentPassword)}
+                      value={currentPassword}
+                      disabled={changingPassword}
+                      onChange={(e) => {
+                        setCurrentPassword(e.target.value);
+                        if (passwordFieldErrors.currentPassword) {
+                          setPasswordFieldErrors((prev) => ({ ...prev, currentPassword: undefined }));
+                        }
+                      }}
+                      placeholder="Current password"
+                      trailingAction={
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPassword((prev) => !prev)}
+                          aria-label={showCurrentPassword ? "Hide password" : "Show password"}
+                          aria-pressed={showCurrentPassword}
+                          className="min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors"
+                        >
+                          {showCurrentPassword ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+                        </button>
+                      }
+                    />
+                  </Field>
+
+                  <Field
+                    id="change-new-password"
+                    label="New password"
+                    required
+                    error={passwordFieldErrors.newPassword}
+                    helpText="8 to 72 characters."
+                  >
+                    <Input
+                      id="change-new-password"
+                      name="new_password"
+                      type={showNewPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      leadingIcon={FiLock}
+                      invalid={Boolean(passwordFieldErrors.newPassword)}
+                      value={newPassword}
+                      disabled={changingPassword}
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        if (passwordFieldErrors.newPassword) {
+                          setPasswordFieldErrors((prev) => ({ ...prev, newPassword: undefined }));
+                        }
+                      }}
+                      placeholder="New password"
+                      trailingAction={
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword((prev) => !prev)}
+                          aria-label={showNewPassword ? "Hide password" : "Show password"}
+                          aria-pressed={showNewPassword}
+                          className="min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors"
+                        >
+                          {showNewPassword ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+                        </button>
+                      }
+                    />
+                  </Field>
+
+                  <Field
+                    id="change-confirm-password"
+                    label="Confirm new password"
+                    required
+                    error={passwordFieldErrors.confirmPassword}
+                  >
+                    <Input
+                      id="change-confirm-password"
+                      name="confirm_password"
+                      type={showConfirmNewPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      leadingIcon={FiLock}
+                      invalid={Boolean(passwordFieldErrors.confirmPassword)}
+                      value={confirmNewPassword}
+                      disabled={changingPassword}
+                      onChange={(e) => {
+                        setConfirmNewPassword(e.target.value);
+                        if (passwordFieldErrors.confirmPassword) {
+                          setPasswordFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                        }
+                      }}
+                      placeholder="Confirm new password"
+                      trailingAction={
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmNewPassword((prev) => !prev)}
+                          aria-label={showConfirmNewPassword ? "Hide password" : "Show password"}
+                          aria-pressed={showConfirmNewPassword}
+                          className="min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors"
+                        >
+                          {showConfirmNewPassword ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+                        </button>
+                      }
+                    />
+                  </Field>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    loading={changingPassword}
+                    loadingLabel="Updating password..."
+                  >
+                    Update password
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-xs text-ink-secondary">
+                If you want to add password sign-in later, sign out and use Forgot Password on the sign-in page with{" "}
+                <span className="font-semibold text-ink">{security.email}</span>.
+              </p>
+            )}
+          </section>
+
+          <section
+            className="surface-card border-danger-border/70 p-6 space-y-4"
+            aria-labelledby="delete-account-heading"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h2 id="delete-account-heading" className="text-base font-semibold text-danger-text">
+                  Delete account
+                </h2>
+                <p className="text-xs text-ink-muted max-w-2xl leading-relaxed">
+                  Permanently delete your account, revoke all active sessions, remove organization memberships, and erase your personal account details.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={ownedOrganizations.length > 0}
+                onClick={() => {
+                  setDeleteError("");
+                  setDeleteChallenge(null);
+                  setDeleteDialogOpen(true);
+                }}
+                className="shrink-0"
+              >
+                <FiTrash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete account</span>
+              </Button>
+            </div>
+
+            {ownedOrganizations.length > 0 && (
+              <GlobalNoticeBanner
+                variant="warning"
+                title="Transfer or delete owned organizations first"
+                message={`You are currently the Owner of ${ownedOrganizations.map((org) => org.name).join(", ")}. Transfer ownership or delete each owned organization before deleting your account.`}
+                action={
+                  <Link
+                    to="/organization"
+                    className="inline-flex items-center font-semibold text-xs underline underline-offset-2"
+                  >
+                    Manage organizations
+                  </Link>
+                }
+              />
+            )}
+          </section>
+        </div>
       ) : null}
+
+      {deleteDialogOpen && security && (
+        <DeleteAccountDialog
+          key={`delete-account-${security.email}`}
+          open
+          email={security.email}
+          hasPassword={security.has_password}
+          submitting={deletingAccount}
+          requestingOtp={requestingDeleteOtp}
+          challenge={deleteChallenge}
+          serverError={deleteError}
+          onRequestOtp={handleRequestDeleteOtp}
+          onConfirm={handleConfirmDeleteAccount}
+          onClose={() => {
+            if (!deletingAccount && !requestingDeleteOtp) {
+              setDeleteDialogOpen(false);
+              setDeleteChallenge(null);
+              setDeleteError("");
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

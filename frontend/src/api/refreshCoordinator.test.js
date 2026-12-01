@@ -97,6 +97,9 @@ test("isAuthLifecyclePath blocks 401 refresh loops on auth endpoints but allows 
   assert.equal(isAuthLifecyclePath("/auth/register/start"), true);
   assert.equal(isAuthLifecyclePath("/auth/register/verify"), true);
   assert.equal(isAuthLifecyclePath("/auth/register/resend"), true);
+  assert.equal(isAuthLifecyclePath("/auth/password/forgot"), true);
+  assert.equal(isAuthLifecyclePath("/auth/password/verify-otp"), true);
+  assert.equal(isAuthLifecyclePath("/auth/password/reset"), true);
   assert.equal(isAuthLifecyclePath("/auth/google"), true);
   assert.equal(isAuthLifecyclePath("/auth/otp/request"), true);
   assert.equal(isAuthLifecyclePath("/auth/otp/verify"), true);

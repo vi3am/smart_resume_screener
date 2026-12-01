@@ -5,11 +5,21 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 from fastapi import UploadFile
+from sqlalchemy.orm import sessionmaker
 from starlette.datastructures import Headers
 
 from app.config import settings
-from app.database import SessionLocal
-from app.models.models import MatchScore, Resume, ScoringResult
+from app.core.security import hash_password
+from app.database import Base, SessionLocal
+from app.models.models import (
+    JobPosting,
+    MatchScore,
+    Organization,
+    Resume,
+    ScoringResult,
+    ScoringRun,
+    User,
+)
 from app.routers import resumes as resume_routes
 from app.services import parser, resume_uploads
 from app.services.resume_processing import process_resume
@@ -19,7 +29,7 @@ from app.services.resume_retention import (
     delete_expired_upload_files,
 )
 from main import app
-from tests.org_helpers import provision_owner_organization
+from tests.org_helpers import isolated_migration_schema, provision_owner_organization
 
 
 client = TestClient(app)
@@ -111,10 +121,15 @@ def test_upload_checks_mime_and_removes_temporary_file(monkeypatch, tmp_path):
     assert os.stat(upload_dir).st_mode & 0o777 == 0o700
 
 
-def test_resume_delete_is_owner_scoped_and_removes_related_scores(monkeypatch):
+def test_resume_delete_is_owner_scoped_and_removes_related_scores(monkeypatch, tmp_path):
     owner_headers = register(f"privacy_owner_{uuid.uuid4().hex}@example.com")
     other_headers = register(f"privacy_other_{uuid.uuid4().hex}@example.com")
     job_id = create_job(owner_headers)
+
+    upload_dir = tmp_path / "delete_uploads"
+    monkeypatch.setattr(resume_routes, "UPLOAD_DIR", upload_dir)
+    monkeypatch.setattr(resume_uploads, "UPLOAD_DIR", upload_dir)
+    monkeypatch.setattr("app.services.resume_processing.UPLOAD_DIR", upload_dir)
 
     queued_ids = []
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
@@ -201,38 +216,78 @@ def test_docx_validation_rejects_non_word_archives():
 
 
 def test_retention_deletes_expired_resume_and_its_scoring_data(monkeypatch):
-    headers = register(f"privacy_expiry_{uuid.uuid4().hex}@example.com")
-    job_id = create_job(headers)
-    queued_ids = []
-    monkeypatch.setattr(resume_uploads, "enqueue_resume_item", queued_ids.append)
-    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
-    monkeypatch.setattr(parser, "extract_text", lambda _: "A candidate with Python experience. " * 4)
-    monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Expired Candidate"})
-    upload = client.post(
-        f"/jobs/{job_id}/resumes/",
-        headers=headers,
-        files={"file": ("expired.pdf", b"%PDF-1.4\ncontent", "application/pdf")},
-    )
-    assert upload.status_code == 202, upload.text
-    process_resume(queued_ids[0])
-    resume_id = upload.json()["id"]
+    now = datetime.now(timezone.utc)
+    with isolated_migration_schema(monkeypatch, "ret_one") as (_, _, isolated_engine):
+        Base.metadata.create_all(bind=isolated_engine)
+        IsolatedSession = sessionmaker(autocommit=False, autoflush=False, bind=isolated_engine)
+        db = IsolatedSession()
+        try:
+            user = User(
+                email=f"privacy_expiry_{uuid.uuid4().hex}@example.com",
+                hashed_password=hash_password(PASSWORD),
+                is_active=True,
+            )
+            db.add(user)
+            db.flush()
 
-    db = SessionLocal()
-    try:
-        resume = db.query(Resume).filter(Resume.id == resume_id).one()
-        resume.uploaded_at = datetime.now(timezone.utc) - timedelta(
-            days=settings.RESUME_RETENTION_DAYS + 1
-        )
-        db.add(MatchScore(resume_id=resume_id, overall_score=0.8))
-        db.commit()
+            org = Organization(name="Retention Test Org", created_by=user.id)
+            db.add(org)
+            db.flush()
 
-        assert delete_expired_resumes(db) == 1
-        db.commit()
-        assert db.query(Resume).filter(Resume.id == resume_id).first() is None
-        assert db.query(MatchScore).filter(MatchScore.resume_id == resume_id).first() is None
-        assert db.query(ScoringResult).filter(ScoringResult.resume_id == resume_id).first() is None
-    finally:
-        db.close()
+            job = JobPosting(
+                organization_id=org.id,
+                recruiter_id=user.id,
+                title="Retention Role",
+                description="Role for expired resume retention check.",
+                required_skills=["python"],
+                min_years_experience=0,
+                min_education_level="high_school",
+            )
+            db.add(job)
+            db.flush()
+
+            resume = Resume(
+                job_id=job.id,
+                filename="expired.pdf",
+                status="done",
+                uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 1),
+            )
+            db.add(resume)
+            db.flush()
+            resume_id = resume.id
+
+            run = ScoringRun(
+                job_id=job.id,
+                method="hybrid_v2",
+                weights={"skills": 0.4, "experience": 0.2, "education": 0.1, "semantic": 0.3},
+                resume_count=1,
+            )
+            db.add(run)
+            db.flush()
+
+            db.add_all([
+                MatchScore(resume_id=resume_id, overall_score=0.8),
+                ScoringResult(
+                    scoring_run_id=run.id,
+                    resume_id=resume_id,
+                    skills_score=0.8,
+                    experience_score=0.8,
+                    education_score=0.8,
+                    semantic_score=0.8,
+                    overall_score=0.8,
+                    matched_skills=["python"],
+                    missing_skills=[],
+                ),
+            ])
+            db.commit()
+
+            assert delete_expired_resumes(db, now=now) == 1
+            db.commit()
+            assert db.query(Resume).filter(Resume.id == resume_id).first() is None
+            assert db.query(MatchScore).filter(MatchScore.resume_id == resume_id).first() is None
+            assert db.query(ScoringResult).filter(ScoringResult.resume_id == resume_id).first() is None
+        finally:
+            db.close()
 
 
 def test_stale_file_cleanup_only_removes_expired_app_uploads(tmp_path):
@@ -268,55 +323,80 @@ def test_orphan_upload_cleanup_uses_24h_window_instead_of_180_days(tmp_path):
     assert active_1h.exists()
 
 
-def test_retention_batch_deletes_multiple_resumes_and_skips_symlinks(tmp_path):
+def test_retention_batch_deletes_multiple_resumes_and_skips_symlinks(monkeypatch, tmp_path):
     now = datetime.now(timezone.utc)
     target = tmp_path / "real-target.txt"
     target.write_bytes(b"keep")
     symlink_upload = tmp_path / "12_2123456789abcdef0123456789abcdef.pdf"
     symlink_upload.symlink_to(target)
 
-    headers = register(f"privacy_batch_{uuid.uuid4().hex}@example.com")
-    job_id = create_job(headers)
-    db = SessionLocal()
-    try:
-        r1 = Resume(
-            job_id=job_id,
-            filename="old1.pdf",
-            status="done",
-            uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 2),
-        )
-        r2 = Resume(
-            job_id=job_id,
-            filename="old2.pdf",
-            status="done",
-            uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 1),
-        )
-        r_fresh = Resume(
-            job_id=job_id,
-            filename="fresh.pdf",
-            status="done",
-            uploaded_at=now,
-        )
-        db.add_all([r1, r2, r_fresh])
-        db.flush()
-        db.add_all([
-            MatchScore(resume_id=r1.id, overall_score=0.5),
-            MatchScore(resume_id=r2.id, overall_score=0.6),
-            MatchScore(resume_id=r_fresh.id, overall_score=0.9),
-        ])
-        db.commit()
-        expired_ids = [r1.id, r2.id]
-        fresh_id = r_fresh.id
+    with isolated_migration_schema(monkeypatch, "ret_batch") as (_, _, isolated_engine):
+        Base.metadata.create_all(bind=isolated_engine)
+        IsolatedSession = sessionmaker(autocommit=False, autoflush=False, bind=isolated_engine)
+        db = IsolatedSession()
+        try:
+            user = User(
+                email=f"privacy_batch_{uuid.uuid4().hex}@example.com",
+                hashed_password=hash_password(PASSWORD),
+                is_active=True,
+            )
+            db.add(user)
+            db.flush()
 
-        deleted = delete_expired_resumes(db, now=now)
-        db.commit()
+            org = Organization(name="Retention Batch Org", created_by=user.id)
+            db.add(org)
+            db.flush()
 
-        assert deleted == 2
-        assert db.query(Resume).filter(Resume.id.in_(expired_ids)).count() == 0
-        assert db.query(MatchScore).filter(MatchScore.resume_id.in_(expired_ids)).count() == 0
-        assert db.query(Resume).filter(Resume.id == fresh_id).count() == 1
-        assert delete_expired_upload_files(tmp_path, now=now) == 0
-        assert symlink_upload.is_symlink()
-        assert target.exists()
-    finally:
-        db.close()
+            job = JobPosting(
+                organization_id=org.id,
+                recruiter_id=user.id,
+                title="Retention Batch Role",
+                description="Role for batch expired resume retention check.",
+                required_skills=["python"],
+                min_years_experience=0,
+                min_education_level="high_school",
+            )
+            db.add(job)
+            db.flush()
+
+            r1 = Resume(
+                job_id=job.id,
+                filename="old1.pdf",
+                status="done",
+                uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 2),
+            )
+            r2 = Resume(
+                job_id=job.id,
+                filename="old2.pdf",
+                status="done",
+                uploaded_at=now - timedelta(days=settings.RESUME_RETENTION_DAYS + 1),
+            )
+            r_fresh = Resume(
+                job_id=job.id,
+                filename="fresh.pdf",
+                status="done",
+                uploaded_at=now,
+            )
+            db.add_all([r1, r2, r_fresh])
+            db.flush()
+            db.add_all([
+                MatchScore(resume_id=r1.id, overall_score=0.5),
+                MatchScore(resume_id=r2.id, overall_score=0.6),
+                MatchScore(resume_id=r_fresh.id, overall_score=0.9),
+            ])
+            db.commit()
+            expired_ids = [r1.id, r2.id]
+            fresh_id = r_fresh.id
+
+            deleted = delete_expired_resumes(db, now=now)
+            db.commit()
+
+            assert deleted == 2
+            assert db.query(Resume).filter(Resume.id.in_(expired_ids)).count() == 0
+            assert db.query(MatchScore).filter(MatchScore.resume_id.in_(expired_ids)).count() == 0
+            assert db.query(Resume).filter(Resume.id == fresh_id).count() == 1
+            assert delete_expired_upload_files(tmp_path, now=now) == 0
+            assert symlink_upload.is_symlink()
+            assert target.exists()
+        finally:
+            db.close()

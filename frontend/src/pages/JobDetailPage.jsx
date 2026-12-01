@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
 import {
-  FiArchive,
-  FiArrowLeft,
-  FiBriefcase,
-  FiCpu,
-  FiEdit2,
-  FiFileText,
-  FiRefreshCw,
-  FiRotateCcw,
-  FiTrash2,
-  FiUploadCloud,
-} from "react-icons/fi";
+  LuArchive,
+  LuArrowLeft,
+  LuArrowRight,
+  LuBriefcaseBusiness,
+  LuClock,
+  LuCpu,
+  LuFileText,
+  LuGraduationCap,
+  LuPencil,
+  LuRefreshCw,
+  LuRotateCcw,
+  LuSparkles,
+  LuTrash2,
+  LuUpload,
+} from "react-icons/lu";
 import { extractApiError } from "../api/errorMessage.js";
 import { deleteJob, getJob, setJobArchived } from "../api/jobsApi.js";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
@@ -21,7 +26,6 @@ import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
 import ConfirmDialog from "../components/ui/ConfirmDialog.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
-import RoleBadge from "../components/ui/RoleBadge.jsx";
 import Skeleton from "../components/ui/Skeleton.jsx";
 import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
 import { useOrganization } from "../hooks/useOrganization.js";
@@ -41,14 +45,19 @@ export default function JobDetailPage() {
   const orgContext = useOrganization();
   const { activeOrganization, activeOrganizationId, activeRole } = orgContext;
 
+  const initialLocationJob =
+    location.state?.initialJob && String(location.state.initialJob.id) === String(jobId ?? "")
+      ? location.state.initialJob
+      : null;
+
   const [reloadToken, setReloadToken] = useState(0);
   const fetchKey = `${activeOrganizationId ?? "none"}:${jobId ?? "none"}:${reloadToken}`;
-  const [jobState, setJobState] = useState({
-    key: null,
-    job: null,
+  const [jobState, setJobState] = useState(() => ({
+    key: initialLocationJob ? fetchKey : null,
+    job: initialLocationJob,
     error: "",
     notFound: false,
-  });
+  }));
 
   const [statusNotice, setStatusNotice] = useState(() =>
     typeof location.state?.jobNotice === "string" ? location.state.jobNotice : "",
@@ -121,14 +130,12 @@ export default function JobDetailPage() {
   const deletable = canDeleteJobs(orgContext);
 
   useEffect(() => {
-    const { consumed, nextState } = consumeOneTimeLocationFlag(
-      location.state,
-      "jobNotice",
-    );
-    if (consumed) {
+    const first = consumeOneTimeLocationFlag(location.state, "jobNotice");
+    const second = consumeOneTimeLocationFlag(first.nextState, "initialJob");
+    if (first.consumed || second.consumed) {
       navigate(`${location.pathname}${location.search}`, {
         replace: true,
-        state: nextState,
+        state: second.nextState,
       });
     }
   }, [location.pathname, location.search, location.state, navigate]);
@@ -169,11 +176,11 @@ export default function JobDetailPage() {
     try {
       const updated = await setJobArchived(job.id, nextArchived);
       setJobState({ key: fetchKey, job: updated, error: "", notFound: false });
-      setStatusNotice(
-        updated.is_archived
-          ? "Job posting archived. You can unarchive it at any time."
-          : "Job posting restored to active status.",
-      );
+      const msg = updated.is_archived
+        ? "Job posting archived. You can unarchive it at any time."
+        : "Job posting restored to active status.";
+      setStatusNotice(msg);
+      toast.success(updated.is_archived ? "Job posting archived." : "Job posting unarchived.");
     } catch (error) {
       const parsed = extractApiError(
         error,
@@ -195,6 +202,7 @@ export default function JobDetailPage() {
     try {
       await deleteJob(job.id);
       setDeleteDialogOpen(false);
+      toast.success(`Job "${job.title}" deleted.`);
       navigate("/jobs", {
         replace: true,
         state: { jobDeletedTitle: job.title },
@@ -212,17 +220,17 @@ export default function JobDetailPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <Skeleton className="h-4 w-36" label="Loading job details" />
         <Skeleton className="h-8 w-80 max-w-full" />
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 surface-card p-6 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-8 surface-card rounded-[16px] p-4 sm:p-5 space-y-4">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />
             <Skeleton className="h-4 w-2/3" />
           </div>
-          <div className="surface-card p-6 space-y-4">
+          <div className="lg:col-span-4 surface-card rounded-[16px] p-4 sm:p-5 space-y-4">
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-3/4" />
@@ -234,20 +242,20 @@ export default function JobDetailPage() {
 
   if (notFound) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <Link
           to="/jobs"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors min-h-9"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
         >
-          <FiArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <LuArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to job postings
         </Link>
         <EmptyState
-          icon={FiBriefcase}
+          icon={LuBriefcaseBusiness}
           title="Job posting not found"
           description="This job posting does not exist in the selected organization or may have been deleted."
           action={
-            <Button as={Link} to="/jobs" variant="secondary">
+            <Button as={Link} to="/jobs" variant="secondary" className="rounded-full!">
               Return to job postings
             </Button>
           }
@@ -258,12 +266,12 @@ export default function JobDetailPage() {
 
   if (loadError || !job) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <Link
           to="/jobs"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors min-h-9"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
         >
-          <FiArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <LuArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to job postings
         </Link>
         <GlobalNoticeBanner
@@ -275,9 +283,10 @@ export default function JobDetailPage() {
               type="button"
               variant="secondary"
               size="sm"
+              className="rounded-full!"
               onClick={() => setReloadToken((token) => token + 1)}
             >
-              <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <LuRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Retry
             </Button>
           }
@@ -296,50 +305,60 @@ export default function JobDetailPage() {
     {
       id: "overview",
       label: "Overview & criteria",
-      icon: FiFileText,
+      icon: LuFileText,
       count: null,
     },
     {
       id: "resumes",
       label: "Resumes",
-      icon: FiUploadCloud,
+      icon: LuUpload,
       count: sharedResumesLoaded ? sharedResumes.length : null,
     },
     {
       id: "screening",
       label: "Screening & ranking",
-      icon: FiCpu,
+      icon: LuCpu,
       count: sharedResumesLoaded && completedResumesCount > 0 ? completedResumesCount : null,
     },
   ];
 
+  const scoringWeights = [
+    { label: "Skills", pct: "40%", dot: "bg-[#111111]" },
+    { label: "Semantic", pct: "30%", dot: "bg-[#4a4a46]" },
+    { label: "Experience", pct: "20%", dot: "bg-[#8a8a84]" },
+    { label: "Education", pct: "10%", dot: "bg-[#c8c8c2]" },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="space-y-3">
         <Link
           to="/jobs"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors min-h-8"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
         >
-          <FiArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <LuArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to job postings
         </Link>
 
         {/* Unified Job Hero Header, Criteria Baseline & Section Tabs */}
-        <div className="surface-card overflow-hidden">
-          <div className="p-5 sm:p-6 border-b border-line flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="surface-card rounded-[16px] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#e6e6e1] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight break-words">
+                <h1 className="text-[20px] sm:text-[24px] font-semibold font-display text-[#111111] tracking-[-0.025em] leading-tight break-words">
                   {job.title}
                 </h1>
                 <Badge variant={job.is_archived ? "neutral" : "success"} dot>
                   {job.is_archived ? "Archived" : "Active"}
                 </Badge>
-                <RoleBadge role={normalizedRole} size="xs" />
               </div>
-              <p className="text-xs text-ink-muted tabular-nums">
-                Position <span className="font-mono text-ink-secondary">#{job.id}</span> · Created{" "}
-                {formatJobDate(job.created_at)}
+              <p className="text-xs text-[#6b6b6b] tabular-nums flex flex-wrap items-center gap-1.5">
+                <span>Position</span>
+                <span className="rounded bg-[#f2f2ee] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#111111]">
+                  #{job.id}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>Created {formatJobDate(job.created_at)}</span>
               </p>
             </div>
 
@@ -350,9 +369,10 @@ export default function JobDetailPage() {
                     type="button"
                     variant="primary"
                     size="sm"
+                    className="rounded-full! min-h-[34px] px-3.5 text-xs! bg-[#111111]! hover:bg-black! text-white! shadow-none!"
                     onClick={() => setActiveWorkspaceTab("resumes")}
                   >
-                    <FiUploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+                    <LuUpload className="h-3.5 w-3.5" aria-hidden="true" />
                     Upload resumes
                   </Button>
                 )}
@@ -363,22 +383,24 @@ export default function JobDetailPage() {
                       to={`/jobs/${job.id}/edit`}
                       variant="secondary"
                       size="sm"
+                      className="rounded-full! min-h-[34px] px-3.5 text-xs! border-[#e2e2dc]! bg-white! text-[#111111]! hover:bg-[#fafaf8]! shadow-none!"
                     >
-                      <FiEdit2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <LuPencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Edit
                     </Button>
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
+                      className="rounded-full! min-h-[34px] px-3.5 text-xs! border-[#e2e2dc]! bg-white! text-[#111111]! hover:bg-[#fafaf8]! shadow-none!"
                       loading={archiving}
                       loadingLabel={job.is_archived ? "Unarchiving..." : "Archiving..."}
                       onClick={handleToggleArchive}
                     >
                       {job.is_archived ? (
-                        <FiRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <LuRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : (
-                        <FiArchive className="h-3.5 w-3.5" aria-hidden="true" />
+                        <LuArchive className="h-3.5 w-3.5" aria-hidden="true" />
                       )}
                       {job.is_archived ? "Unarchive" : "Archive"}
                     </Button>
@@ -389,13 +411,14 @@ export default function JobDetailPage() {
                     type="button"
                     variant="danger"
                     size="sm"
+                    className="rounded-full! min-h-[34px] px-3.5 text-xs!"
                     title="Jobs can be deleted only when 0 resumes are attached and no batches are processing"
                     onClick={() => {
                       setDeleteError("");
                       setDeleteDialogOpen(true);
                     }}
                   >
-                    <FiTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <LuTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Delete
                   </Button>
                 )}
@@ -403,28 +426,40 @@ export default function JobDetailPage() {
             )}
           </div>
 
-          <dl className="px-5 py-3.5 bg-surface-subtle/45 border-b border-line grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <dt className="text-[11px] font-semibold text-ink-muted">Experience baseline</dt>
-              <dd className="mt-0.5 font-semibold text-ink">
+          <dl className="px-5 py-3 bg-[#fafaf8] border-b border-[#e6e6e1] grid grid-cols-2 sm:grid-cols-4 gap-y-3 gap-x-4 sm:gap-0 sm:divide-x sm:divide-[#e6e6e1] text-xs">
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuClock className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Experience baseline
+              </dt>
+              <dd className="mt-0.5 font-semibold text-[#111111]">
                 {formatExperienceRequirement(job.min_years_experience)}
               </dd>
             </div>
-            <div>
-              <dt className="text-[11px] font-semibold text-ink-muted">Education baseline</dt>
-              <dd className="mt-0.5 font-semibold text-ink">
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuGraduationCap className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Education baseline
+              </dt>
+              <dd className="mt-0.5 font-semibold text-[#111111]">
                 {formatJobEducationLabel(job.min_education_level)}
               </dd>
             </div>
-            <div>
-              <dt className="text-[11px] font-semibold text-ink-muted">Required skills</dt>
-              <dd className="mt-0.5 font-semibold text-ink tabular-nums">
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuSparkles className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Required skills
+              </dt>
+              <dd className="mt-0.5 font-semibold text-[#111111] tabular-nums">
                 {requiredSkills.length} {requiredSkills.length === 1 ? "skill" : "skills"}
               </dd>
             </div>
-            <div>
-              <dt className="text-[11px] font-semibold text-ink-muted">Scoring model</dt>
-              <dd className="mt-0.5 font-mono text-ink-secondary">
+            <div className="sm:px-4 first:sm:pl-0 last:sm:pr-0">
+              <dt className="text-[11px] font-medium text-[#6b6b6b] inline-flex items-center gap-1.5">
+                <LuCpu className="h-3 w-3 text-[#8a8a84] shrink-0" aria-hidden="true" />
+                Scoring model
+              </dt>
+              <dd className="mt-0.5 font-mono text-[12px] font-medium text-[#111111]">
                 hybrid_v2
               </dd>
             </div>
@@ -433,7 +468,7 @@ export default function JobDetailPage() {
           <div
             role="tablist"
             aria-label="Job workspace sections"
-            className="px-4 sm:px-5 bg-surface flex items-center gap-1 overflow-x-auto"
+            className="px-4 sm:px-5 bg-white flex items-center gap-1.5 overflow-x-auto"
           >
             {workspaceTabs.map((tab) => {
               const Icon = tab.icon;
@@ -457,27 +492,27 @@ export default function JobDetailPage() {
                       "job-workspace-tab-",
                     )
                   }
-                  className={`inline-flex items-center gap-2 px-3.5 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center gap-2 px-3 py-2.5 text-[13px] border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                     selected
-                      ? "border-brand text-brand"
-                      : "border-transparent text-ink-secondary hover:text-ink"
+                      ? "border-[#111111] text-[#111111] font-semibold"
+                      : "border-transparent text-[#6b6b6b] font-medium hover:text-[#111111]"
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{tab.label}</span>
                   {tab.id === "resumes" && inFlightResumesCount > 0 && (
                     <span
-                      className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse"
+                      className="h-1.5 w-1.5 rounded-full bg-[#111111] animate-pulse"
                       title={`${inFlightResumesCount} resume(s) processing`}
                       aria-hidden="true"
                     />
                   )}
                   {tab.count !== null && (
                     <span
-                      className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-medium leading-none ${
                         selected
-                          ? "bg-brand-soft text-brand"
-                          : "bg-surface-subtle text-ink-muted"
+                          ? "bg-[#111111] text-white"
+                          : "bg-[#f2f2ee] text-[#595959]"
                       }`}
                     >
                       {tab.count}
@@ -512,46 +547,52 @@ export default function JobDetailPage() {
         id="job-workspace-panel-overview"
         role="tabpanel"
         aria-labelledby="job-workspace-tab-overview"
-        className={activeWorkspaceTab === "overview" ? "space-y-6" : "hidden"}
+        className={activeWorkspaceTab === "overview" ? "space-y-4" : "hidden"}
       >
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          <div className="lg:col-span-2 space-y-6 min-w-0">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-8 space-y-4 min-w-0">
             <section
-              className="surface-card p-5 sm:p-6 space-y-3"
+              className="surface-card rounded-[16px] p-4 sm:p-5 space-y-2.5"
               aria-labelledby="job-description-heading"
             >
-              <h2 id="job-description-heading" className="text-sm font-semibold text-ink">
+              <h2
+                id="job-description-heading"
+                className="text-[13.5px] font-semibold text-[#111111] tracking-[-0.01em]"
+              >
                 Job description
               </h2>
-              <p className="text-sm text-ink-secondary whitespace-pre-wrap break-words leading-relaxed">
+              <p className="text-[13.5px] text-[#3d3d3a] whitespace-pre-wrap break-words leading-[1.65]">
                 {job.description}
               </p>
             </section>
 
             <section
-              className="surface-card p-5 sm:p-6 space-y-3"
+              className="surface-card rounded-[16px] p-4 sm:p-5 space-y-3"
               aria-labelledby="job-skills-heading"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 id="job-skills-heading" className="text-sm font-semibold text-ink">
+                <h2
+                  id="job-skills-heading"
+                  className="text-[13.5px] font-semibold text-[#111111] tracking-[-0.01em]"
+                >
                   Required skills
                 </h2>
-                <span className="text-xs text-ink-muted tabular-nums">
+                <span className="rounded-full border border-[#e6e6e1] bg-[#fafaf8] px-2.5 py-0.5 text-[11px] font-medium text-[#595959] tabular-nums">
                   {requiredSkills.length} {requiredSkills.length === 1 ? "skill" : "skills"}
                 </span>
               </div>
 
               {requiredSkills.length === 0 ? (
-                <p className="text-sm text-ink-muted">
+                <p className="text-sm text-[#6b6b6b]">
                   No specific required skills have been listed for this role.
                 </p>
               ) : (
                 <ul className="flex flex-wrap gap-2">
                   {requiredSkills.map((skill) => (
                     <li key={skill} className="max-w-full">
-                      <Badge variant="brand" className="max-w-full whitespace-normal break-words">
+                      <span className="inline-flex items-center rounded-full border border-[#e2e2dc] bg-[#fafaf8] px-3 py-1 text-xs font-medium text-[#111111] leading-snug break-words">
                         {skill}
-                      </Badge>
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -559,70 +600,92 @@ export default function JobDetailPage() {
             </section>
           </div>
 
-          <aside className="space-y-4">
+          <aside className="lg:col-span-4 space-y-4">
             <div
-              className="surface-card rounded-[20px] p-5 space-y-4"
+              className="surface-card rounded-[16px] p-4 sm:p-5 space-y-3.5"
               aria-labelledby="job-readiness-heading"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 id="job-readiness-heading" className="text-sm font-semibold text-ink">
+                <h2
+                  id="job-readiness-heading"
+                  className="text-[13.5px] font-semibold text-[#111111] tracking-[-0.01em]"
+                >
                   Pipeline
                 </h2>
-                <span className="font-mono text-[11px] text-ink-muted">hybrid_v2</span>
+                {sharedResumesLoaded && inFlightResumesCount > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#fafaf8] px-2.5 py-0.5 text-[11px] font-medium text-[#595959] tabular-nums">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#111111] animate-pulse" aria-hidden="true" />
+                    {inFlightResumesCount} processing
+                  </span>
+                ) : sharedResumesLoaded && completedResumesCount > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#a7f3d0] bg-[#ecfdf5] px-2.5 py-0.5 text-[11px] font-medium text-[#047857]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
+                    Ready
+                  </span>
+                ) : (
+                  <span className="font-mono text-[11px] text-[#6b6b6b]">hybrid_v2</span>
+                )}
               </div>
 
-              {sharedResumesLoaded && (
-                <dl className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-xl bg-surface-subtle/75 px-3 py-2.5">
-                    <dt className="text-[11px] font-semibold text-ink-muted">Resumes</dt>
-                    <dd className="mt-1 text-lg font-bold font-display text-ink tabular-nums">
-                      {sharedResumes.length}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-brand-soft/65 px-3 py-2.5">
-                    <dt className="text-[11px] font-semibold text-brand">Ready</dt>
-                    <dd className="mt-1 text-lg font-bold font-display text-brand tabular-nums">
-                      {completedResumesCount}
-                    </dd>
-                  </div>
-                </dl>
-              )}
+              <dl className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-[12px] border border-[#e6e6e1] bg-[#fafaf8] px-3 py-2.5">
+                  <dt className="text-[11px] font-medium text-[#6b6b6b]">Uploaded</dt>
+                  <dd className="mt-0.5 text-xl font-semibold font-display text-[#111111] tabular-nums">
+                    {sharedResumesLoaded ? sharedResumes.length : "—"}
+                  </dd>
+                </div>
+                <div className="rounded-[12px] border border-[#e6e6e1] bg-[#fafaf8] px-3 py-2.5">
+                  <dt className="text-[11px] font-medium text-[#6b6b6b]">Ready to score</dt>
+                  <dd className="mt-0.5 text-xl font-semibold font-display text-[#111111] tabular-nums">
+                    {sharedResumesLoaded ? completedResumesCount : "—"}
+                  </dd>
+                </div>
+              </dl>
 
-              <div className="flex flex-col gap-2">
-                <Button
+              <div className="pt-3 border-t border-[#ecece7] space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-[#6b6b6b]">Scoring weights</span>
+                  <span className="font-mono text-[#595959]">hybrid_v2</span>
+                </div>
+                <div
+                  className="h-1.5 w-full rounded-full bg-[#efefe9] overflow-hidden flex gap-0.5"
+                  aria-hidden="true"
+                >
+                  <div className="h-full bg-[#111111]" style={{ width: "40%" }} />
+                  <div className="h-full bg-[#4a4a46]" style={{ width: "30%" }} />
+                  <div className="h-full bg-[#8a8a84]" style={{ width: "20%" }} />
+                  <div className="h-full bg-[#c8c8c2]" style={{ width: "10%" }} />
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#595959]">
+                  {scoringWeights.map((weight) => (
+                    <div key={weight.label} className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${weight.dot}`} aria-hidden="true" />
+                        <span>{weight.label}</span>
+                      </span>
+                      <span className="font-medium text-[#111111] tabular-nums">{weight.pct}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-0.5 flex flex-col gap-2">
+                <button
                   type="button"
-                  variant="primary"
-                  size="sm"
                   onClick={() => setActiveWorkspaceTab("screening")}
-                  className="w-full justify-between"
+                  className="w-full inline-flex items-center justify-between rounded-full bg-[#111111] hover:bg-black px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <FiCpu className="h-4 w-4" aria-hidden="true" />
-                    Screening &amp; ranking
-                  </span>
-                  {sharedResumesLoaded && (
-                    <span className="text-[11px] font-semibold text-white/90 tabular-nums">
-                      {completedResumesCount}
-                    </span>
-                  )}
-                </Button>
-                <Button
+                  <span>Open screening</span>
+                  <LuArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </button>
+                <button
                   type="button"
-                  variant="secondary"
-                  size="sm"
                   onClick={() => setActiveWorkspaceTab("resumes")}
-                  className="w-full justify-between"
+                  className="w-full inline-flex items-center justify-between rounded-full border border-[#e2e2dc] bg-white hover:bg-[#fafaf8] hover:border-[#111111]/30 px-4 py-2 text-xs font-medium text-[#111111] transition-colors cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <FiUploadCloud className="h-4 w-4 text-brand" aria-hidden="true" />
-                    Resumes
-                  </span>
-                  {sharedResumesLoaded && (
-                    <span className="text-[11px] font-semibold text-ink-muted tabular-nums">
-                      {sharedResumes.length}
-                    </span>
-                  )}
-                </Button>
+                  <span>Manage resumes</span>
+                  <LuArrowRight className="h-3.5 w-3.5 text-[#6b6b6b] shrink-0" aria-hidden="true" />
+                </button>
               </div>
             </div>
           </aside>

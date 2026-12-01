@@ -8,7 +8,10 @@ import {
   shouldRedirectAuthenticatedAuthRoute,
   validateEmailOnly,
   validateLoginFields,
+  validateNewPasswordFields,
   validateOtpCode,
+  validatePasswordChangeFields,
+  validatePasswordResetFields,
   validateRegistrationFields,
 } from "./authValidation.js";
 
@@ -178,4 +181,62 @@ test("validateEmailOnly and validateOtpCode validate OTP inputs", () => {
     cleanedCode: "482910",
     errorMessage: "",
   });
+});
+
+test("validatePasswordChangeFields and validatePasswordResetFields validate password rules and matching", () => {
+  assert.equal(resolveSafeRedirectPath({ pathname: "/forgot-password" }), null);
+
+  const samePw = validatePasswordChangeFields({
+    currentPassword: "SamePassword123!",
+    newPassword: "SamePassword123!",
+    confirmPassword: "SamePassword123!",
+  });
+  assert.equal(samePw.valid, false);
+  assert.match(samePw.fieldErrors.newPassword, /different/);
+
+  const mismatchChange = validatePasswordChangeFields({
+    currentPassword: "OldPassword123!",
+    newPassword: "NewPassword123!",
+    confirmPassword: "OtherPassword123!",
+  });
+  assert.equal(mismatchChange.valid, false);
+  assert.equal(mismatchChange.fieldErrors.confirmPassword, "Passwords do not match.");
+
+  const validChange = validatePasswordChangeFields({
+    currentPassword: "OldPassword123!",
+    newPassword: "NewPassword123!",
+    confirmPassword: "NewPassword123!",
+  });
+  assert.equal(validChange.valid, true);
+
+  const badReset = validatePasswordResetFields({
+    code: "123",
+    newPassword: "short",
+    confirmPassword: "other",
+  });
+  assert.equal(badReset.valid, false);
+  assert.ok(badReset.fieldErrors.code);
+  assert.ok(badReset.fieldErrors.newPassword);
+  assert.ok(badReset.fieldErrors.confirmPassword);
+
+  const validReset = validatePasswordResetFields({
+    code: " 123456 ",
+    newPassword: "ResetPassword123!",
+    confirmPassword: "ResetPassword123!",
+  });
+  assert.equal(validReset.valid, true);
+  assert.equal(validReset.cleanedCode, "123456");
+
+  const mismatchNewOnly = validateNewPasswordFields({
+    newPassword: "ResetPassword123!",
+    confirmPassword: "DifferentPassword123!",
+  });
+  assert.equal(mismatchNewOnly.valid, false);
+  assert.equal(mismatchNewOnly.fieldErrors.confirmPassword, "Passwords do not match.");
+
+  const validNewOnly = validateNewPasswordFields({
+    newPassword: "ResetPassword123!",
+    confirmPassword: "ResetPassword123!",
+  });
+  assert.equal(validNewOnly.valid, true);
 });

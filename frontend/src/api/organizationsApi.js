@@ -54,6 +54,17 @@ function normalizeEmailInput(email) {
   return normalized;
 }
 
+function normalizeOrganizationName(rawName, label = "organization name") {
+  if (typeof rawName !== "string") {
+    throw new Error(`Invalid ${label}.`);
+  }
+  const normalized = rawName.trim();
+  if (!normalized || normalized.length > 160) {
+    throw new Error(`Invalid ${label}.`);
+  }
+  return normalized;
+}
+
 export async function listOrganizationMembers(organizationId, client = apiClient) {
   const orgId = normalizePositiveIntId(organizationId, "organization ID");
   const { data } = await client.get(`/organizations/${orgId}/members`);
@@ -141,5 +152,24 @@ export async function transferOrganizationOwnership(
 export async function leaveOrganization(organizationId, client = apiClient) {
   const orgId = normalizePositiveIntId(organizationId, "organization ID");
   const { data } = await client.delete(`/organizations/${orgId}/leave`);
+  return data;
+}
+
+export async function updateOrganization(organizationId, payload, client = apiClient) {
+  const orgId = normalizePositiveIntId(organizationId, "organization ID");
+  const name = normalizeOrganizationName(payload?.name, "organization name");
+  const { data } = await client.patch(`/organizations/${orgId}`, { name });
+  return data;
+}
+
+export async function deleteOrganization(organizationId, payload, client = apiClient) {
+  const orgId = normalizePositiveIntId(organizationId, "organization ID");
+  const confirmName = normalizeOrganizationName(
+    payload?.confirmName ?? payload?.confirm_name,
+    "confirmation name",
+  );
+  const { data } = await client.delete(`/organizations/${orgId}`, {
+    data: { confirm_name: confirmName },
+  });
   return data;
 }

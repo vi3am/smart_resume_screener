@@ -25,9 +25,13 @@ PURPOSE_REGISTER_VERIFY = "register_verify"
 PURPOSE_LOGIN_2FA = "login_2fa"
 PURPOSE_ENABLE_2FA = "enable_2fa"
 PURPOSE_DISABLE_2FA = "disable_2fa"
+PURPOSE_PASSWORD_RESET = "password_reset"
+PURPOSE_PASSWORD_RESET_VERIFIED = "password_reset_verified"
+PURPOSE_DELETE_ACCOUNT = "delete_account"
 PURPOSE_GOOGLE_ID_TOKEN = "google_id_token"
 
 _SUPPRESSED_CODE_HASH = "!suppressed"
+_VERIFIED_RESET_TOKEN_MARKER = "!password-reset-verified"
 _ip_rate_lock = threading.Lock()
 _ip_request_timestamps: dict[str, list[float]] = {}
 
@@ -146,6 +150,15 @@ def issue_otp_challenge(
         {AuthOtpChallenge.consumed_at: now, AuthOtpChallenge.payload_json: None},
         synchronize_session=False,
     )
+    if purpose == PURPOSE_PASSWORD_RESET:
+        db.query(AuthOtpChallenge).filter(
+            AuthOtpChallenge.email == normalized_email,
+            AuthOtpChallenge.purpose == PURPOSE_PASSWORD_RESET_VERIFIED,
+            AuthOtpChallenge.consumed_at.is_(None),
+        ).update(
+            {AuthOtpChallenge.consumed_at: now, AuthOtpChallenge.payload_json: None},
+            synchronize_session=False,
+        )
 
     challenge_id = str(uuid.uuid4())
     if suppress_delivery:
@@ -321,6 +334,76 @@ def clear_pre_registration_login_challenges(db: Session, email: str) -> None:
         AuthOtpChallenge.email == normalize_email(email),
         AuthOtpChallenge.purpose == PURPOSE_PASSWORDLESS_LOGIN,
     ).delete(synchronize_session=False)
+
+
+def issue_password_reset_session(
+    db: Session,
+    *,
+    email: str,
+    user_id: int,
+) -> AuthOtpChallenge:
+    """Create a single-use, short-lived password reset session after OTP verification."""
+    normalized_email = normalize_email(email)
+    now = datetime.now(timezone.utc)
+    db.query(AuthOtpChallenge).filter(
+        AuthOtpChallenge.email == normalized_email,
+        AuthOtpChallenge.purpose == PURPOSE_PASSWORD_RESET_VERIFIED,
+        AuthOtpChallenge.consumed_at.is_(None),
+    ).update(
+        {AuthOtpChallenge.consumed_at: now, AuthOtpChallenge.payload_json: None},
+        synchronize_session=False,
+    )
+    challenge = AuthOtpChallenge(
+        id=str(uuid.uuid4()),
+        email=normalized_email,
+        user_id=user_id,
+        purpose=PURPOSE_PASSWORD_RESET_VERIFIED,
+        code_hash=_VERIFIED_RESET_TOKEN_MARKER,
+        payload_json=None,
+        attempts=0,
+        max_attempts=1,
+        expires_at=now + timedelta(seconds=settings.OTP_EXPIRE_SECONDS),
+        created_at=now,
+    )
+    db.add(challenge)
+    db.flush()
+    return challenge
+
+
+def consume_password_reset_session(
+    db: Session,
+    *,
+    challenge_id: str,
+    email: str,
+) -> AuthOtpChallenge:
+    """Atomically verify and consume a verified password reset session."""
+    now = datetime.now(timezone.utc)
+    normalized_email = normalize_email(email)
+    challenge = (
+        db.query(AuthOtpChallenge)
+        .filter(AuthOtpChallenge.id == challenge_id)
+        .with_for_update()
+        .first()
+    )
+    invalid_exc = HTTPException(
+        status_code=401,
+        detail="Invalid or expired verification code",
+    )
+    if (
+        challenge is None
+        or challenge.email != normalized_email
+        or challenge.purpose != PURPOSE_PASSWORD_RESET_VERIFIED
+        or challenge.code_hash != _VERIFIED_RESET_TOKEN_MARKER
+        or challenge.consumed_at is not None
+    ):
+        raise invalid_exc
+    if challenge.expires_at <= now:
+        challenge.consumed_at = now
+        db.commit()
+        raise invalid_exc
+    challenge.consumed_at = now
+    db.flush()
+    return challenge
 
 
 def consume_google_id_token_once(

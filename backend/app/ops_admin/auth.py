@@ -157,7 +157,7 @@ def set_ops_session_cookie(response: Response, session_token: str) -> None:
         path=settings.OPS_ADMIN_PATH,
         httponly=True,
         samesite="strict",
-        secure=not settings.DEBUG,
+        secure=settings.cookie_secure,
     )
 
 
@@ -167,7 +167,7 @@ def clear_ops_session_cookie(response: Response) -> None:
         path=settings.OPS_ADMIN_PATH,
         httponly=True,
         samesite="strict",
-        secure=not settings.DEBUG,
+        secure=settings.cookie_secure,
     )
 
 
@@ -180,7 +180,7 @@ def set_flash_cookie(response: Response, level: str, message: str) -> None:
         path=settings.OPS_ADMIN_PATH,
         httponly=True,
         samesite="strict",
-        secure=not settings.DEBUG,
+        secure=settings.cookie_secure,
     )
 
 
@@ -207,7 +207,7 @@ def clear_flash_cookie(response: Response) -> None:
         path=settings.OPS_ADMIN_PATH,
         httponly=True,
         samesite="strict",
-        secure=not settings.DEBUG,
+        secure=settings.cookie_secure,
     )
 
 

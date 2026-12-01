@@ -105,7 +105,7 @@ export function resolveSafeRedirectPath(fromLocation) {
   if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
     return null;
   }
-  if (trimmed === "/login" || trimmed === "/register") {
+  if (trimmed === "/login" || trimmed === "/register" || trimmed === "/forgot-password") {
     return null;
   }
 
@@ -168,5 +168,106 @@ export function consumeOneTimeLocationFlag(locationState, flagKey) {
   return {
     consumed: true,
     nextState: Object.keys(remaining).length > 0 ? remaining : null,
+  };
+}
+
+function validatePasswordAndConfirm(newPassword, confirmPassword, fieldErrors) {
+  const rawNew = typeof newPassword === "string" ? newPassword : "";
+  const rawConfirm = typeof confirmPassword === "string" ? confirmPassword : "";
+
+  if (rawNew.length < 8) {
+    fieldErrors.newPassword = "New password must be at least 8 characters.";
+  } else if (utf8ByteLength(rawNew) > 72) {
+    fieldErrors.newPassword =
+      "New password is too long. Shorten it to 72 characters or fewer.";
+  }
+
+  if (!rawConfirm) {
+    fieldErrors.confirmPassword = "Confirm your new password.";
+  } else if (rawNew !== rawConfirm) {
+    fieldErrors.confirmPassword = "Passwords do not match.";
+  }
+}
+
+export function validatePasswordChangeFields({
+  currentPassword,
+  newPassword,
+  confirmPassword,
+}) {
+  const rawCurrent = typeof currentPassword === "string" ? currentPassword : "";
+  const rawNew = typeof newPassword === "string" ? newPassword : "";
+  const fieldErrors = {};
+
+  if (!rawCurrent) {
+    fieldErrors.currentPassword = "Enter your current password.";
+  }
+
+  validatePasswordAndConfirm(rawNew, confirmPassword, fieldErrors);
+
+  if (!fieldErrors.newPassword && rawCurrent && rawNew === rawCurrent) {
+    fieldErrors.newPassword = "New password must be different from your current password.";
+  }
+
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) {
+    return { valid: true, fieldErrors: {}, summaryMessage: "" };
+  }
+
+  return {
+    valid: false,
+    fieldErrors,
+    summaryMessage:
+      keys.length > 1
+        ? "Review the highlighted password fields before continuing."
+        : fieldErrors[keys[0]],
+  };
+}
+
+export function validateNewPasswordFields({ newPassword, confirmPassword }) {
+  const fieldErrors = {};
+  validatePasswordAndConfirm(newPassword, confirmPassword, fieldErrors);
+
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) {
+    return { valid: true, fieldErrors: {}, summaryMessage: "" };
+  }
+
+  return {
+    valid: false,
+    fieldErrors,
+    summaryMessage:
+      keys.length > 1
+        ? "Review the highlighted password fields before continuing."
+        : fieldErrors[keys[0]],
+  };
+}
+
+export function validatePasswordResetFields({ code, newPassword, confirmPassword }) {
+  const fieldErrors = {};
+  const otpCheck = validateOtpCode(code);
+  if (!otpCheck.valid) {
+    fieldErrors.code = otpCheck.errorMessage;
+  }
+
+  validatePasswordAndConfirm(newPassword, confirmPassword, fieldErrors);
+
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) {
+    return {
+      valid: true,
+      cleanedCode: otpCheck.cleanedCode,
+      fieldErrors: {},
+      summaryMessage: "",
+    };
+  }
+
+  return {
+    valid: false,
+    cleanedCode: otpCheck.cleanedCode,
+    fieldErrors,
+    summaryMessage:
+      keys.length > 1
+        ? "Review the highlighted fields before resetting your password."
+        : fieldErrors[keys[0]],
   };
 }

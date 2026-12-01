@@ -69,7 +69,12 @@ export function detectResumeStatusTransitions(prevResumes = [], nextResumes = []
   return { newlyDone, newlyFailed, statusChanged };
 }
 
-export function resolveTrackedUpload(uploadResult, resumes = [], batches = []) {
+export function resolveTrackedUpload(
+  uploadResult,
+  resumes = [],
+  batches = [],
+  deletedResumeIds = null,
+) {
   if (!uploadResult || typeof uploadResult !== "object") {
     return null;
   }
@@ -78,6 +83,9 @@ export function resolveTrackedUpload(uploadResult, resumes = [], batches = []) {
     const fallback = uploadResult.resume ?? null;
     if (!fallback) return null;
     const targetId = fallback.id;
+    if (deletedResumeIds && targetId != null && deletedResumeIds.has(targetId)) {
+      return null;
+    }
     const liveMatch =
       targetId != null && Array.isArray(resumes)
         ? resumes.find((item) => item?.id === targetId)
@@ -99,11 +107,22 @@ export function resolveTrackedUpload(uploadResult, resumes = [], batches = []) {
         ? batches.find((item) => item?.batch_id === targetBatchId)
         : null;
     const liveBatch = normalizeBatch(liveMatch || fallback);
+    const hasDeleted = deletedResumeIds && deletedResumeIds.size > 0;
+    const enrichedBatch = hasDeleted
+      ? {
+          ...liveBatch,
+          results: liveBatch.results.map((item) =>
+            item?.resume_id != null && deletedResumeIds.has(item.resume_id)
+              ? { ...item, deleted: true }
+              : item,
+          ),
+        }
+      : liveBatch;
     return {
       type: "batch",
-      batch: liveBatch,
-      progress: computeBatchProgress(liveBatch),
-      isActive: isBatchActive(liveBatch),
+      batch: enrichedBatch,
+      progress: computeBatchProgress(enrichedBatch),
+      isActive: isBatchActive(enrichedBatch),
     };
   }
 

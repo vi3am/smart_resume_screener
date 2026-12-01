@@ -400,11 +400,11 @@ def test_database_constraints_and_migration_round_trip(monkeypatch):
     assert req.status_code == 201
     req_id = req.json()["id"]
 
-    # DB enforces ON DELETE RESTRICT on organization_id
+    # DB enforces ON DELETE SET NULL on organization_id to preserve request audit history
     fks = inspect(engine).get_foreign_keys("organization_requests")
     org_fk = next(fk for fk in fks if fk["constrained_columns"] == ["organization_id"])
     assert org_fk["referred_table"] == "organizations"
-    assert org_fk.get("options", {}).get("ondelete") == "RESTRICT"
+    assert org_fk.get("options", {}).get("ondelete") == "SET NULL"
 
     # DB rejects self-review (reviewed_by == requested_by) and contradictory status
     db = SessionLocal()

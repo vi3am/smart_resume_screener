@@ -1,10 +1,38 @@
+from pathlib import Path
 import json
 from types import SimpleNamespace
 
-from app.services.scoring import DEFAULT_WEIGHTS
+from app.services.scoring import DEFAULT_WEIGHTS, score_cv
 from eval import run
 from eval.config import DATASET_VERSION, EVALUATOR_VERSION, SCORING_METHOD_VERSION
 from eval.dataset import Dataset
+
+
+def test_combine_matches_production_score_cv_rounding():
+    posting = {
+        "title": "Data Analyst",
+        "description": "Analyze SQL datasets",
+        "required_skills": ["SQL", "Python", "Statistics"],
+        "min_years_experience": 1,
+        "min_education_level": "bachelor",
+    }
+    cv = (
+        "SUMMARY\nAnalyst\nEXPERIENCE\nAnalyst 2024 - Present\n"
+        "- SQL queries\nSKILLS\nSQL, Python\nEDUCATION\nAssociate Degree\n"
+    )
+    res = score_cv(posting, cv, embed=lambda texts: [[1.0, 0.0]] * len(texts))
+    combined = run.combine({"cv1": res}, DEFAULT_WEIGHTS)
+    assert combined["cv1"] == res.overall
+
+
+def test_stale_v1_results_are_quarantined_out_of_active_results_root():
+    results_dir = Path(__file__).resolve().parents[1] / "data" / "synthetic_v1" / "results"
+    assert not (results_dir / "dev_latest.json").exists()
+    assert not (results_dir / "test_latest.json").exists()
+    quarantined = results_dir / "quarantined_v1"
+    assert (quarantined / "dev_latest.json").is_file()
+    assert (quarantined / "test_latest.json").is_file()
+    assert (quarantined / "README.md").is_file()
 
 
 def test_ablation_configs_zero_one_component_without_mutating_production_weights():
@@ -47,15 +75,35 @@ def test_repeated_dev_evaluation_is_reproducible_and_records_manifest(
         reports.append(json.loads(output.read_text(encoding="utf-8")))
 
     assert reports[0]["results"] == reports[1]["results"]
+    assert reports[0]["tie_aware_results"] == reports[1]["tie_aware_results"]
     assert set(reports[0]["results"]) == {
-        "random (exact expectation)", "skill_overlap", "semantic_only", "hybrid",
+        "random (exact expectation)",
+        "bm25",
+        "tfidf",
+        "skill_overlap",
+        "semantic_only",
+        "equal_weight_hybrid",
+        "hybrid",
         *run.ablation_configs(),
     }
     assert reports[0]["results"]["skill_overlap"]["p1"]["p@3"] == 1 / 3
     assert reports[0]["results"]["semantic_only"]["p1"]["rr"] == 1.0
     assert reports[0]["results"]["hybrid"]["p1"]["p@5"] == 0.2
+    assert reports[0]["results"]["hybrid"]["p1"]["r@5"] == 1.0
+    assert reports[0]["results"]["hybrid"]["p1"]["ndcg@5"] == 1.0
+    assert reports[0]["results"]["hybrid"]["p1"]["ap"] == 1.0
+    assert reports[0]["results"]["hybrid"]["p1"]["roc_auc"] == 1.0
     assert reports[0]["results"]["random (exact expectation)"]["p1"]["p@5"] == 0.2
     assert reports[0]["macro_average"] == reports[1]["macro_average"]
+    assert reports[0]["tie_aware_macro_average"] == reports[1]["tie_aware_macro_average"]
+    assert set(reports[0]["scoring_method"]["dependency_sha256"]) == {
+        "app/core/education.py",
+        "app/services/fields.py",
+        "app/services/matcher.py",
+        "app/services/scoring.py",
+        "app/services/skill_dictionary.py",
+    }
+    assert all(len(digest) == 64 for digest in reports[0]["scoring_method"]["dependency_sha256"].values())
     assert reports[0]["dataset"]["sha256"] == reports[1]["dataset"]["sha256"]
     assert reports[0]["dataset"]["version"] == DATASET_VERSION
     assert reports[0]["evaluator"]["version"] == EVALUATOR_VERSION

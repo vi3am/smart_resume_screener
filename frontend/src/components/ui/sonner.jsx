@@ -1,11 +1,11 @@
 import { Toaster as Sonner } from "sonner";
 import {
-  FiAlertCircle,
-  FiAlertTriangle,
-  FiCheckCircle,
-  FiInfo,
-  FiLoader,
-} from "react-icons/fi";
+  LuCircleAlert,
+  LuCircleCheck,
+  LuInfo,
+  LuLoaderCircle,
+  LuTriangleAlert,
+} from "react-icons/lu";
 
 export function Toaster(props) {
   return (
@@ -17,23 +17,23 @@ export function Toaster(props) {
           background: "var(--srs-surface)",
           color: "var(--srs-ink)",
           borderColor: "var(--srs-border)",
-          borderRadius: "var(--radius-md)",
+          borderRadius: "14px",
           boxShadow: "var(--shadow-dropdown)",
           fontFamily: "var(--raw-font-sans)",
           fontSize: "var(--text-sm)",
         },
         classNames: {
-          description: "text-ink-muted",
-          actionButton: "bg-brand text-white font-medium",
-          cancelButton: "bg-surface text-ink-muted",
+          description: "text-[#595959]",
+          actionButton: "rounded-full bg-[#111111] text-white font-medium",
+          cancelButton: "rounded-full bg-[#f2f2ee] text-[#595959]",
         },
       }}
       icons={{
-        success: <FiCheckCircle className="h-4 w-4 text-success-text" aria-hidden="true" />,
-        info: <FiInfo className="h-4 w-4 text-info-text" aria-hidden="true" />,
-        warning: <FiAlertTriangle className="h-4 w-4 text-warning-text" aria-hidden="true" />,
-        error: <FiAlertCircle className="h-4 w-4 text-danger-text" aria-hidden="true" />,
-        loading: <FiLoader className="h-4 w-4 animate-spin text-ink-muted" aria-hidden="true" />,
+        success: <LuCircleCheck className="h-4 w-4 text-[#059669]" aria-hidden="true" />,
+        info: <LuInfo className="h-4 w-4 text-[#111111]" aria-hidden="true" />,
+        warning: <LuTriangleAlert className="h-4 w-4 text-[#b45309]" aria-hidden="true" />,
+        error: <LuCircleAlert className="h-4 w-4 text-[#dc2626]" aria-hidden="true" />,
+        loading: <LuLoaderCircle className="h-4 w-4 animate-spin text-[#6b6b6b]" aria-hidden="true" />,
       }}
       style={{
         zIndex: "var(--z-toast)",

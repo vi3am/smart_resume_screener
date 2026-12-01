@@ -1,9 +1,8 @@
 import { Link } from "react-router-dom";
-import { FiPlus, FiUsers } from "react-icons/fi";
+import { LuPlus, LuUsers } from "react-icons/lu";
 import { normalizeRoleKey } from "../../utils/roleExperience.js";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
-import RoleBadge from "../ui/RoleBadge.jsx";
 
 const HEADER_TITLES = {
   owner: { prefix: "Workspace ", emphasis: "Governance." },
@@ -14,7 +13,6 @@ const HEADER_TITLES = {
 
 export default function RoleDashboardHeader({
   role,
-  activeOrganization,
   writable = false,
   isSuspended = false,
 }) {
@@ -25,18 +23,12 @@ export default function RoleDashboardHeader({
     roleKey === "owner" || roleKey === "admin" ? "Team" : "All jobs";
 
   return (
-    <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-        <h1 className="text-2xl sm:text-[28px] font-medium font-display text-ink tracking-[-0.035em]">
-          <span className="text-ink-muted font-normal">{title.prefix}</span>
+        <h1 className="text-[22px] sm:text-[26px] font-medium font-display text-[#111111] tracking-[-0.03em] leading-[1.15]">
+          <span className="text-[#6b6b6b] font-normal">{title.prefix}</span>
           {title.emphasis}
         </h1>
-        {activeOrganization && (
-          <span className="text-xs font-medium text-ink-muted truncate max-w-[180px]">
-            · {activeOrganization.name}
-          </span>
-        )}
-        <RoleBadge role={roleKey} size="sm" />
         {roleKey === "viewer" && !isSuspended && (
           <Badge variant="neutral" dot>
             Read-only
@@ -44,18 +36,32 @@ export default function RoleDashboardHeader({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        <Button as={Link} to={secondaryTo} variant="secondary" size="sm">
+      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <Button
+          as={Link}
+          to={secondaryTo}
+          variant="secondary"
+          size="sm"
+          className="min-h-9 rounded-full! border-[#e2e2dc]! bg-white! hover:bg-[#f7f7f5]! text-[#111111]! font-medium px-4 shadow-none!"
+        >
           {(roleKey === "owner" || roleKey === "admin") && (
-            <FiUsers className="h-3.5 w-3.5" aria-hidden="true" />
+            <LuUsers className="h-3.5 w-3.5 text-[#595959]" aria-hidden="true" />
           )}
           {secondaryLabel}
         </Button>
         {writable && (
-          <Button as={Link} to="/jobs/new" variant="primary" size="sm">
-            <FiPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            New job
-          </Button>
+          <div className="kd-glow-wrap">
+            <Button
+              as={Link}
+              to="/jobs/new"
+              variant="primary"
+              size="sm"
+              className="min-h-9 rounded-full! bg-[#111111]! hover:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium px-4 shadow-none!"
+            >
+              <LuPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              New job
+            </Button>
+          </div>
         )}
       </div>
     </section>

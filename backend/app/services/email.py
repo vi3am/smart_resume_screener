@@ -34,6 +34,14 @@ _PURPOSE_COPY = {
         "Confirm disabling two-factor authentication",
         "Use this verification code to disable email two-factor authentication on your account:",
     ),
+    "password_reset": (
+        "Reset your Smart Resume Screener password",
+        "Use this one-time verification code to reset your Smart Resume Screener password:",
+    ),
+    "delete_account": (
+        "Confirm deleting your Smart Resume Screener account",
+        "Use this one-time verification code to permanently delete your Smart Resume Screener account:",
+    ),
 }
 
 

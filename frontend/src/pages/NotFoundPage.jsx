@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { FiArrowLeft } from "react-icons/fi";
+import { LuArrowLeft } from "react-icons/lu";
 import BrandMark from "../components/ui/BrandMark.jsx";
 import Button from "../components/ui/Button.jsx";
 import DotMatrixBackdrop from "../components/ui/DotMatrixBackdrop.jsx";
@@ -74,8 +74,13 @@ export default function NotFoundPage() {
           </p>
 
           <div className="kd-glow-wrap mt-7">
-            <Button as={Link} to={destination} size="lg">
-              <FiArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <Button
+              as={Link}
+              to={destination}
+              size="lg"
+              className="rounded-full! bg-[#111111]! hover:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium px-5 shadow-none!"
+            >
+              <LuArrowLeft className="h-4 w-4" aria-hidden="true" />
               {label}
             </Button>
           </div>

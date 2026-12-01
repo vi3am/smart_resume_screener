@@ -1,10 +1,11 @@
 import { useId, useState } from "react";
 import {
-  FiAlertTriangle,
-  FiInfo,
-  FiPlay,
-  FiRefreshCw,
-} from "react-icons/fi";
+  LuInfo,
+  LuLoaderCircle,
+  LuPlay,
+  LuRefreshCw,
+  LuTriangleAlert,
+} from "react-icons/lu";
 import {
   HYBRID_V2_DEFAULT_WEIGHTS,
   SUPPORTED_SCORING_METHOD,
@@ -13,7 +14,6 @@ import {
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
-import RoleBadge from "../ui/RoleBadge.jsx";
 
 export default function JobScreeningPanel({
   jobTitle,
@@ -25,6 +25,7 @@ export default function JobScreeningPanel({
   hasExistingRun = false,
   staleness = { isStale: false, reason: "" },
   running = false,
+  syncing = false,
   runError = "",
   runSuccessNotice = "",
   activeMethod = SUPPORTED_SCORING_METHOD,
@@ -43,7 +44,7 @@ export default function JobScreeningPanel({
   const methodLabel = activeMethod || SUPPORTED_SCORING_METHOD;
 
   return (
-    <div className="surface-card p-5 sm:p-6 space-y-4">
+    <div className="surface-card rounded-[16px] p-4 sm:p-5 space-y-3.5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -52,13 +53,18 @@ export default function JobScreeningPanel({
               {methodLabel}
             </span>
             {staleness.isStale && !running && (
-              <Badge variant="warning" icon={FiAlertTriangle}>
+              <Badge variant="warning" icon={LuTriangleAlert}>
                 Outdated
               </Badge>
             )}
             {hasExistingRun && !staleness.isStale && !running && (
               <Badge variant="success" dot>
                 Up to date
+              </Badge>
+            )}
+            {syncing && !running && (
+              <Badge variant="info" icon={LuLoaderCircle} iconClassName="animate-spin">
+                Updating
               </Badge>
             )}
             <button
@@ -74,7 +80,7 @@ export default function JobScreeningPanel({
                   : "border-line bg-surface-subtle text-ink-muted hover:text-ink hover:border-line-strong"
               }`}
             >
-              <FiInfo className="h-3.5 w-3.5" aria-hidden="true" />
+              <LuInfo className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
 
@@ -123,22 +129,26 @@ export default function JobScreeningPanel({
             <Button
               type="button"
               variant="primary"
+              size="sm"
+              className="rounded-full! bg-[#111111]! hover:bg-black! text-white! px-4 shadow-none!"
               disabled={buttonDisabled}
               loading={running}
               loadingLabel="Scoring..."
               onClick={onRunScreening}
             >
               {hasExistingRun || staleness.isStale ? (
-                <FiRefreshCw className="h-4 w-4" aria-hidden="true" />
+                <LuRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <FiPlay className="h-4 w-4" aria-hidden="true" />
+                <LuPlay className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               {hasExistingRun || staleness.isStale ? "Re-run screening" : "Run screening"}
             </Button>
           ) : isSuspended ? (
             <Badge variant="neutral">Suspended</Badge>
           ) : (
-            <RoleBadge role="viewer" size="xs" labelOverride="Review only" />
+            <span className="inline-flex items-center rounded-full border border-[#e6e6e1] bg-[#fafaf8] px-2.5 py-1 text-[11px] font-medium text-[#6b6b6b]">
+              Review only
+            </span>
           )}
         </div>
       </div>
@@ -200,7 +210,7 @@ export default function JobScreeningPanel({
 
       {!hasExistingRun && !staleness.isStale && !noEligibleResumes && !canRunScreening && !isSuspended && !running && (
         <div className="rounded-lg border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-xs text-ink-secondary flex items-center gap-2">
-          <FiInfo className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
+          <LuInfo className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
           <p>
             Waiting for a recruiter to run screening.
           </p>
@@ -209,7 +219,7 @@ export default function JobScreeningPanel({
 
       {noEligibleResumes && !running && (
         <div className="rounded-lg border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-xs text-ink-secondary flex items-center gap-2">
-          <FiInfo className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
+          <LuInfo className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
           <p>
             {totalResumesCount === 0
               ? (canRunScreening

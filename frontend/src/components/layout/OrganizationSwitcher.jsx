@@ -1,10 +1,13 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { FiAlertTriangle, FiBriefcase, FiChevronDown, FiCompass } from "react-icons/fi";
+import {
+  LuBuilding2,
+  LuChevronDown,
+  LuCompass,
+  LuTriangleAlert,
+} from "react-icons/lu";
 import { useOrganization } from "../../hooks/useOrganization.js";
-import { getRoleLabel } from "../../utils/organizationDomain.js";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
-import RoleBadge from "../ui/RoleBadge.jsx";
 
 function getMonogram(name) {
   if (typeof name !== "string" || !name.trim()) return "O";
@@ -30,10 +33,10 @@ export default function OrganizationSwitcher({
 
   if (!hasOrganizations) {
     return (
-      <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-3 space-y-2">
+      <div className="rounded-[14px] border border-dashed border-line-strong bg-[#fafaf8] p-3 space-y-2">
         <div className="flex items-center gap-2 text-ink">
-          <span className="h-7 w-7 rounded-full bg-surface-subtle text-ink-muted flex items-center justify-center shrink-0">
-            <FiCompass className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="h-7 w-7 rounded-full bg-[#f2f2ee] text-[#595959] flex items-center justify-center shrink-0">
+            <LuCompass className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <p className="text-xs font-semibold text-ink truncate">No workspace</p>
         </div>
@@ -78,7 +81,7 @@ export default function OrganizationSwitcher({
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-2.5 shadow-2xs">
+    <div className="rounded-[12px] border border-[#e6e6e1] bg-[#fafaf8] p-2">
       <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
         <label
           htmlFor={selectId}
@@ -88,17 +91,13 @@ export default function OrganizationSwitcher({
         </label>
         <div role="status" aria-live="polite" className="flex items-center gap-1.5 text-xs">
           {isSwitching ? (
-            <span className="text-brand font-medium">Switching...</span>
+            <span className="text-[#111111] font-medium">Switching...</span>
           ) : activeOrganization ? (
-            <>
-              {isSuspended ? (
-                <Badge variant="warning" dot>
-                  Suspended
-                </Badge>
-              ) : (
-                <RoleBadge role={activeOrganization.role} size="xs" showIcon={false} dot />
-              )}
-            </>
+            isSuspended ? (
+              <Badge variant="warning" dot>
+                Suspended
+              </Badge>
+            ) : null
           ) : (
             <span className="text-[11px] text-warning-text font-medium">None selected</span>
           )}
@@ -107,23 +106,23 @@ export default function OrganizationSwitcher({
 
       <div className="relative flex items-center">
         <span
-          className={`pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
+          className={`pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-[10px] flex items-center justify-center text-xs font-bold shrink-0 ${
             activeOrganization
               ? isSuspended
                 ? "bg-warning-bg text-warning-text border border-warning-border"
                 : "bg-[#111111] text-white"
-              : "bg-surface-subtle text-ink-muted border border-line"
+              : "bg-[#f2f2ee] text-[#595959] border border-[#e6e6e1]"
           }`}
           aria-hidden="true"
         >
           {activeOrganization ? (
             isSuspended ? (
-              <FiAlertTriangle className="h-3.5 w-3.5" />
+              <LuTriangleAlert className="h-3.5 w-3.5" />
             ) : (
               getMonogram(activeOrganization.name)
             )
           ) : (
-            <FiBriefcase className="h-3.5 w-3.5" />
+            <LuBuilding2 className="h-3.5 w-3.5" />
           )}
         </span>
 
@@ -132,23 +131,22 @@ export default function OrganizationSwitcher({
           value={activeOrganizationId ?? ""}
           onChange={handleChange}
           disabled={isSwitching}
-          className="control-input w-full min-h-10 appearance-none rounded-xl border border-line bg-surface-subtle/50 hover:bg-surface hover:border-line-strong py-1.5 pr-8 pl-10 text-sm font-semibold text-ink truncate transition-colors"
+          className="control-input w-full min-h-10 appearance-none rounded-[10px] border border-[#e6e6e1] bg-white hover:border-[#d0d0c9] py-1.5 pr-8 pl-10 text-sm font-semibold text-ink truncate transition-colors"
         >
           <option value="">Select an organization...</option>
           {organizations.map((org) => {
             const suspendedTag = suspendedOrganizations[String(org.id)]
               ? " (Suspended)"
               : "";
-            const roleLabel = getRoleLabel(org.role);
             return (
               <option key={org.id} value={String(org.id)}>
-                {org.name} — {roleLabel}
+                {org.name}
                 {suspendedTag}
               </option>
             );
           })}
         </select>
-        <FiChevronDown
+        <LuChevronDown
           className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
           aria-hidden="true"
         />

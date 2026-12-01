@@ -54,3 +54,14 @@ export async function deleteJob(jobId, client = apiClient) {
   const { data } = await client.delete(`/jobs/${id}`);
   return data;
 }
+
+export async function extractJobSkills(
+  { title = "", description = "" } = {},
+  client = apiClient,
+) {
+  const { data } = await client.post("/jobs/extract-skills", {
+    title: typeof title === "string" ? title : "",
+    description: typeof description === "string" ? description : "",
+  });
+  return Array.isArray(data?.skills) ? data.skills : [];
+}

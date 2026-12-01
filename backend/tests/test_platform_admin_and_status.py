@@ -6,17 +6,14 @@ from alembic import command
 from alembic.config import Config
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-import pytest
 from sqlalchemy import func, inspect
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import OperationalError
 
 from app.config import settings
 from app.core.deps import require_platform_admin
 from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal, engine
 from app.models.models import Organization, OrganizationMembership, RefreshToken, User
-from app.promote_platform_admin import build_parser, promote_platform_admin
 from main import app
 from tests.org_helpers import unique_email
 
@@ -377,130 +374,3 @@ def test_inactive_user_refresh_revokes_family_and_blocks_reentry():
     refresh_client.cookies.set("refresh_token", active_refresh)
     still_denied = refresh_client.post("/auth/refresh")
     assert still_denied.status_code == 401
-
-
-# ---------------------------------------------------------------------------
-# F. Platform Admin bootstrap CLI tests
-# ---------------------------------------------------------------------------
-
-
-def test_cli_promotes_active_user_with_confirmation_and_email_normalization():
-    email = unique_email("cli_promote")
-    user_id = create_db_user(email, is_active=True, is_platform_admin=False)
-    messages: list[str] = []
-    prompts: list[str] = []
-
-    def fake_input(prompt: str) -> str:
-        prompts.append(prompt)
-        return "yes"
-
-    code = promote_platform_admin(
-        f"  {email.upper()}  ",
-        input_fn=fake_input,
-        output_fn=messages.append,
-    )
-    assert code == 0
-    assert len(prompts) == 1
-    assert email in prompts[0]
-    assert any("Promoted" in msg for msg in messages)
-
-    db = SessionLocal()
-    try:
-        user = db.get(User, user_id)
-        assert user is not None and user.is_platform_admin is True
-    finally:
-        db.close()
-
-    # Running again reports already-admin safely without prompting
-    again_messages: list[str] = []
-    again_prompts: list[str] = []
-    code_again = promote_platform_admin(
-        email,
-        input_fn=lambda p: (again_prompts.append(p), "yes")[1],
-        output_fn=again_messages.append,
-    )
-    assert code_again == 0
-    assert again_prompts == []
-    assert any("already a Platform Admin" in msg for msg in again_messages)
-
-
-def test_cli_refuses_nonexistent_inactive_and_unconfirmed_promotions():
-    # 1. Nonexistent user -> refused and never created
-    missing_email = unique_email("cli_missing")
-    missing_msgs: list[str] = []
-    assert promote_platform_admin(
-        missing_email,
-        input_fn=lambda _: "yes",
-        output_fn=missing_msgs.append,
-    ) == 1
-    db = SessionLocal()
-    try:
-        assert db.query(User).filter(func.lower(User.email) == missing_email).first() is None
-    finally:
-        db.close()
-
-    # 2. Inactive user -> refused
-    inactive_email = unique_email("cli_inactive")
-    inactive_id = create_db_user(inactive_email, is_active=False, is_platform_admin=False)
-    inactive_msgs: list[str] = []
-    assert promote_platform_admin(
-        inactive_email,
-        input_fn=lambda _: "yes",
-        output_fn=inactive_msgs.append,
-    ) == 1
-    db = SessionLocal()
-    try:
-        assert db.get(User, inactive_id).is_platform_admin is False
-    finally:
-        db.close()
-
-    # 3. Declined confirmation or EOF -> no changes
-    declined_email = unique_email("cli_declined")
-    declined_id = create_db_user(declined_email, is_active=True, is_platform_admin=False)
-    assert promote_platform_admin(
-        declined_email,
-        input_fn=lambda _: "no",
-        output_fn=lambda _: None,
-    ) == 1
-
-    def raise_eof(_: str) -> str:
-        raise EOFError
-
-    assert promote_platform_admin(
-        declined_email,
-        input_fn=raise_eof,
-        output_fn=lambda _: None,
-    ) == 1
-
-    db = SessionLocal()
-    try:
-        assert db.get(User, declined_id).is_platform_admin is False
-    finally:
-        db.close()
-
-
-def test_cli_handles_db_error_without_exposing_credentials_and_rejects_secret_flags():
-    secret_dsn = "postgresql://secret_user:SuperSecretPass!@db.internal:5432/prod"
-    messages: list[str] = []
-
-    def broken_session():
-        raise OperationalError("SELECT 1", {}, Exception(f"connection failed: {secret_dsn}"))
-
-    code = promote_platform_admin(
-        "admin@example.com",
-        session_factory=broken_session,
-        input_fn=lambda _: "yes",
-        output_fn=messages.append,
-    )
-    assert code == 1
-    combined = "\n".join(messages)
-    assert "SuperSecretPass!" not in combined
-    assert "secret_user" not in combined
-    assert "postgresql://" not in combined
-
-    # Parser accepts only --email, never passwords/secrets
-    parser = build_parser()
-    parsed = parser.parse_args(["--email", "admin@example.com"])
-    assert parsed.email == "admin@example.com"
-    with pytest.raises(SystemExit):
-        parser.parse_args(["--email", "admin@example.com", "--password", "secret"])

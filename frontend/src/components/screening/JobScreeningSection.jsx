@@ -49,8 +49,10 @@ export default function JobScreeningSection({
   const writable = canWriteJobs(orgContext);
 
   const [reloadToken, setReloadToken] = useState(0);
-  const fetchKey = `${activeOrganizationId ?? "none"}:${job.id}:${reloadToken}`;
+  const scopeKey = `${activeOrganizationId ?? "none"}:${job.id}`;
+  const fetchKey = `${scopeKey}:${job.updated_at ?? ""}:${mutationVersion}:${reloadToken}`;
   const [latestState, setLatestState] = useState({
+    scopeKey: null,
     key: null,
     run: null,
     serverStaleNotice: "",
@@ -70,10 +72,12 @@ export default function JobScreeningSection({
     mutationVersionRef.current = mutationVersion;
   }, [mutationVersion]);
 
-  const loadingLatest = latestState.key !== fetchKey;
-  const run = latestState.key === fetchKey ? latestState.run : null;
-  const serverStaleNotice = latestState.key === fetchKey ? latestState.serverStaleNotice : "";
-  const loadError = latestState.key === fetchKey ? latestState.error : "";
+  const isSameScope = latestState.scopeKey === scopeKey;
+  const loadingLatest = !isSameScope;
+  const syncingLatest = isSameScope && latestState.key !== fetchKey;
+  const run = isSameScope ? latestState.run : null;
+  const serverStaleNotice = isSameScope ? latestState.serverStaleNotice : "";
+  const loadError = isSameScope ? latestState.error : "";
 
   useEffect(() => {
     if (!activeOrganizationId || !job?.id) return undefined;
@@ -83,34 +87,41 @@ export default function JobScreeningSection({
       .then((data) => {
         if (cancelled) return;
         setLatestState({
+          scopeKey,
           key: fetchKey,
           run: data,
           serverStaleNotice: "",
           error: "",
         });
+        setSelectedIds((prev) => pruneShortlistSelection(prev, data?.results));
       })
       .catch((error) => {
         if (cancelled) return;
         const classified = classifyLatestRunError(error);
         if (classified.kind === "no_run") {
           setLatestState({
+            scopeKey,
             key: fetchKey,
             run: null,
             serverStaleNotice: "",
             error: "",
           });
+          setSelectedIds(new Set());
           return;
         }
         if (classified.kind === "stale") {
           setLatestState({
+            scopeKey,
             key: fetchKey,
             run: null,
             serverStaleNotice: classified.staleNotice,
             error: "",
           });
+          setSelectedIds(new Set());
           return;
         }
         setLatestState({
+          scopeKey,
           key: fetchKey,
           run: null,
           serverStaleNotice: "",
@@ -121,7 +132,7 @@ export default function JobScreeningSection({
     return () => {
       cancelled = true;
     };
-  }, [activeOrganizationId, job?.id, fetchKey]);
+  }, [activeOrganizationId, job?.id, scopeKey, fetchKey]);
 
   const eligibleResumes = useMemo(() => getEligibleResumes(resumes), [resumes]);
 
@@ -173,6 +184,7 @@ export default function JobScreeningSection({
       }
 
       setLatestState({
+        scopeKey,
         key: fetchKey,
         run: createdRun,
         serverStaleNotice: "",
@@ -195,7 +207,7 @@ export default function JobScreeningSection({
       runningRef.current = false;
       setRunning(false);
     }
-  }, [writable, eligibleResumes.length, job.id, fetchKey]);
+  }, [writable, eligibleResumes.length, job.id, scopeKey, fetchKey]);
 
   const handleToggleSelect = useCallback((resumeId) => {
     setSelectedIds((prev) => toggleShortlistSelection(prev, resumeId));
@@ -235,6 +247,7 @@ export default function JobScreeningSection({
         hasExistingRun={Boolean(run)}
         staleness={staleness}
         running={running}
+        syncing={syncingLatest}
         runError={runError}
         runSuccessNotice={runSuccessNotice}
         activeMethod={run?.method || SUPPORTED_SCORING_METHOD}

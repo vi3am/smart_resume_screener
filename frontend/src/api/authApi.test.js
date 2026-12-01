@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  changePassword,
+  confirmPasswordReset,
+  deleteAccount,
   disableTwoFactor,
+  requestDeleteAccountOtp,
   requestDisableTwoFactor,
+  requestPasswordReset,
+  updateUserProfile,
   verifyEnableTwoFactor,
+  verifyPasswordResetOtp,
 } from "./authApi.js";
 import apiClient from "./client.js";
 import { clearAccessToken, setAccessToken } from "./tokenStore.js";
@@ -120,4 +127,102 @@ test("401 on verifyEnableTwoFactor or disableTwoFactor through apiClient does no
     apiClient.defaults.adapter = originalAdapter;
     clearAccessToken();
   }
+});
+
+test("profile update, password reset/change, and deleteAccount configure skipOrgHeader and skipAuthRefresh safely", async () => {
+  const calls = [];
+  const mockClient = {
+    async patch(url, body, config) {
+      calls.push({ method: "PATCH", url, body, config });
+      return { data: { id: 1, full_name: body.full_name } };
+    },
+    async post(url, body, config) {
+      calls.push({ method: "POST", url, body, config });
+      return { data: { ok: true } };
+    },
+    async delete(url, config) {
+      calls.push({ method: "DELETE", url, config });
+      return { data: { deleted: true } };
+    },
+  };
+  let ensureCount = 0;
+  const ensureFreshToken = async () => {
+    ensureCount += 1;
+  };
+
+  await updateUserProfile({ full_name: "Alice" }, { client: mockClient });
+  await changePassword(
+    { current_password: "OldPassword1!", new_password: "NewPassword1!" },
+    { client: mockClient, ensureFreshToken },
+  );
+  await requestPasswordReset({ email: "user@example.com" }, { client: mockClient });
+  await verifyPasswordResetOtp({ email: "user@example.com", code: "123456" }, { client: mockClient });
+  await confirmPasswordReset(
+    { reset_token: "rt-123", new_password: "NewPassword1!" },
+    { client: mockClient },
+  );
+  await confirmPasswordReset(
+    { email: "user@example.com", code: "123456", new_password: "NewPassword1!" },
+    { client: mockClient },
+  );
+  await requestDeleteAccountOtp({ client: mockClient });
+  await deleteAccount(
+    { password: "MyPassword123!" },
+    { client: mockClient, ensureFreshToken },
+  );
+
+  assert.equal(ensureCount, 2);
+  assert.deepEqual(calls, [
+    {
+      method: "PATCH",
+      url: "/auth/me",
+      body: { full_name: "Alice" },
+      config: { skipOrgHeader: true },
+    },
+    {
+      method: "POST",
+      url: "/auth/password/change",
+      body: { current_password: "OldPassword1!", new_password: "NewPassword1!" },
+      config: { skipOrgHeader: true, skipAuthRefresh: true },
+    },
+    {
+      method: "POST",
+      url: "/auth/password/forgot",
+      body: { email: "user@example.com" },
+      config: { skipOrgHeader: true, skipAuthRefresh: true },
+    },
+    {
+      method: "POST",
+      url: "/auth/password/verify-otp",
+      body: { email: "user@example.com", code: "123456" },
+      config: { skipOrgHeader: true, skipAuthRefresh: true },
+    },
+    {
+      method: "POST",
+      url: "/auth/password/reset",
+      body: { reset_token: "rt-123", new_password: "NewPassword1!" },
+      config: { skipOrgHeader: true, skipAuthRefresh: true },
+    },
+    {
+      method: "POST",
+      url: "/auth/password/reset",
+      body: { email: "user@example.com", code: "123456", new_password: "NewPassword1!" },
+      config: { skipOrgHeader: true, skipAuthRefresh: true },
+    },
+    {
+      method: "POST",
+      url: "/auth/account/delete/request",
+      body: {},
+      config: { skipOrgHeader: true },
+    },
+    {
+      method: "DELETE",
+      url: "/auth/me",
+      config: {
+        data: { password: "MyPassword123!" },
+        skipOrgHeader: true,
+        skipAuthRefresh: true,
+      },
+    },
+  ]);
 });

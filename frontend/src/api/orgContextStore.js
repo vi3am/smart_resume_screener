@@ -52,6 +52,7 @@ export function isGlobalApiPath(rawUrl) {
   if (path === "/organizations" || path === "/organizations/") return true;
   if (path.startsWith("/organizations/invitations")) return true;
   if (/^\/organizations\/\d+\/(suspend|reactivate|status|recover-ownership)\/?$/.test(path)) return true;
+  if (/^\/organizations\/\d+\/admin(?:\/.*)?$/.test(path)) return true;
 
   return false;
 }

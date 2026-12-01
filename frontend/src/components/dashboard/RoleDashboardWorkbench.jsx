@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FiArrowRight } from "react-icons/fi";
+import { LuArrowRight } from "react-icons/lu";
 import { formatJobDate } from "../../utils/jobDomain.js";
 import { formatOrganizationDate } from "../../utils/organizationDomain.js";
 import { normalizeRoleKey } from "../../utils/roleExperience.js";
@@ -23,7 +23,7 @@ function OwnerTeamCard({ members = [], invitations = [], teamReady = false }) {
   return (
     <section
       aria-label="Team and invitations"
-      className="surface-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-4"
+      className="surface-card rounded-[16px] p-4 sm:p-5 flex flex-col justify-start gap-3.5"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -39,14 +39,14 @@ function OwnerTeamCard({ members = [], invitations = [], teamReady = false }) {
           className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink transition-colors shrink-0"
         >
           <span>Manage</span>
-          <FiArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
 
       <RoleBreakdownBars members={members} loading={!teamReady} />
 
       {teamReady && pendingInvites.length > 0 && (
-        <div className="pt-3 border-t border-line space-y-2">
+        <div className="mt-auto pt-2.5 border-t border-line space-y-1.5">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             Pending invites
           </p>
@@ -54,7 +54,7 @@ function OwnerTeamCard({ members = [], invitations = [], teamReady = false }) {
             {pendingInvites.slice(0, 2).map((inv) => (
               <li
                 key={inv.id}
-                className="flex items-center justify-between gap-2 text-xs rounded-xl bg-surface-subtle/60 px-2.5 py-1.5"
+                className="flex items-center justify-between gap-2 text-xs rounded-[10px] bg-[#f7f7f5] px-2.5 py-1.5"
               >
                 <span className="truncate font-medium text-ink">{inv.email}</span>
                 <RoleBadge role={inv.role} size="xs" showIcon={false} />
@@ -87,7 +87,7 @@ export default function RoleDashboardWorkbench({
   if (roleKey === "owner") {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 flex flex-col [&>*]:flex-1">
+        <div className="lg:col-span-8 flex flex-col [&>*]:flex-1">
           <JobSkillsBarChart
             jobs={safeJobs}
             title="Skill coverage"
@@ -95,7 +95,7 @@ export default function RoleDashboardWorkbench({
             actionLabel="All jobs"
           />
         </div>
-        <div className="lg:col-span-5 flex flex-col [&>*]:flex-1">
+        <div className="lg:col-span-4 flex flex-col [&>*]:flex-1">
           <OwnerTeamCard
             members={members}
             invitations={pendingInvites}
@@ -118,7 +118,7 @@ export default function RoleDashboardWorkbench({
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 flex flex-col [&>*]:flex-1">
+        <div className="lg:col-span-8 flex flex-col [&>*]:flex-1">
           <PipelineDonutChart
             jobs={safeJobs}
             title="Pipeline status"
@@ -126,7 +126,7 @@ export default function RoleDashboardWorkbench({
             actionLabel="All jobs"
           />
         </div>
-        <div className="lg:col-span-5 flex flex-col [&>*]:flex-1">
+        <div className="lg:col-span-4 flex flex-col [&>*]:flex-1">
           <CompactListCard
             title="Pending invitations"
             count={teamReady ? pendingInvites.length : null}
@@ -156,7 +156,7 @@ export default function RoleDashboardWorkbench({
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 flex flex-col [&>*]:flex-1">
+        <div className="lg:col-span-8 flex flex-col [&>*]:flex-1">
           <JobSkillsBarChart
             jobs={activeJobs.length > 0 ? activeJobs : safeJobs}
             title="Active roles"
@@ -164,7 +164,7 @@ export default function RoleDashboardWorkbench({
             actionLabel="All jobs"
           />
         </div>
-        <div className="lg:col-span-5 flex flex-col [&>*]:flex-1">
+        <div className="lg:col-span-4 flex flex-col [&>*]:flex-1">
           <CompactListCard
             title="Screening queue"
             count={activeJobs.length}
@@ -192,7 +192,7 @@ export default function RoleDashboardWorkbench({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-      <div className="lg:col-span-7 flex flex-col [&>*]:flex-1">
+      <div className="lg:col-span-8 flex flex-col [&>*]:flex-1">
         <PipelineDonutChart
           jobs={safeJobs}
           title="Open roles"
@@ -200,7 +200,7 @@ export default function RoleDashboardWorkbench({
           actionLabel="All jobs"
         />
       </div>
-      <div className="lg:col-span-5 flex flex-col [&>*]:flex-1">
+      <div className="lg:col-span-4 flex flex-col [&>*]:flex-1">
         <CompactListCard
           title="Ready to review"
           count={activeJobs.length}

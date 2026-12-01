@@ -9,7 +9,7 @@ from app.services import resume_uploads
 from app.services.resume_processing import process_resume
 from app.services import scoring_runs as scoring_runs_service
 from main import app
-from tests.org_helpers import provision_owner_organization
+from tests.org_helpers import add_member, provision_owner_organization, register_org_owner, unique_email
 
 client = TestClient(app)
 
@@ -116,6 +116,43 @@ def test_job_title_and_description_cannot_be_blank():
     ):
         response = client.post("/jobs/", json=payload, headers=headers)
         assert response.status_code == 422
+
+
+def test_job_extract_skills_endpoint_and_rbac():
+    _, _, org_id, owner_headers = register_org_owner(unique_email("job_extract_owner"))
+    _, _, _, viewer_headers = add_member(org_id, unique_email("job_extract_viewer"), "viewer")
+
+    extracted = client.post(
+        "/jobs/extract-skills",
+        json={
+            "title": "Senior Backend Engineer (Python)",
+            "description": "Build REST API services using FastAPI, PostgreSQL, and Docker.",
+        },
+        headers=owner_headers,
+    )
+    assert extracted.status_code == 200, extracted.text
+    assert extracted.json()["skills"] == ["Python", "REST API", "PostgreSQL", "Docker", "FastAPI"]
+
+    empty = client.post(
+        "/jobs/extract-skills",
+        json={"title": "   ", "description": ""},
+        headers=owner_headers,
+    )
+    assert empty.status_code == 200
+    assert empty.json() == {"skills": []}
+
+    forbidden = client.post(
+        "/jobs/extract-skills",
+        json={"title": "Backend", "description": "Python and SQL"},
+        headers=viewer_headers,
+    )
+    assert forbidden.status_code == 403
+
+    unauthenticated = client.post(
+        "/jobs/extract-skills",
+        json={"title": "Backend", "description": "Python and SQL"},
+    )
+    assert unauthenticated.status_code == 401
 
 
 def test_resume_routes_upload_reparse_and_ranking(monkeypatch):

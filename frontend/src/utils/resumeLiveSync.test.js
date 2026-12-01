@@ -104,3 +104,38 @@ test("resolveTrackedUpload merges live resume and batch snapshots through lifecy
   assert.equal(liveBatchDone.isActive, false);
   assert.deepEqual(liveBatchDone.progress, { settled: 2, effectiveTotal: 2, percent: 100 });
 });
+
+test("resolveTrackedUpload clears deleted single uploads and marks deleted batch items", () => {
+  const singleUpload = {
+    type: "single",
+    resume: { id: 42, filename: "alice.pdf", status: "done" },
+  };
+  assert.equal(
+    resolveTrackedUpload(singleUpload, [], [], new Set([42])),
+    null,
+  );
+  assert.equal(
+    resolveTrackedUpload(singleUpload, [], [], new Set([99]))?.resume?.id,
+    42,
+  );
+
+  const batchUpload = {
+    type: "batch",
+    batch: {
+      batch_id: "batch-100",
+      status: "done",
+      total: 2,
+      queued: 0,
+      processing: 0,
+      done: 2,
+      failed: 0,
+      results: [
+        { item_id: 1, filename: "a.pdf", status: "done", resume_id: 101 },
+        { item_id: 2, filename: "b.pdf", status: "done", resume_id: 102 },
+      ],
+    },
+  };
+  const trackedBatch = resolveTrackedUpload(batchUpload, [], [], new Set([101]));
+  assert.equal(trackedBatch.batch.results[0].deleted, true);
+  assert.equal(trackedBatch.batch.results[1].deleted, undefined);
+});

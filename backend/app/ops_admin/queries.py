@@ -188,6 +188,7 @@ def list_users_overview(
         User.is_platform_admin,
         User.two_factor_enabled,
         User.email_verified_at,
+        User.deleted_at,
         User.created_at,
     )
     cleaned_q = q.strip().lower()
@@ -238,6 +239,7 @@ def list_users_overview(
             "is_platform_admin": row.is_platform_admin,
             "two_factor_enabled": row.two_factor_enabled,
             "email_verified_at": row.email_verified_at,
+            "deleted_at": row.deleted_at,
             "created_at": row.created_at,
             "active_sessions": int(session_counts.get(row.id, 0)),
             "oauth_providers": sorted(oauth_by_user.get(row.id, [])),

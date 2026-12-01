@@ -78,6 +78,7 @@ export default function JobResumesTable({
   resumes = [],
   loading = false,
   refreshing = false,
+  deletingResumeId = null,
   liveSyncActive = false,
   liveSyncError = "",
   liveSyncPaused = false,
@@ -263,12 +264,17 @@ export default function JobResumesTable({
                   const statusMeta = getResumeStatusMeta(resume.status);
                   const permissions = getResumeActionPermissions(resume, orgContext);
                   const inFlight = resume.status === "queued" || resume.status === "processing";
+                  const isDeleting = deletingResumeId === resume.id;
 
                   return (
                     <tr
                       key={resume.id}
                       className={`hover:bg-surface-hover transition-colors align-top ${
-                        inFlight ? "bg-surface-subtle/35" : ""
+                        isDeleting
+                          ? "opacity-60"
+                          : inFlight
+                            ? "bg-surface-subtle/35"
+                            : ""
                       }`}
                     >
                       <td>
@@ -291,7 +297,11 @@ export default function JobResumesTable({
                         <CandidateCell resume={resume} parsed={parsed} />
                       </td>
                       <td>
-                        {inFlight ? (
+                        {isDeleting ? (
+                          <Badge variant="danger" icon={FiLoader} iconClassName="animate-spin">
+                            Deleting...
+                          </Badge>
+                        ) : inFlight ? (
                           <Badge variant={statusMeta.variant} icon={FiLoader} iconClassName="animate-spin">
                             {statusMeta.label}
                           </Badge>
@@ -347,11 +357,14 @@ export default function JobResumesTable({
               const statusMeta = getResumeStatusMeta(resume.status);
               const permissions = getResumeActionPermissions(resume, orgContext);
               const inFlight = resume.status === "queued" || resume.status === "processing";
+              const isDeleting = deletingResumeId === resume.id;
 
               return (
                 <li
                   key={resume.id}
-                  className={`p-4 space-y-3 ${inFlight ? "bg-surface-subtle/35" : ""}`}
+                  className={`p-4 space-y-3 ${
+                    isDeleting ? "opacity-60" : inFlight ? "bg-surface-subtle/35" : ""
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1 space-y-1">
@@ -366,7 +379,16 @@ export default function JobResumesTable({
                         <CandidateCell resume={resume} parsed={parsed} />
                       </div>
                     </div>
-                    {inFlight ? (
+                    {isDeleting ? (
+                      <Badge
+                        variant="danger"
+                        icon={FiLoader}
+                        iconClassName="animate-spin"
+                        className="shrink-0"
+                      >
+                        Deleting...
+                      </Badge>
+                    ) : inFlight ? (
                       <Badge
                         variant={statusMeta.variant}
                         icon={FiLoader}

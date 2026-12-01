@@ -1,18 +1,18 @@
 import {
-  FiAward,
-  FiBriefcase,
-  FiCompass,
-  FiEye,
-  FiShield,
-} from "react-icons/fi";
+  LuCompass,
+  LuCrown,
+  LuEye,
+  LuShieldCheck,
+  LuUserCheck,
+} from "react-icons/lu";
 import { getRoleProfile } from "../../utils/roleExperience.js";
 
 const ICON_MAP = {
-  award: FiAward,
-  shield: FiShield,
-  briefcase: FiBriefcase,
-  eye: FiEye,
-  compass: FiCompass,
+  award: LuCrown,
+  shield: LuShieldCheck,
+  briefcase: LuUserCheck,
+  eye: LuEye,
+  compass: LuCompass,
 };
 
 const SIZE_CLASSES = {
@@ -30,14 +30,14 @@ export default function RoleBadge({
   className = "",
 }) {
   const profile = getRoleProfile(role);
-  const Icon = ICON_MAP[profile.iconName] ?? FiCompass;
+  const Icon = ICON_MAP[profile.iconName] ?? LuCompass;
   const sizeClass = SIZE_CLASSES[size] ?? SIZE_CLASSES.sm;
   const paletteClass = soft ? profile.softPillClass : profile.pillClass;
 
   return (
     <span
       className={[
-        "inline-flex items-center rounded-full border font-semibold whitespace-nowrap",
+        "inline-flex items-center rounded-full border font-medium whitespace-nowrap",
         sizeClass,
         paletteClass,
         className,

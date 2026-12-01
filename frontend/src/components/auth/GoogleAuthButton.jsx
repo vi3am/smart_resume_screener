@@ -216,7 +216,7 @@ export default function GoogleAuthButton({
         loading={launchingPopup}
         loadingLabel="Connecting to Google..."
         onClick={handleGoogleClick}
-        className="w-full"
+        className="w-full min-h-11 rounded-full! border-[#e2e2dc]! bg-white! hover:bg-[#f7f7f5]! text-[#111111]! font-medium text-[13.5px] shadow-none!"
       >
         <GoogleGlyph />
         <span>{label}</span>

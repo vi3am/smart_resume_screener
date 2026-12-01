@@ -167,6 +167,45 @@ export function canLeaveOrganization(orgContext) {
   return actorRole !== null && LEAVE_ALLOWED_ROLES.has(actorRole);
 }
 
+export function canUpdateOrganization(orgContext) {
+  return resolveActorRole(orgContext) === "owner";
+}
+
+export function canDeleteOrganization(orgContext) {
+  return resolveActorRole(orgContext) === "owner";
+}
+
+export function validateOrganizationName(rawName, currentName = "") {
+  const value = typeof rawName === "string" ? rawName.trim() : "";
+  if (!value) {
+    return {
+      valid: false,
+      value: "",
+      error: "Enter an organization name.",
+    };
+  }
+  if (value.length > 160) {
+    return {
+      valid: false,
+      value,
+      error: "Organization name must be 160 characters or fewer.",
+    };
+  }
+  const existing = typeof currentName === "string" ? currentName.trim() : "";
+  if (existing && value === existing) {
+    return {
+      valid: false,
+      value,
+      error: "Enter a different organization name.",
+    };
+  }
+  return {
+    valid: true,
+    value,
+    error: "",
+  };
+}
+
 export function validateInviteForm(values, orgContext) {
   const input = values ?? {};
   const allowedRoles = getInvitableRoles(orgContext);

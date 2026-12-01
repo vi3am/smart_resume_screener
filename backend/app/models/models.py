@@ -19,6 +19,7 @@ class User(Base):
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
     two_factor_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     job_postings = relationship("JobPosting", back_populates="recruiter")
@@ -124,7 +125,7 @@ class OrganizationOwnershipRecovery(Base):
 
     id = Column(Integer, primary_key=True)
     organization_id = Column(
-        Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
+        Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )
     previous_owner_user_id = Column(
         Integer, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -156,7 +157,7 @@ class OrganizationRequest(Base):
     review_note = Column(Text, nullable=True)
     cancelled_at = Column(DateTime(timezone=True), nullable=True)
     organization_id = Column(
-        Integer, ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True
+        Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -169,7 +170,7 @@ class OrganizationRequest(Base):
             "(status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL "
             "AND cancelled_at IS NULL AND organization_id IS NULL) "
             "OR (status = 'approved' AND reviewed_by IS NOT NULL AND reviewed_by <> requested_by "
-            "AND reviewed_at IS NOT NULL AND cancelled_at IS NULL AND organization_id IS NOT NULL) "
+            "AND reviewed_at IS NOT NULL AND cancelled_at IS NULL) "
             "OR (status = 'rejected' AND reviewed_by IS NOT NULL AND reviewed_by <> requested_by "
             "AND reviewed_at IS NOT NULL AND cancelled_at IS NULL AND organization_id IS NULL) "
             "OR (status = 'cancelled' AND reviewed_by IS NULL AND reviewed_at IS NULL "

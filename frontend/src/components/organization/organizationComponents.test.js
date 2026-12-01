@@ -12,6 +12,9 @@ let InviteMemberDialog;
 let ChangeRoleDialog;
 let TransferOwnershipDialog;
 let MembershipLifecycleSection;
+let OrganizationSettingsSection;
+let DeleteOrganizationDialog;
+let DeleteAccountDialog;
 let ConfirmDialog;
 
 function makeCtx(role, extra = {}) {
@@ -92,6 +95,9 @@ before(async () => {
     changeRoleMod,
     transferMod,
     lifecycleMod,
+    settingsMod,
+    deleteDialogMod,
+    deleteAccountMod,
     confirmMod,
   ] = await Promise.all([
     viteServer.ssrLoadModule("/src/components/organization/MembersPanel.jsx"),
@@ -100,6 +106,9 @@ before(async () => {
     viteServer.ssrLoadModule("/src/components/organization/ChangeRoleDialog.jsx"),
     viteServer.ssrLoadModule("/src/components/organization/TransferOwnershipDialog.jsx"),
     viteServer.ssrLoadModule("/src/components/organization/MembershipLifecycleSection.jsx"),
+    viteServer.ssrLoadModule("/src/components/organization/OrganizationSettingsSection.jsx"),
+    viteServer.ssrLoadModule("/src/components/organization/DeleteOrganizationDialog.jsx"),
+    viteServer.ssrLoadModule("/src/components/auth/DeleteAccountDialog.jsx"),
     viteServer.ssrLoadModule("/src/components/ui/ConfirmDialog.jsx"),
   ]);
 
@@ -109,6 +118,9 @@ before(async () => {
   ChangeRoleDialog = changeRoleMod.default;
   TransferOwnershipDialog = transferMod.default;
   MembershipLifecycleSection = lifecycleMod.default;
+  OrganizationSettingsSection = settingsMod.default;
+  DeleteOrganizationDialog = deleteDialogMod.default;
+  DeleteAccountDialog = deleteAccountMod.default;
   ConfirmDialog = confirmMod.default;
 });
 
@@ -416,6 +428,7 @@ test("MembershipLifecycleSection and ConfirmDialog enforce owner leave block and
   );
   assert.match(ownerSectionHtml, /Transfer ownership/);
   assert.match(ownerSectionHtml, /Transfer ownership before leaving|Transfer ownership first/);
+  assert.match(ownerSectionHtml, /Delete organization/);
   assert.doesNotMatch(ownerSectionHtml, />Leave organization<\/button>/);
 
   const memberSectionHtml = renderToStaticMarkup(
@@ -426,6 +439,7 @@ test("MembershipLifecycleSection and ConfirmDialog enforce owner leave block and
     }),
   );
   assert.doesNotMatch(memberSectionHtml, /Transfer Owner privileges/);
+  assert.doesNotMatch(memberSectionHtml, /Delete organization/);
   assert.match(memberSectionHtml, /Leave organization/);
 
   const confirmLeaveHtml = renderToStaticMarkup(
@@ -439,4 +453,69 @@ test("MembershipLifecycleSection and ConfirmDialog enforce owner leave block and
   );
   assert.match(confirmLeaveHtml, /Leave Acme Talent\?/);
   assert.match(confirmLeaveHtml, /Transfer organization ownership before leaving the organization/);
+});
+
+test("OrganizationSettingsSection and DeleteOrganizationDialog render owner controls and confirmation prompt", () => {
+  const collapsedHtml = renderToStaticMarkup(
+    React.createElement(OrganizationSettingsSection, {
+      organizationName: "Acme Talent",
+      orgContext: makeCtx("owner"),
+    }),
+  );
+  assert.match(collapsedHtml, /Organization details/);
+  assert.match(collapsedHtml, /Acme Talent/);
+  assert.match(collapsedHtml, /Rename/);
+  assert.doesNotMatch(collapsedHtml, /<input/);
+  assert.doesNotMatch(collapsedHtml, /Owner action/);
+
+  const editingHtml = renderToStaticMarkup(
+    React.createElement(OrganizationSettingsSection, {
+      organizationName: "Acme Talent",
+      orgContext: makeCtx("owner"),
+      defaultEditing: true,
+    }),
+  );
+  assert.match(editingHtml, /Organization details/);
+  assert.match(editingHtml, /value="Acme Talent"/);
+  assert.match(editingHtml, /11 \/ 160/);
+  assert.match(editingHtml, /Cancel/);
+  assert.match(editingHtml, /Save name/);
+  assert.match(editingHtml, /disabled=""/);
+
+  const deleteDialogHtml = renderToStaticMarkup(
+    React.createElement(DeleteOrganizationDialog, {
+      open: true,
+      organizationName: "Acme Talent",
+      serverError: "Confirmation name does not match the organization name",
+    }),
+  );
+  assert.match(deleteDialogHtml, /Delete Acme Talent\?/);
+  assert.match(deleteDialogHtml, /Type &quot;Acme Talent&quot; to confirm/);
+  assert.match(deleteDialogHtml, /Confirmation name does not match the organization name/);
+  assert.match(deleteDialogHtml, /disabled=""/);
+});
+
+test("DeleteAccountDialog renders warning popup and password or OTP confirmation modes", () => {
+  const pwHtml = renderToStaticMarkup(
+    React.createElement(DeleteAccountDialog, {
+      open: true,
+      email: "user@acme.test",
+      hasPassword: true,
+      serverError: "Invalid password",
+    }),
+  );
+  assert.match(pwHtml, /Delete your account\?/);
+  assert.match(pwHtml, /Warning: This action cannot be undone/);
+  assert.match(pwHtml, /Confirm your password/);
+  assert.match(pwHtml, /Invalid password/);
+  assert.match(pwHtml, /disabled=""/);
+
+  const otpHtml = renderToStaticMarkup(
+    React.createElement(DeleteAccountDialog, {
+      open: true,
+      email: "oauth@acme.test",
+      hasPassword: false,
+    }),
+  );
+  assert.match(otpHtml, /Send verification code/);
 });

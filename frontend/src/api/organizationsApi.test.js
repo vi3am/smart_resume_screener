@@ -3,12 +3,14 @@ import test from "node:test";
 import { resolveOrganizationHeader } from "./orgContextStore.js";
 import {
   createOrganizationInvitation,
+  deleteOrganization,
   leaveOrganization,
   listOrganizationInvitations,
   listOrganizationMembers,
   removeOrganizationMember,
   revokeOrganizationInvitation,
   transferOrganizationOwnership,
+  updateOrganization,
   updateOrganizationMemberRole,
 } from "./organizationsApi.js";
 
@@ -261,4 +263,38 @@ test("propagates backend HTTP errors without swallowing response details", async
     () => createOrganizationInvitation(7, { email: "a@b.com", role: "admin" }, client),
     (err) => err === forbiddenError,
   );
+});
+
+test("updateOrganization sends PATCH /organizations/{id} with trimmed name and deleteOrganization sends DELETE with confirm_name", async () => {
+  const { client, calls } = createMockClient({
+    patch: async () => ({
+      data: { id: 7, name: "Renamed Acme", role: "owner", created_at: "2026-11-01T10:00:00Z" },
+    }),
+    delete: async () => ({
+      data: { id: 7, name: "Renamed Acme", deleted: true },
+    }),
+  });
+
+  const updated = await updateOrganization(7, { name: "  Renamed Acme  " }, client);
+  assert.equal(updated.name, "Renamed Acme");
+  assert.equal(calls[0].method, "PATCH");
+  assert.equal(calls[0].url, "/organizations/7");
+  assert.deepEqual(calls[0].body, { name: "Renamed Acme" });
+
+  const deleted = await deleteOrganization(7, { confirmName: "  Renamed Acme  " }, client);
+  assert.equal(deleted.deleted, true);
+  assert.equal(calls[1].method, "DELETE");
+  assert.equal(calls[1].url, "/organizations/7");
+  assert.deepEqual(calls[1].config, { data: { confirm_name: "Renamed Acme" } });
+
+  for (const badName of ["", "   ", "A".repeat(161), null]) {
+    await assert.rejects(
+      () => updateOrganization(7, { name: badName }, client),
+      /Invalid organization name/i,
+    );
+    await assert.rejects(
+      () => deleteOrganization(7, { confirmName: badName }, client),
+      /Invalid confirmation name/i,
+    );
+  }
 });

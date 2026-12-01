@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier, Lock
 
+import pytest
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import event
@@ -19,6 +20,16 @@ from tests.org_helpers import provision_owner_organization
 client = TestClient(app)
 PASSWORD = "Test-Pass-123!"
 CV_TEXT = "Alex Example knows Python well and has experience building services. " * 3
+
+
+@pytest.fixture(autouse=True)
+def _isolate_upload_dir(monkeypatch, tmp_path):
+    from app.routers import resumes as resume_routes
+    from app.services import resume_processing, resume_uploads
+
+    monkeypatch.setattr(resume_routes, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(resume_uploads, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(resume_processing, "UPLOAD_DIR", tmp_path)
 
 
 def make_job():
@@ -278,6 +289,7 @@ def test_queue_outage_is_reported_as_per_file_failure(monkeypatch):
 
     from app.services import resume_uploads
 
+    monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(resume_uploads, "enqueue_resume_item", fail_enqueue)
     job, headers = make_job()
     response = client.post(

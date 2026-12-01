@@ -505,11 +505,11 @@ def test_platform_admin_recovers_ownership_when_owner_inactive_and_records_audit
     finally:
         db.close()
 
-    # Audit FK uses ON DELETE RESTRICT
+    # Audit FK uses ON DELETE CASCADE so deleted organizations remove recovery audit rows
     fks = inspect(engine).get_foreign_keys("organization_ownership_recoveries")
     org_fk = next(fk for fk in fks if fk["constrained_columns"] == ["organization_id"])
     assert org_fk["referred_table"] == "organizations"
-    assert org_fk.get("options", {}).get("ondelete") == "RESTRICT"
+    assert org_fk.get("options", {}).get("ondelete") == "CASCADE"
 
 
 # ---------------------------------------------------------------------------

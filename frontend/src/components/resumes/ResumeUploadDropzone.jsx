@@ -43,6 +43,7 @@ export default function ResumeUploadDropzone({
   jobId,
   existingResumes = [],
   batches = [],
+  deletedResumeIds = null,
   liveSyncActive = false,
   disabled = false,
   onUploaded,
@@ -65,8 +66,8 @@ export default function ResumeUploadDropzone({
   );
 
   const trackedUpload = useMemo(
-    () => resolveTrackedUpload(uploadResult, existingResumes, batches),
-    [uploadResult, existingResumes, batches],
+    () => resolveTrackedUpload(uploadResult, existingResumes, batches, deletedResumeIds),
+    [uploadResult, existingResumes, batches, deletedResumeIds],
   );
 
   function addFiles(incomingFileList) {
@@ -697,24 +698,30 @@ export default function ResumeUploadDropzone({
                           )}
                         </div>
                         <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
-                          {item.status === "done" && item.resume_id != null && onInspectResume && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => onInspectResume(item.resume_id)}
-                            >
-                              <FiEye className="h-3.5 w-3.5" aria-hidden="true" />
-                              View
-                            </Button>
+                          {item.deleted ? (
+                            <Badge variant="neutral">Deleted</Badge>
+                          ) : (
+                            <>
+                              {item.status === "done" && item.resume_id != null && onInspectResume && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => onInspectResume(item.resume_id)}
+                                >
+                                  <FiEye className="h-3.5 w-3.5" aria-hidden="true" />
+                                  View
+                                </Button>
+                              )}
+                              <Badge
+                                variant={meta.variant}
+                                icon={itemInFlight ? FiLoader : undefined}
+                                iconClassName={itemInFlight ? "animate-spin" : ""}
+                              >
+                                {meta.label}
+                              </Badge>
+                            </>
                           )}
-                          <Badge
-                            variant={meta.variant}
-                            icon={itemInFlight ? FiLoader : undefined}
-                            iconClassName={itemInFlight ? "animate-spin" : ""}
-                          >
-                            {meta.label}
-                          </Badge>
                         </div>
                       </li>
                     );

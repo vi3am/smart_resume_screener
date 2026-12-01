@@ -137,6 +137,19 @@ def test_auth_cookie_attributes_password_boundaries_and_token_edge_cases(monkeyp
     assert "path=/auth" in cookie_prod
     assert "; secure" in cookie_prod
 
+    # Explicit COOKIE_SECURE override works independently of DEBUG
+    monkeypatch.setattr(settings, "COOKIE_SECURE", False)
+    login_http_override = client.post("/auth/login", json={"email": email_72, "password": pw_72})
+    assert login_http_override.status_code == 200, login_http_override.text
+    assert "; secure" not in login_http_override.headers.get("set-cookie", "").lower()
+
+    monkeypatch.setattr(settings, "DEBUG", True)
+    monkeypatch.setattr(settings, "COOKIE_SECURE", True)
+    login_https_override = client.post("/auth/login", json={"email": email_72, "password": pw_72})
+    assert login_https_override.status_code == 200, login_https_override.text
+    assert "; secure" in login_https_override.headers.get("set-cookie", "").lower()
+    monkeypatch.setattr(settings, "COOKIE_SECURE", None)
+
     # Missing refresh cookie -> 401
     fresh_client = TestClient(app)
     assert fresh_client.post("/auth/refresh").status_code == 401

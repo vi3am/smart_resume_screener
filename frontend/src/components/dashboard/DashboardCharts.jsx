@@ -1,5 +1,12 @@
 import { Link } from "react-router-dom";
-import { FiArrowRight, FiBriefcase } from "react-icons/fi";
+import {
+  LuArrowRight,
+  LuBriefcaseBusiness,
+  LuCrown,
+  LuEye,
+  LuShieldCheck,
+  LuUserCheck,
+} from "react-icons/lu";
 import { formatJobEducationLabel } from "../../utils/jobDomain.js";
 import { summarizeMembersByRole } from "../../utils/roleExperience.js";
 import Badge from "../ui/Badge.jsx";
@@ -28,22 +35,22 @@ export function JobSkillsBarChart({
   return (
     <section
       aria-label={title}
-      className="surface-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-4"
+      className="surface-card rounded-[16px] p-4 sm:p-5 flex flex-col justify-between gap-3.5"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <h2 className="text-sm font-semibold text-ink truncate">{title}</h2>
           <div className="hidden sm:flex items-center gap-3 text-[11px] text-ink-muted ml-2">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#059669]" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[#111111]" aria-hidden="true" />
               Peak
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#111111]" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[#52524e]" aria-hidden="true" />
               Active
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#d4d7dd]" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[#d8d8d2]" aria-hidden="true" />
               Archived
             </span>
           </div>
@@ -55,28 +62,32 @@ export function JobSkillsBarChart({
             className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink transition-colors shrink-0"
           >
             <span>{actionLabel}</span>
-            <FiArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         )}
       </div>
 
       {sample.length === 0 ? (
-        <div className="h-44 rounded-2xl bg-surface-subtle/50 border border-dashed border-line flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
-          <FiBriefcase className="h-4 w-4" aria-hidden="true" />
+        <div className="h-40 rounded-2xl bg-[#f7f7f5] border border-dashed border-line flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
+          <LuBriefcaseBusiness className="h-4 w-4" aria-hidden="true" />
           <span>No job data yet</span>
         </div>
       ) : (
         <div className="relative pt-6">
           <div className="grid grid-cols-[24px_1fr] gap-2 items-end">
             {/* Y-axis ticks */}
-            <div className="h-36 flex flex-col justify-between text-[10px] font-mono text-ink-muted tabular-nums pb-1">
+            <div className="h-36 flex flex-col justify-between text-[10px] font-mono text-ink-muted tabular-nums pb-0.5">
               <span>{maxCount}</span>
               <span>{Math.round(maxCount / 2)}</span>
               <span>0</span>
             </div>
 
             {/* Bars + dotted guide grid */}
-            <div className="relative h-36 flex items-end justify-between gap-2 sm:gap-3 px-1">
+            <div
+              className={`relative h-36 flex items-end gap-2 sm:gap-3 px-1 ${
+                sample.length <= 4 ? "justify-around" : "justify-between"
+              }`}
+            >
               <div
                 className="pointer-events-none absolute inset-0 flex flex-col justify-between"
                 aria-hidden="true"
@@ -91,10 +102,10 @@ export function JobSkillsBarChart({
                 const heightPct = count === 0 ? 8 : Math.max(14, Math.round((count / maxCount) * 100));
                 const isPeak = idx === peakIndex && count > 0;
                 const barColor = job.is_archived
-                  ? "bg-[#d4d7dd]"
+                  ? "bg-[#d8d8d2]"
                   : isPeak
-                    ? "bg-[#059669]"
-                    : "bg-[#111111]";
+                    ? "bg-[#111111]"
+                    : "bg-[#52524e] group-hover:bg-[#111111]";
 
                 return (
                   <Link
@@ -102,22 +113,19 @@ export function JobSkillsBarChart({
                     to={`/jobs/${job.id}`}
                     title={`${job.title}: ${count} ${count === 1 ? "skill" : "skills"}`}
                     aria-label={`${job.title}: ${count} ${count === 1 ? "required skill" : "required skills"}`}
-                    className="group relative z-10 flex-1 flex flex-col items-center justify-end h-full min-w-0"
+                    className="group relative z-10 flex-1 max-w-[72px] flex items-end justify-center h-full min-w-0 rounded-[10px] hover:bg-[#f7f7f5] transition-colors px-1"
                   >
                     {isPeak && (
-                      <div className="mb-1.5 flex flex-col items-center">
-                        <span className="rounded-full bg-[#111111] text-white px-2.5 py-0.5 text-[10px] font-semibold tabular-nums shadow-xs whitespace-nowrap">
+                      <div className="pointer-events-none absolute -top-6.5 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                        <span className="rounded-lg border border-[#e6e6e1] bg-white text-[#111111] px-2 py-0.5 text-[11px] font-semibold tabular-nums shadow-xs whitespace-nowrap">
                           {count}
                         </span>
-                        <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
                       </div>
                     )}
-                    <div className="w-full flex items-end justify-center flex-1 min-h-0">
-                      <span
-                        className={`w-2.5 sm:w-3 rounded-full transition-all duration-200 group-hover:opacity-80 ${barColor}`}
-                        style={{ height: `${heightPct}%` }}
-                      />
-                    </div>
+                    <span
+                      className={`w-4 sm:w-5 rounded-t-md transition-all duration-200 ${barColor}`}
+                      style={{ height: `${heightPct}%` }}
+                    />
                   </Link>
                 );
               })}
@@ -127,11 +135,15 @@ export function JobSkillsBarChart({
           {/* X-axis job title labels */}
           <div className="grid grid-cols-[24px_1fr] gap-2 mt-2">
             <span aria-hidden="true" />
-            <div className="flex items-center justify-between gap-2 sm:gap-3 px-1">
+            <div
+              className={`flex items-center gap-2 sm:gap-3 px-1 ${
+                sample.length <= 4 ? "justify-around" : "justify-between"
+              }`}
+            >
               {sample.map((job) => (
                 <span
                   key={job.id}
-                  className="flex-1 text-center text-[10px] font-medium text-ink-muted truncate"
+                  className="flex-1 max-w-[72px] text-center text-[11px] font-medium text-ink-muted truncate"
                 >
                   {shortLabel(job.title, 8)}
                 </span>
@@ -173,7 +185,7 @@ export function PipelineDonutChart({
   return (
     <section
       aria-label={title}
-      className="surface-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-4"
+      className="surface-card rounded-[16px] p-4 sm:p-5 flex flex-col justify-between gap-3.5"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold text-ink truncate">{title}</h2>
@@ -183,7 +195,7 @@ export function PipelineDonutChart({
             className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink transition-colors shrink-0"
           >
             <span>{actionLabel}</span>
-            <FiArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         )}
       </div>
@@ -197,7 +209,7 @@ export function PipelineDonutChart({
                 cy="56"
                 r={radius}
                 fill="none"
-                stroke="#eef0f2"
+                stroke="#f0f0ec"
                 strokeWidth="13"
               />
               {activePct > 0 && (
@@ -206,7 +218,7 @@ export function PipelineDonutChart({
                   cy="56"
                   r={radius}
                   fill="none"
-                  stroke="#059669"
+                  stroke="#111111"
                   strokeWidth="13"
                   strokeLinecap="round"
                   strokeDasharray={`${activeStroke} ${circumference}`}
@@ -233,12 +245,12 @@ export function PipelineDonutChart({
             </li>
             <li className="flex items-center justify-between gap-4">
               <span className="inline-flex items-center gap-2 text-ink-secondary">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#e6e6e1]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#d8d8d2]" aria-hidden="true" />
                 Archived
               </span>
               <span className="font-semibold text-ink tabular-nums">{archivedCount}</span>
             </li>
-            <li className="flex items-center justify-between gap-4 pt-1 border-t border-line">
+            <li className="flex items-center justify-between gap-4 pt-1.5 border-t border-line">
               <span className="text-ink-muted">Total</span>
               <span className="font-semibold text-ink tabular-nums">{total}</span>
             </li>
@@ -246,7 +258,7 @@ export function PipelineDonutChart({
         </div>
 
         {topEducations.length > 0 && (
-          <div className="space-y-1.5 min-w-[140px]">
+          <div className="space-y-1.5 min-w-[145px] sm:border-l sm:border-[#ededeb] sm:pl-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Education
             </p>
@@ -254,7 +266,7 @@ export function PipelineDonutChart({
               {topEducations.map(([level, count]) => (
                 <div
                   key={level}
-                  className="inline-flex items-center justify-between gap-3 rounded-full bg-surface-subtle border border-line px-2.5 py-1 text-[11px]"
+                  className="inline-flex items-center justify-between gap-3 rounded-full bg-[#f7f7f5] border border-[#e6e6e1] px-2.5 py-1 text-[11px]"
                 >
                   <span className="text-ink-secondary truncate">
                     {formatJobEducationLabel(level)}
@@ -284,23 +296,27 @@ export function RoleBreakdownBars({ members = [], loading = false }) {
   const counts = summarizeMembersByRole(members);
   const maxVal = Math.max(1, counts.owner, counts.admin, counts.recruiter, counts.viewer);
   const rows = [
-    { key: "owner", label: "Owner", count: counts.owner, barClass: "bg-[#111111]" },
-    { key: "admin", label: "Admin", count: counts.admin, barClass: "bg-[#52524e]" },
-    { key: "recruiter", label: "Recruiter", count: counts.recruiter, barClass: "bg-[#059669]" },
-    { key: "viewer", label: "Viewer", count: counts.viewer, barClass: "bg-[#a3a39e]" },
+    { key: "owner", label: "Owner", icon: LuCrown, count: counts.owner, barClass: "bg-[#111111]" },
+    { key: "admin", label: "Admin", icon: LuShieldCheck, count: counts.admin, barClass: "bg-[#3a3a3a]" },
+    { key: "recruiter", label: "Recruiter", icon: LuUserCheck, count: counts.recruiter, barClass: "bg-[#6b6b6b]" },
+    { key: "viewer", label: "Viewer", icon: LuEye, count: counts.viewer, barClass: "bg-[#c4c4be]" },
   ];
 
   return (
     <ul className="space-y-2.5">
       {rows.map((row) => {
+        const Icon = row.icon;
         const widthPct = row.count === 0 ? 0 : Math.max(10, Math.round((row.count / maxVal) * 100));
         return (
           <li key={row.key} className="space-y-1">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-ink-secondary">{row.label}</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
+                <Icon className="h-3.5 w-3.5 text-[#6b6b6b]" aria-hidden="true" />
+                <span>{row.label}</span>
+              </span>
               <span className="font-semibold text-ink tabular-nums">{row.count}</span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#f2f2ee] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-[width] duration-300 ${row.barClass}`}
                 style={{ width: `${widthPct}%` }}
@@ -326,13 +342,13 @@ export function CompactListCard({
   return (
     <section
       aria-label={title}
-      className="surface-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-3.5"
+      className="surface-card rounded-[16px] p-4 sm:p-5 flex flex-col justify-start gap-3"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="text-sm font-semibold text-ink truncate">{title}</h2>
           {count !== null && (
-            <span className="rounded-full bg-surface-subtle border border-line px-2 py-0.5 text-[11px] font-semibold text-ink-secondary tabular-nums">
+            <span className="rounded-full bg-[#f2f2ee] border border-[#e6e6e1] px-2 py-0.5 text-[11px] font-semibold text-ink-secondary tabular-nums">
               {count}
             </span>
           )}
@@ -349,23 +365,23 @@ export function CompactListCard({
             className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink transition-colors shrink-0"
           >
             <span>{actionLabel}</span>
-            <FiArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <LuArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         )}
       </div>
 
       {loading ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {[0, 1, 2].map((idx) => (
-            <Skeleton key={idx} className="h-10 w-full rounded-xl" label={idx === 0 ? `Loading ${title}` : undefined} />
+            <Skeleton key={idx} className="h-9 w-full rounded-xl" label={idx === 0 ? `Loading ${title}` : undefined} />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl bg-surface-subtle/50 border border-dashed border-line py-7 px-4 text-center text-xs text-ink-muted">
+        <div className="rounded-xl bg-[#f7f7f5] border border-dashed border-line py-6 px-4 text-center text-xs text-ink-muted">
           {emptyTitle}
         </div>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="space-y-2">
           {items.map((item) => {
             const monogram =
               typeof item.monogram === "string" && item.monogram.trim()
@@ -373,10 +389,10 @@ export function CompactListCard({
                 : "•";
 
             const rowInner = (
-              <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className="h-9 w-9 rounded-full bg-[#f4f5f6] border border-line text-[#111111] font-display text-xs font-semibold flex items-center justify-center shrink-0"
+                    className="h-7.5 w-7.5 rounded-full bg-white border border-[#e6e6e1] text-[#111111] font-display text-xs font-semibold flex items-center justify-center shrink-0"
                     aria-hidden="true"
                   >
                     {monogram}
@@ -398,9 +414,9 @@ export function CompactListCard({
                     </Badge>
                   ) : null}
                   {item.ctaLabel && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#f4f5f6] text-[#111111] group-hover:bg-[#111111] group-hover:text-white px-3 py-1 text-[11px] font-medium transition-colors">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white border border-[#e6e6e1] text-[#111111] group-hover:bg-[#111111] group-hover:border-[#111111] group-hover:text-white px-2.5 py-1 text-[11px] font-medium transition-colors">
                       {item.ctaLabel}
-                      <FiArrowRight className="h-3 w-3" aria-hidden="true" />
+                      <LuArrowRight className="h-3 w-3" aria-hidden="true" />
                     </span>
                   )}
                 </div>
@@ -408,12 +424,12 @@ export function CompactListCard({
             );
 
             return (
-              <li key={item.key}>
+              <li
+                key={item.key}
+                className="rounded-[10px] bg-[#f7f7f5] hover:bg-[#f0f0ec] px-3 py-2 transition-colors"
+              >
                 {item.to ? (
-                  <Link
-                    to={item.to}
-                    className="group block rounded-xl px-2 -mx-2 hover:bg-surface-hover transition-colors"
-                  >
+                  <Link to={item.to} className="group block">
                     {rowInner}
                   </Link>
                 ) : (

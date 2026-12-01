@@ -83,3 +83,35 @@ def test_settings_reject_weak_non_debug_secret_bad_algorithm_and_wildcard_cors()
             DATABASE_URL="postgresql://localhost/resume_screener_test",
             CORS_ORIGINS="*,http://localhost:5173",
         )
+
+
+def test_cookie_secure_defaults_and_overrides():
+    assert Settings(
+        _env_file=None,
+        DEBUG=False,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+    ).cookie_secure is True
+
+    assert Settings(
+        _env_file=None,
+        DEBUG=True,
+        JWT_SECRET_KEY="short-secret",
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+    ).cookie_secure is False
+
+    assert Settings(
+        _env_file=None,
+        DEBUG=False,
+        COOKIE_SECURE=False,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+    ).cookie_secure is False
+
+    assert Settings(
+        _env_file=None,
+        DEBUG=True,
+        COOKIE_SECURE=True,
+        JWT_SECRET_KEY="short-secret",
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+    ).cookie_secure is True

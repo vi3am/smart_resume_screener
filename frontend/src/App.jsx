@@ -10,6 +10,7 @@ import { useAuth } from "./hooks/useAuth.js";
 import { useOrganization } from "./hooks/useOrganization.js";
 
 const AccountSecurityPage = lazy(() => import("./pages/AccountSecurityPage.jsx"));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage.jsx"));
 const InvitationAcceptPage = lazy(() => import("./pages/InvitationAcceptPage.jsx"));
 const JobDetailPage = lazy(() => import("./pages/JobDetailPage.jsx"));
 const JobFormPage = lazy(() => import("./pages/JobFormPage.jsx"));
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/home" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
           {/* Invitation acceptance routes (usable by both unauthenticated and authenticated visitors) */}
           <Route path="/invitations/accept" element={<InvitationAcceptPage />} />

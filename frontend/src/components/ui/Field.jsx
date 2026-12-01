@@ -1,3 +1,5 @@
+import { LuCircleAlert } from "react-icons/lu";
+
 export default function Field({
   id,
   label,
@@ -42,9 +44,10 @@ export default function Field({
         <p
           id={errorId}
           role="alert"
-          className="mt-1.5 text-xs font-medium text-danger-text leading-snug"
+          className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-[#b91c1c] leading-snug"
         >
-          {error}
+          <LuCircleAlert className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
     </div>

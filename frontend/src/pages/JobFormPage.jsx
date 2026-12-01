@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FiArrowLeft, FiLock, FiRefreshCw, FiSave } from "react-icons/fi";
+import { toast } from "sonner";
+import { FiArrowLeft, FiLock, FiRefreshCw, FiSave, FiZap } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
-import { createJob, getJob, updateJob } from "../api/jobsApi.js";
+import { createJob, extractJobSkills, getJob, updateJob } from "../api/jobsApi.js";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
 import Button from "../components/ui/Button.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
@@ -21,6 +22,7 @@ import {
   MIN_YEARS_EXPERIENCE_MAX,
   MIN_YEARS_EXPERIENCE_MIN,
   jobToFormValues,
+  normalizeRequiredSkills,
   validateJobForm,
 } from "../utils/jobDomain.js";
 import { canWriteJobs } from "../utils/rolePermissions.js";
@@ -62,6 +64,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [extractingSkills, setExtractingSkills] = useState(false);
 
   const submittingRef = useRef(false);
   const titleRef = useRef(null);
@@ -108,6 +111,34 @@ function JobFormWorkspace({ jobId, orgContext }) {
     if (submitError) setSubmitError("");
   }
 
+  async function handleSuggestSkills() {
+    if (saving || extractingSkills) return;
+    const title = values.title.trim();
+    const description = values.description.trim();
+    if (!title && !description) return;
+
+    setExtractingSkills(true);
+    try {
+      const detected = await extractJobSkills({ title, description });
+      const merged = normalizeRequiredSkills([...values.required_skills, ...detected]);
+      const addedCount = merged.length - values.required_skills.length;
+
+      if (detected.length === 0) {
+        toast.info("No matching skills detected in the title or description.");
+      } else if (addedCount === 0) {
+        toast.info("All detected skills are already in the required skills list.");
+      } else {
+        updateField("required_skills", merged);
+        toast.success(`Added ${addedCount} suggested ${addedCount === 1 ? "skill" : "skills"}.`);
+      }
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to suggest skills right now.");
+      toast.error(parsed.message);
+    } finally {
+      setExtractingSkills(false);
+    }
+  }
+
   function focusFirstError(errors) {
     if (errors.title) {
       titleRef.current?.focus();
@@ -150,12 +181,14 @@ function JobFormWorkspace({ jobId, orgContext }) {
         }
       }
 
+      toast.success(isEditMode ? "Job posting updated." : "Job posting created.");
       navigate(`/jobs/${saved.id}`, {
         replace: isEditMode,
         state: {
           jobNotice: isEditMode
             ? "Job posting changes have been saved."
             : "Job posting created.",
+          initialJob: saved,
         },
       });
     } catch (error) {
@@ -403,6 +436,20 @@ function JobFormWorkspace({ jobId, orgContext }) {
               error={fieldErrors.required_skills}
               helpText="Press Enter or comma to add skills. Duplicates are removed automatically regardless of letter case."
             >
+              <div className="mb-2.5 flex justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={extractingSkills}
+                  loadingLabel="Suggesting skills..."
+                  disabled={saving || (!values.title.trim() && !values.description.trim())}
+                  onClick={handleSuggestSkills}
+                >
+                  <FiZap className="h-3.5 w-3.5" aria-hidden="true" />
+                  Suggest from description
+                </Button>
+              </div>
               <SkillTagInput
                 id="job-required-skills"
                 value={values.required_skills}

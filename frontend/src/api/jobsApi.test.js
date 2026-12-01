@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createJob,
   deleteJob,
+  extractJobSkills,
   getJob,
   listJobs,
   setJobArchived,
@@ -164,4 +165,29 @@ test("job-scoped endpoints reject invalid job IDs before issuing network calls",
     await assert.rejects(() => deleteJob(invalidId, client), /Invalid job ID/i);
   }
   assert.equal(calls.length, 0);
+});
+
+test("extractJobSkills posts POST /jobs/extract-skills with org header and falls back cleanly", async () => {
+  const { client, calls } = createMockClient({
+    post: async () => ({ data: { skills: ["Python", "FastAPI"] } }),
+  });
+
+  const skills = await extractJobSkills(
+    { title: "Backend Engineer", description: "Python and FastAPI experience." },
+    client,
+  );
+  assert.deepEqual(skills, ["Python", "FastAPI"]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].url, "/jobs/extract-skills");
+  assert.deepEqual(calls[0].body, {
+    title: "Backend Engineer",
+    description: "Python and FastAPI experience.",
+  });
+  assert.equal(resolveOrganizationHeader(calls[0].url, calls[0].config, "7"), "7");
+
+  const { client: fallbackClient } = createMockClient({
+    post: async () => ({ data: { skills: null } }),
+  });
+  assert.deepEqual(await extractJobSkills({}, fallbackClient), []);
 });

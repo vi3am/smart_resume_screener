@@ -3,11 +3,13 @@ import test from "node:test";
 import {
   loadOrganizationManagementData,
   submitCreateInvitation,
+  submitDeleteOrganization,
   submitLeaveOrganization,
   submitRemoveMember,
   submitRevokeInvitation,
   submitTransferOwnership,
   submitUpdateMemberRole,
+  submitUpdateOrganization,
 } from "./organizationWorkflow.js";
 
 function makeCtx(role, extra = {}) {
@@ -321,4 +323,82 @@ test("submitLeaveOrganization blocks owner locally, clears org selection, refres
   });
   assert.equal(lastOrgLeave.ok, true);
   assert.equal(lastOrgLeave.destination, "/onboarding");
+});
+
+test("submitUpdateOrganization validates owner role and name, calls API, and refreshes organizations", async () => {
+  let updatedCalled = false;
+  const nonOwner = await submitUpdateOrganization({
+    organizationId: 7,
+    currentName: "Acme Co",
+    nextName: "Acme Renamed",
+    orgContext: makeCtx("admin"),
+    api: {
+      updateOrganization: async () => {
+        updatedCalled = true;
+      },
+    },
+  });
+  assert.equal(updatedCalled, false);
+  assert.equal(nonOwner.ok, false);
+
+  let refreshed = false;
+  let capturedPayload = null;
+  const ok = await submitUpdateOrganization({
+    organizationId: 7,
+    currentName: "Acme Co",
+    nextName: "  Acme Talent  ",
+    orgContext: makeCtx("owner"),
+    api: {
+      updateOrganization: async (orgId, payload) => {
+        assert.equal(orgId, 7);
+        capturedPayload = payload;
+        return { id: 7, name: payload.name, role: "owner" };
+      },
+    },
+    refreshOrganizations: async () => {
+      refreshed = true;
+    },
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(capturedPayload, { name: "Acme Talent" });
+  assert.equal(refreshed, true);
+});
+
+test("submitDeleteOrganization checks confirmation, clears selection, and resolves post-delete route", async () => {
+  let deletedCalled = false;
+  const mismatch = await submitDeleteOrganization({
+    organizationId: 7,
+    organizationName: "Acme Co",
+    confirmName: "Wrong Name",
+    orgContext: makeCtx("owner"),
+    api: {
+      deleteOrganization: async () => {
+        deletedCalled = true;
+      },
+    },
+  });
+  assert.equal(deletedCalled, false);
+  assert.equal(mismatch.ok, false);
+
+  let cleared = false;
+  const ok = await submitDeleteOrganization({
+    organizationId: 7,
+    organizationName: "Acme Co",
+    confirmName: "  Acme Co  ",
+    orgContext: makeCtx("owner"),
+    api: {
+      deleteOrganization: async (orgId, payload) => {
+        assert.equal(orgId, 7);
+        assert.deepEqual(payload, { confirmName: "Acme Co" });
+        return { id: 7, name: "Acme Co", deleted: true };
+      },
+    },
+    clearOrganizationSelection: () => {
+      cleared = true;
+    },
+    refreshUser: async () => ({ organizations: [] }),
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(cleared, true);
+  assert.equal(ok.destination, "/onboarding");
 });

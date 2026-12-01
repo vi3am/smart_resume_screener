@@ -47,3 +47,12 @@ class JobOut(BaseModel):
 
 class JobArchiveUpdate(BaseModel):
     is_archived: bool
+
+
+class JobSkillExtractRequest(BaseModel):
+    title: str = Field(default="", max_length=160)
+    description: str = Field(default="", max_length=20000)
+
+
+class JobSkillExtractOut(BaseModel):
+    skills: list[str]

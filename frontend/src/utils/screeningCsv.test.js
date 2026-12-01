@@ -26,26 +26,48 @@ test("buildShortlistCsv exports only selected results with verified backend colu
       matched_skills: ["Python", "FastAPI"],
       missing_skills: ["Docker"],
       experience_years: 4.5,
+      total_experience_years: 6,
       required_experience_years: 3,
       education_level: null,
       education_in_progress: "bachelor",
+      required_education_level: "bachelor",
+    },
+    {
+      rank: 2,
+      resume_id: 43,
+      candidate_name: "Null Exp Candidate",
+      filename: "null_exp.pdf",
+      overall_score: 70,
+      skills_score: 70,
+      experience_score: 70,
+      education_score: 70,
+      semantic_score: 70,
+      matched_skills: [],
+      missing_skills: [],
+      experience_years: null,
+      total_experience_years: null,
+      required_experience_years: 3,
+      education_level: null,
+      education_in_progress: null,
       required_education_level: "bachelor",
     },
   ];
 
   const csv = buildShortlistCsv(selected);
   const lines = csv.split("\r\n");
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
 
   // Header includes real backend fields
   assert.match(lines[0], /"Rank","Resume ID","Candidate","Filename","Overall score"/);
+  assert.match(lines[0], /"Relevant experience years","Total experience years","Required experience years"/);
   assert.match(lines[0], /"Education in progress","Required education level"/);
 
   // Unicode preserved, quotes doubled, commas quoted, null rendered empty
   assert.match(lines[1], /"Nguyễn Văn A"/);
   assert.match(lines[1], /"resume, ""final""\.pdf"/);
   assert.match(lines[1], /"Python; FastAPI"/);
-  assert.match(lines[1], /"4\.5","3","","bachelor","bachelor"/);
+  assert.match(lines[1], /"4\.5","6","3","","bachelor","bachelor"/);
+  assert.match(lines[2], /"","","3","","","bachelor"/);
 });
 
 test("sanitizeCsvCell protects against spreadsheet formula injection and preserves newlines safely", () => {

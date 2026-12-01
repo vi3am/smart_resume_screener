@@ -5,7 +5,7 @@ import { normalizeApiPath } from "./orgContextStore.js";
  */
 export function isAuthLifecyclePath(rawUrl) {
   const path = normalizeApiPath(rawUrl);
-  return /^\/auth\/(config|login(\/(verify-otp|resend-otp))?|register(\/(start|verify|resend))?|refresh|logout|google|otp\/(request|verify))\/?$/.test(
+  return /^\/auth\/(config|login(\/(verify-otp|resend-otp))?|register(\/(start|verify|resend))?|password\/(forgot|verify-otp|reset)|refresh|logout|google|otp\/(request|verify))\/?$/.test(
     path,
   );
 }

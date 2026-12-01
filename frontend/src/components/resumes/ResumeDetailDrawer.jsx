@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   FiCheckCircle,
   FiFileText,
@@ -156,6 +157,7 @@ function ResumeDetailPanel({
       setSkillsDraft(updatedParsed.skills);
       setSkillsDirty(false);
       setSkillsSuccess("Skills saved and marked as reviewed.");
+      toast.success("Skills saved and marked as reviewed.");
       onResumeUpdated?.(updated);
     } catch (error) {
       const parsedErr = extractApiError(
@@ -188,6 +190,7 @@ function ResumeDetailPanel({
       setReparseNotice(
         `Resume reparsed (server status: ${nextStatusLabel}). Extracted fields have been refreshed.`,
       );
+      toast.success("Resume reparsed.");
       onResumeUpdated?.(updated);
     } catch (error) {
       const parsedErr = extractApiError(

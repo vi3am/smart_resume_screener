@@ -3,11 +3,13 @@ import test from "node:test";
 import {
   buildInvitationAcceptLink,
   canChangeMemberRole,
+  canDeleteOrganization,
   canLeaveOrganization,
   canManageMembers,
   canRemoveMember,
   canRevokeInvitation,
   canTransferOwnership,
+  canUpdateOrganization,
   canViewInvitations,
   formatOrganizationDate,
   getAssignableRolesForMember,
@@ -18,6 +20,7 @@ import {
   resolvePostLeaveDestination,
   sortOrganizationMembers,
   validateInviteForm,
+  validateOrganizationName,
 } from "./organizationDomain.js";
 
 function makeCtx(role, extra = {}) {
@@ -203,4 +206,27 @@ test("sorting, formatting, role metadata, and post-leave destination behave dete
 
   assert.equal(resolvePostLeaveDestination([{ id: 2, name: "Other" }]), "/select-organization");
   assert.equal(resolvePostLeaveDestination([]), "/onboarding");
+});
+
+test("organization update and delete permissions require active owner and validate names", () => {
+  assert.equal(canUpdateOrganization(makeCtx("owner")), true);
+  assert.equal(canDeleteOrganization(makeCtx("owner")), true);
+
+  for (const role of ["admin", "recruiter", "viewer"]) {
+    assert.equal(canUpdateOrganization(makeCtx(role)), false);
+    assert.equal(canDeleteOrganization(makeCtx(role)), false);
+  }
+
+  assert.equal(canUpdateOrganization(makeCtx("owner", { isActiveOrgSuspended: true })), false);
+  assert.equal(canDeleteOrganization(makeCtx("owner", { isActiveOrgSuspended: true })), false);
+  assert.equal(canUpdateOrganization(makeCtx("viewer", { isPlatformAdmin: true })), false);
+
+  assert.deepEqual(validateOrganizationName("  New Name  ", "Old Name"), {
+    valid: true,
+    value: "New Name",
+    error: "",
+  });
+  assert.equal(validateOrganizationName("   ", "Old Name").valid, false);
+  assert.equal(validateOrganizationName("A".repeat(161), "Old Name").valid, false);
+  assert.equal(validateOrganizationName("  Old Name ", "Old Name").valid, false);
 });

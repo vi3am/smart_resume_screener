@@ -6,8 +6,7 @@ Usage (from backend/, server running against a non-production database):
     .venv/bin/python scripts/smoke_test.py [--base-url http://localhost:8000]
 
 Prerequisites:
-    - An existing active Platform Admin account promoted via:
-      .venv/bin/python -m app.promote_platform_admin --email <email>
+    - An existing active Platform Admin account in the target non-production database.
     - Never run this script against a production database.
 
 Cleanup:
@@ -156,8 +155,7 @@ def main() -> int:
     if not admin_email or not admin_password:
         print(
             "Missing Platform Admin credentials. Set SMOKE_PLATFORM_ADMIN_EMAIL and "
-            "SMOKE_PLATFORM_ADMIN_PASSWORD for an existing active Platform Admin "
-            "(promote one via `.venv/bin/python -m app.promote_platform_admin --email <email>`)."
+            "SMOKE_PLATFORM_ADMIN_PASSWORD for an existing active Platform Admin account."
         )
         return 1
 

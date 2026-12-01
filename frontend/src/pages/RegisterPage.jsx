@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { FiArrowRight, FiEye, FiEyeOff, FiLock, FiMail, FiUser } from "react-icons/fi";
+import { FiLock, FiMail, FiUser } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
 import GoogleAuthButton from "../components/auth/GoogleAuthButton.jsx";
 import OtpVerificationStep from "../components/auth/OtpVerificationStep.jsx";
@@ -292,6 +292,7 @@ export default function RegisterPage() {
             ? await resendLoginOtp(challengeStep.challengeToken)
             : await resendRegisterOtp(challengeStep.challengeToken);
         const cooldown = refreshed.cooldownSeconds ?? 60;
+        setOtpCode("");
         setChallengeStep((prev) =>
           prev
             ? {
@@ -308,6 +309,7 @@ export default function RegisterPage() {
           purpose: "register",
         });
         const cooldown = response?.cooldown_seconds ?? 60;
+        setOtpCode("");
         setChallengeStep((prev) =>
           prev
             ? {
@@ -337,19 +339,29 @@ export default function RegisterPage() {
       footerText=""
     >
       <div>
-        <div className="mb-6 text-center">
-          <h1 className="text-[28px] sm:text-[32px] font-semibold text-ink tracking-[-0.035em] leading-[1.12]">
-            {challengeStep
-              ? challengeStep.kind === "login_2fa"
-                ? "Verify sign in"
-                : "Verify email"
-              : "Create account"}
+        <div className="mb-5 text-center">
+          <h1 className="text-[26px] sm:text-[28px] font-medium text-[#111111] tracking-[-0.035em] leading-[1.12]">
+            {challengeStep ? (
+              challengeStep.kind === "login_2fa" ? (
+                <>
+                  <span className="text-[#6b6b6b]">Verify</span> sign in
+                </>
+              ) : (
+                <>
+                  <span className="text-[#6b6b6b]">Verify</span> your email
+                </>
+              )
+            ) : (
+              <>
+                <span className="text-[#6b6b6b]">Create</span> your account
+              </>
+            )}
           </h1>
-          {challengeStep && (
-            <p className="text-xs sm:text-[13px] text-ink-muted mt-1.5">
-              Enter your 6-digit code.
-            </p>
-          )}
+          <p className="text-[13.5px] text-[#595959] mt-1.5 max-w-[290px] mx-auto leading-relaxed">
+            {challengeStep
+              ? "Enter your 6-digit code."
+              : "Set up your recruiting workspace in seconds."}
+          </p>
         </div>
 
         <div className="space-y-3 mb-5 empty:mb-0">
@@ -417,7 +429,7 @@ export default function RegisterPage() {
             <div
               role="tablist"
               aria-label="Registration method"
-              className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface-subtle p-1 mb-5"
+              className="grid grid-cols-2 gap-1 rounded-full border border-[#e6e6e1] bg-[#f2f2ee] p-1 mb-5"
             >
               <button
                 id="register-auth-tab-password"
@@ -436,10 +448,10 @@ export default function RegisterPage() {
                     "register-auth-tab-",
                   )
                 }
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "password"
-                    ? "bg-[#111111] text-white shadow-2xs"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
+                    : "text-[#6b6b6b] hover:text-[#111111]"
                 }`}
               >
                 Password
@@ -461,10 +473,10 @@ export default function RegisterPage() {
                     "register-auth-tab-",
                   )
                 }
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "otp"
-                    ? "bg-[#111111] text-white shadow-2xs"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
+                    : "text-[#6b6b6b] hover:text-[#111111]"
                 }`}
               >
                 Email OTP
@@ -476,7 +488,7 @@ export default function RegisterPage() {
               role="tabpanel"
               aria-labelledby={`register-auth-tab-${authMode}`}
             >
-              <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+              <form onSubmit={handleSubmit} className="space-y-3" noValidate>
               <Field
                 id="register-name"
                 label="Full name"
@@ -488,7 +500,7 @@ export default function RegisterPage() {
                   id="register-name"
                   name="full_name"
                   type="text"
-                  rounded="pill"
+                  rounded="default"
                   autoComplete="name"
                   leadingIcon={FiUser}
                   invalid={Boolean(fieldErrors.full_name)}
@@ -501,6 +513,7 @@ export default function RegisterPage() {
                     }
                   }}
                   placeholder="Alex Rivera"
+                  className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none!"
                 />
               </Field>
 
@@ -515,7 +528,7 @@ export default function RegisterPage() {
                   id="register-email"
                   name="email"
                   type="email"
-                  rounded="pill"
+                  rounded="default"
                   autoComplete="email"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -530,7 +543,8 @@ export default function RegisterPage() {
                       setFieldErrors((prev) => ({ ...prev, email: undefined }));
                     }
                   }}
-                  placeholder="you@company.com"
+                  placeholder="Enter your work email"
+                  className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none!"
                 />
               </Field>
 
@@ -547,7 +561,7 @@ export default function RegisterPage() {
                       id="register-password"
                       name="password"
                       type={showPassword ? "text" : "password"}
-                      rounded="pill"
+                      rounded="default"
                       autoComplete="new-password"
                       required
                       minLength={8}
@@ -562,19 +576,16 @@ export default function RegisterPage() {
                         }
                       }}
                       placeholder="8+ characters"
+                      className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none! pr-16!"
                       trailingAction={
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? "Hide password" : "Show password"}
                           aria-pressed={showPassword}
-                          className="min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors"
+                          className="px-2.5 py-1 rounded-md text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
                         >
-                          {showPassword ? (
-                            <FiEyeOff className="h-4 w-4" aria-hidden="true" />
-                          ) : (
-                            <FiEye className="h-4 w-4" aria-hidden="true" />
-                          )}
+                          {showPassword ? "Hide" : "Show"}
                         </button>
                       }
                     />
@@ -591,7 +602,7 @@ export default function RegisterPage() {
                       id="register-confirm-password"
                       name="confirm_password"
                       type={showConfirmPassword ? "text" : "password"}
-                      rounded="pill"
+                      rounded="default"
                       autoComplete="new-password"
                       required
                       minLength={8}
@@ -608,6 +619,7 @@ export default function RegisterPage() {
                         }
                       }}
                       placeholder="Repeat password"
+                      className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none! pr-16!"
                       trailingAction={
                         <button
                           type="button"
@@ -616,13 +628,9 @@ export default function RegisterPage() {
                             showConfirmPassword ? "Hide confirm password" : "Show confirm password"
                           }
                           aria-pressed={showConfirmPassword}
-                          className="min-h-8.5 min-w-8.5 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors"
+                          className="px-2.5 py-1 rounded-md text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
                         >
-                          {showConfirmPassword ? (
-                            <FiEyeOff className="h-4 w-4" aria-hidden="true" />
-                          ) : (
-                            <FiEye className="h-4 w-4" aria-hidden="true" />
-                          )}
+                          {showConfirmPassword ? "Hide" : "Show"}
                         </button>
                       }
                     />
@@ -630,23 +638,24 @@ export default function RegisterPage() {
                 </>
               )}
 
-              <Button
-                type="submit"
-                size="lg"
-                loading={submitting}
-                loadingLabel="Sending code..."
-                className="w-full mt-1"
-              >
-                <span>Continue</span>
-                <FiArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              <div className="kd-glow-wrap flex! w-full mt-2">
+                <Button
+                  type="submit"
+                  size="lg"
+                  loading={submitting}
+                  loadingLabel={authMode === "password" ? "Creating account..." : "Sending code..."}
+                  className="min-h-11 w-full rounded-full! bg-[#111111]! hover:bg-black! active:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium text-[13.5px] shadow-none!"
+                >
+                  <span>{authMode === "password" ? "Create account" : "Send code"}</span>
+                </Button>
+              </div>
             </form>
             </div>
 
-            <div className="relative my-5 flex items-center">
-              <div className="flex-1 border-t border-line" />
-              <span className="px-3 text-xs text-ink-muted">or</span>
-              <div className="flex-1 border-t border-line" />
+            <div className="relative my-5 flex items-center justify-center">
+              <div className="flex-1 border-t border-[#e6e6e1]" />
+              <span className="px-3 text-[11.5px] font-medium text-[#6b6b6b]">Or sign up with</span>
+              <div className="flex-1 border-t border-[#e6e6e1]" />
             </div>
 
             <GoogleAuthButton
@@ -658,12 +667,12 @@ export default function RegisterPage() {
           </>
         )}
 
-        <p className="mt-6 text-center text-xs text-ink-muted">
-          Have an account?{" "}
+        <p className="mt-6 text-center text-xs text-[#6b6b6b]">
+          Already have an account?{" "}
           <Link
             to="/login"
             state={preservedAuthState}
-            className="font-semibold text-ink hover:text-ink-secondary underline underline-offset-2"
+            className="font-semibold text-[#111111] hover:underline underline-offset-2"
           >
             Sign in
           </Link>

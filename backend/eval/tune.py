@@ -15,7 +15,10 @@ def evaluate(w, comps, ds, dev):
     total = sum(w.values())
     p5s, rrs, mean_ranks = [], [], []
     for pid in dev:
-        scores = {cv: sum(w[k] * getattr(r, k) for k in KEYS) / total for cv, r in comps[pid].items()}
+        scores = {
+            cv: round(sum(w[k] * getattr(r, k) for k in KEYS) / total, 2)
+            for cv, r in comps[pid].items()
+        }
         ranked, rel = rank_by_score(scores), ds.relevant(pid)
         p5s.append(precision_at_k(ranked, rel, 5))
         rrs.append(reciprocal_rank(ranked, rel))
