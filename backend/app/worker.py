@@ -2,10 +2,12 @@ from collections.abc import Callable
 import logging
 import os
 import signal
+import socket
 import threading
 import time
+import uuid
 
-from redis.exceptions import LockNotOwnedError
+from redis.exceptions import LockNotOwnedError, RedisError
 from rq.worker import SpawnWorker
 
 from app.config import settings
@@ -14,9 +16,12 @@ from app.database import SessionLocal
 from app.services.resume_queue import (
     enqueue_pending_resume_items,
     fail_interrupted_resume_items,
+    get_redis_connection,
     get_resume_queue,
     get_worker_redis_connection,
+    register_worker_heartbeat,
     resume_job_killed,
+    unregister_worker_heartbeat,
 )
 from app.services.resume_retention import run_retention_sweep
 from app.services.resume_uploads import UPLOAD_DIR
@@ -58,7 +63,53 @@ def _renew_worker_lock_loop(
                     return
 
 
+def _renew_worker_heartbeat_loop(
+    connection,
+    worker_id: str,
+    stop_heartbeat: threading.Event,
+    *,
+    ttl_seconds: float,
+    interval_seconds: float = 30.0,
+    retry_delay_seconds: float = 2.0,
+    on_heartbeat_lost: Callable[[], None],
+) -> None:
+    """Periodically refresh this worker's ZSET heartbeat and terminate if renewal fails."""
+    while not stop_heartbeat.wait(interval_seconds):
+        deadline = time.monotonic() + max(0.0, ttl_seconds - interval_seconds)
+        while True:
+            try:
+                register_worker_heartbeat(connection, worker_id, ttl_seconds)
+                break
+            except Exception:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    logger.exception(
+                        "Could not renew heartbeat for worker_id=%s before expiry; initiating graceful shutdown",
+                        worker_id,
+                    )
+                    on_heartbeat_lost()
+                    return
+                logger.warning("Transient error renewing worker heartbeat; retrying", exc_info=True)
+                if stop_heartbeat.wait(min(retry_delay_seconds, remaining)):
+                    return
+
+
 def _run_default_retention_sweep() -> dict[str, int]:
+    leader_lock = None
+    try:
+        ttl = max(60, min(300, int(settings.RETENTION_SWEEP_INTERVAL_SECONDS or 300)))
+        leader_lock = get_redis_connection().lock(
+            "resume-retention-leader",
+            timeout=ttl,
+            blocking_timeout=0,
+            thread_local=False,
+        )
+        if not leader_lock.acquire(blocking=False):
+            return {"resumes": 0, "batches": 0, "refresh_tokens": 0, "otp_challenges": 0, "files": 0}
+    except Exception:
+        logger.warning("Could not acquire retention leader lock; running sweep locally", exc_info=True)
+        leader_lock = None
+
     db = SessionLocal()
     try:
         return run_retention_sweep(db, UPLOAD_DIR)
@@ -67,6 +118,11 @@ def _run_default_retention_sweep() -> dict[str, int]:
         raise
     finally:
         db.close()
+        if leader_lock is not None:
+            try:
+                leader_lock.release()
+            except (LockNotOwnedError, RedisError):
+                pass
 
 
 def _periodic_retention_loop(
@@ -93,22 +149,16 @@ def main() -> None:
     connection = get_worker_redis_connection()
     connection.ping()
     lock_ttl = settings.RESUME_PROCESSING_TIMEOUT_SECONDS + 30
-    worker_lock = connection.lock(
-        "resume-worker-singleton",
-        timeout=lock_ttl,
-        blocking_timeout=0,
-        thread_local=False,
-    )
-    if not worker_lock.acquire(blocking=False):
-        raise RuntimeError("A resume worker is already running")
+    worker_id = f"resume-worker-{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    register_worker_heartbeat(connection, worker_id, lock_ttl)
 
     stop_heartbeat = threading.Event()
     heartbeat = threading.Thread(
-        target=_renew_worker_lock_loop,
-        args=(worker_lock, stop_heartbeat),
+        target=_renew_worker_heartbeat_loop,
+        args=(connection, worker_id, stop_heartbeat),
         kwargs={
             "ttl_seconds": lock_ttl,
-            "on_lock_lost": lambda: os.kill(os.getpid(), signal.SIGTERM),
+            "on_heartbeat_lost": lambda: os.kill(os.getpid(), signal.SIGTERM),
         },
         daemon=True,
     )
@@ -125,17 +175,18 @@ def main() -> None:
         retention_thread.start()
 
     try:
-        interrupted = fail_interrupted_resume_items()
+        interrupted = fail_interrupted_resume_items(connection=connection)
         recovered = enqueue_pending_resume_items(connection=connection)
         logger.info(
-            "Marked %s interrupted item(s) failed; re-enqueued %s pending item(s)",
+            "Worker %s started: marked %s interrupted item(s) failed; re-enqueued %s pending item(s)",
+            worker_id,
             interrupted,
             recovered,
         )
         worker = SpawnWorker(
             [get_resume_queue(connection)],
             connection=connection,
-            name="resume-worker",
+            name=worker_id,
             work_horse_killed_handler=resume_job_killed,
         )
         worker.work(with_scheduler=False)
@@ -145,9 +196,9 @@ def main() -> None:
         if retention_thread is not None:
             retention_thread.join(timeout=5)
         try:
-            worker_lock.release()
+            unregister_worker_heartbeat(connection, worker_id)
         except Exception:
-            logger.exception("Could not release the resume worker lock")
+            logger.exception("Could not unregister heartbeat for worker_id=%s", worker_id)
 
 
 if __name__ == "__main__":

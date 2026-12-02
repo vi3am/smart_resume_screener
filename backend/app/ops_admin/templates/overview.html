@@ -16,7 +16,7 @@
       <span class="badge {{ 'ok' if overview.redis.status == 'connected' else 'bad' }}">{{ overview.redis.status }}</span>
     </div>
     <div class="muted" style="margin-top: 6px;">
-      Worker lock: {{ "active (" ~ overview.redis.worker_lock_ttl ~ "s)" if overview.redis.worker_lock_active else "idle / offline" }}
+      Workers: {{ (overview.redis.get('active_workers', 1) ~ " active (" ~ overview.redis.worker_lock_ttl ~ "s)") if overview.redis.worker_lock_active else "idle / offline" }}
     </div>
   </div>
   <div class="card">

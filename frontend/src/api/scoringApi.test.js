@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveOrganizationHeader } from "./orgContextStore.js";
-import { createScoringRun, getLatestScoringRun } from "./scoringApi.js";
+import {
+  createScoringRun,
+  getLatestScoringRun,
+  getScoringTaskStatus,
+} from "./scoringApi.js";
 
 function createMockClient(handlers = {}) {
   const calls = [];
@@ -107,6 +111,72 @@ test("scoringApi rejects invalid job IDs before issuing network requests", async
   for (const invalidId of [null, undefined, "", "abc", 0, -4, "12/latest"]) {
     await assert.rejects(() => createScoringRun(invalidId, client), /Invalid job ID/i);
     await assert.rejects(() => getLatestScoringRun(invalidId, client), /Invalid job ID/i);
+    await assert.rejects(() => getScoringTaskStatus(invalidId, "scoring-job-1", client), /Invalid job ID/i);
   }
+  await assert.rejects(() => getScoringTaskStatus(12, "../bad", client), /Invalid scoring task ID/i);
   assert.equal(calls.length, 0);
+});
+
+test("createScoringRun polls async 202 task transitions until done", async () => {
+  let pollStep = 0;
+  const { client, calls } = createMockClient({
+    post: async () => ({
+      status: 202,
+      data: { task_id: "scoring-job-12", job_id: 12, status: "queued", run: null },
+    }),
+    get: async () => {
+      pollStep += 1;
+      if (pollStep === 1) {
+        return { data: { task_id: "scoring-job-12", job_id: 12, status: "processing", run: null } };
+      }
+      return { data: { task_id: "scoring-job-12", job_id: 12, status: "done", run: sampleRun } };
+    },
+  });
+
+  const result = await createScoringRun(12, client, { intervalMs: 1, maxAttempts: 5 });
+  assert.deepEqual(result, sampleRun);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[1].url, "/jobs/12/scoring-runs/tasks/scoring-job-12");
+  assert.equal(calls[2].url, "/jobs/12/scoring-runs/tasks/scoring-job-12");
+});
+
+test("createScoringRun propagates async task failures and honors AbortSignal", async () => {
+  const { client: failClient } = createMockClient({
+    post: async () => ({
+      status: 202,
+      data: { task_id: "scoring-job-12", job_id: 12, status: "queued", run: null },
+    }),
+    get: async () => ({
+      data: {
+        task_id: "scoring-job-12",
+        job_id: 12,
+        status: "failed",
+        detail: "Scoring model unavailable.",
+        run: null,
+      },
+    }),
+  });
+
+  await assert.rejects(
+    () => createScoringRun(12, failClient, { intervalMs: 1, maxAttempts: 3 }),
+    (err) => err?.response?.data?.detail === "Scoring model unavailable.",
+  );
+
+  const controller = new AbortController();
+  const { client: abortClient } = createMockClient({
+    post: async () => ({
+      status: 202,
+      data: { task_id: "scoring-job-12", job_id: 12, status: "queued", run: null },
+    }),
+    get: async () => {
+      controller.abort();
+      return { data: { task_id: "scoring-job-12", job_id: 12, status: "processing", run: null } };
+    },
+  });
+
+  await assert.rejects(
+    () => createScoringRun(12, abortClient, { intervalMs: 50, maxAttempts: 5, signal: controller.signal }),
+    (err) => err?.name === "AbortError",
+  );
 });

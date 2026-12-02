@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -30,3 +31,11 @@ class ScoringRunOut(BaseModel):
     weights: dict[str, float]
     created_at: datetime
     results: list[ScoredResumeOut]
+
+
+class ScoringTaskStatusOut(BaseModel):
+    task_id: str
+    job_id: int
+    status: Literal["queued", "processing", "done", "failed"]
+    detail: str | None = None
+    run: ScoringRunOut | None = None

@@ -57,6 +57,7 @@ jobs:
           tests/test_skill_dictionary.py
           tests/test_parser_fields_regression.py
           tests/test_rate_limit.py
+          tests/test_storage.py
           tests/test_eval_metrics.py
           tests/test_eval_pii.py
           tests/test_resume_queue_reliability.py
@@ -120,8 +121,8 @@ jobs:
           JWT_SECRET_KEY=ci-docker-smoke-secret-key-at-least-32-chars
           SEED_RECRUITER_PASSWORD=Smoke-Recruiter-Pass-1234!
           EOF
-      - name: Start full Docker Compose stack
-        run: docker compose up --build -d
+      - name: Start full Docker Compose stack with 2 workers
+        run: docker compose up --build -d --scale worker=2
       - name: Verify readiness, request-ID headers, and Nginx security headers
         run: |
           python3 - <<'PY'

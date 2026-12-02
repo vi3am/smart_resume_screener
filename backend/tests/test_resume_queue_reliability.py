@@ -263,3 +263,96 @@ def test_periodic_retention_loop_survives_errors_and_stops_cleanly():
         sweep_fn=flaky_sweep,
     )
     assert attempts == 2
+
+
+def test_worker_fleet_heartbeat_registry_and_multi_worker_recovery(monkeypatch):
+    class FakeFleetRedis:
+        def __init__(self):
+            self.entries: dict[str, float] = {}
+            self.key_ttl = -2
+
+        def zremrangebyscore(self, _key, _min, max_score):
+            self.entries = {k: score for k, score in self.entries.items() if score > float(max_score)}
+            if not self.entries:
+                self.key_ttl = -2
+
+        def zadd(self, _key, mapping):
+            self.entries.update(mapping)
+
+        def expire(self, _key, ttl_int):
+            if self.entries:
+                self.key_ttl = ttl_int
+
+        def zcard(self, _key):
+            return len(self.entries)
+
+        def ttl(self, key):
+            return self.key_ttl if key == resume_queue.WORKER_REGISTRY_KEY else -2
+
+        def zrem(self, _key, member):
+            self.entries.pop(member, None)
+            if not self.entries:
+                self.key_ttl = -2
+
+    conn = FakeFleetRedis()
+    assert resume_queue.register_worker_heartbeat(conn, "worker-a", 150) == 1
+    assert resume_queue.register_worker_heartbeat(conn, "worker-b", 150) == 2
+
+    fleet = resume_queue.get_worker_fleet_status(conn)
+    assert fleet == {"active": True, "active_workers": 2, "ttl": 150}
+
+    resume_queue.unregister_worker_heartbeat(conn, "worker-a")
+    assert resume_queue.get_worker_fleet_status(conn) == {"active": True, "active_workers": 1, "ttl": 150}
+
+    resume_queue.unregister_worker_heartbeat(conn, "worker-b")
+    assert resume_queue.get_worker_fleet_status(conn) == {"active": False, "active_workers": 0, "ttl": None}
+
+    # Sibling worker actively running resume-item-51 must NOT be marked interrupted/failed.
+    session = FakeSession([51, 52])
+    failures = []
+
+    class FakeStartedRegistry:
+        def __init__(self):
+            self.cleaned = False
+
+        def cleanup(self):
+            self.cleaned = True
+
+        def get_job_ids(self):
+            return ["resume-item-51"]
+
+    fake_queue = SimpleNamespace(started_job_registry=FakeStartedRegistry())
+    monkeypatch.setattr("app.database.SessionLocal", lambda: session)
+    monkeypatch.setattr(resume_queue, "get_resume_queue", lambda _conn=None: fake_queue)
+    monkeypatch.setattr(
+        resume_queue,
+        "mark_item_failed",
+        lambda item_id, reason: failures.append((item_id, reason)),
+    )
+
+    interrupted = resume_queue.fail_interrupted_resume_items(connection=conn)
+    assert fake_queue.started_job_registry.cleaned is True
+    assert interrupted == 1
+    assert [item_id for item_id, _ in failures] == [52]
+
+
+def test_default_retention_sweep_skips_when_sibling_holds_leader_lock(monkeypatch):
+    class ContendedLock:
+        def acquire(self, blocking=False):
+            assert blocking is False
+            return False
+
+        def release(self):
+            raise AssertionError("release must not be called when lock was not acquired")
+
+    fake_conn = SimpleNamespace(lock=lambda *_args, **_kwargs: ContendedLock())
+    monkeypatch.setattr(worker, "get_redis_connection", lambda: fake_conn)
+    monkeypatch.setattr(
+        worker,
+        "SessionLocal",
+        lambda: (_ for _ in ()).throw(AssertionError("DB must not open when lock is held")),
+    )
+
+    counts = worker._run_default_retention_sweep()
+    assert counts == {"resumes": 0, "batches": 0, "refresh_tokens": 0, "otp_challenges": 0, "files": 0}
+

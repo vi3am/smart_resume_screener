@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 import uuid
 
 from redis import ConnectionPool, Redis
@@ -102,6 +103,76 @@ def reserve_resume_uploads(organization_id: int, file_count: int) -> bool:
 
 
 ACTIVE_RQ_STATUSES = frozenset({"queued", "started", "deferred", "scheduled"})
+WORKER_REGISTRY_KEY = "resume-workers:active"
+LEGACY_SINGLETON_KEY = "resume-worker-singleton"
+
+
+def register_worker_heartbeat(connection: Redis, worker_id: str, ttl_seconds: float) -> int:
+    """Record or refresh an active worker's expiry score and return live fleet count."""
+    now = time.time()
+    ttl_int = max(1, int(ttl_seconds))
+    connection.zremrangebyscore(WORKER_REGISTRY_KEY, "-inf", now)
+    connection.zadd(WORKER_REGISTRY_KEY, {worker_id: now + float(ttl_seconds)})
+    connection.expire(WORKER_REGISTRY_KEY, ttl_int)
+    return int(connection.zcard(WORKER_REGISTRY_KEY) or 0)
+
+
+def unregister_worker_heartbeat(connection: Redis, worker_id: str) -> None:
+    """Remove a gracefully shutting-down worker from the active registry."""
+    connection.zrem(WORKER_REGISTRY_KEY, worker_id)
+
+
+def get_worker_fleet_status(connection: Redis) -> dict[str, bool | int | None]:
+    """Return active worker count and TTL, staying compatible with minimal Redis mocks."""
+    if hasattr(connection, "zremrangebyscore") and hasattr(connection, "zcard"):
+        now = time.time()
+        connection.zremrangebyscore(WORKER_REGISTRY_KEY, "-inf", now)
+        active_count = int(connection.zcard(WORKER_REGISTRY_KEY) or 0)
+        reg_ttl = int(connection.ttl(WORKER_REGISTRY_KEY) or -2)
+        if active_count > 0 and reg_ttl > 0:
+            return {"active": True, "active_workers": active_count, "ttl": reg_ttl}
+        legacy_ttl = int(connection.ttl(LEGACY_SINGLETON_KEY) or -2)
+        if legacy_ttl > 0:
+            return {"active": True, "active_workers": 1, "ttl": legacy_ttl}
+        return {"active": False, "active_workers": 0, "ttl": None}
+
+    ttl_val = int(connection.ttl(WORKER_REGISTRY_KEY) or -2)
+    if ttl_val <= 0:
+        ttl_val = int(connection.ttl(LEGACY_SINGLETON_KEY) or -2)
+    return {
+        "active": ttl_val > 0,
+        "active_workers": 1 if ttl_val > 0 else 0,
+        "ttl": ttl_val if ttl_val > 0 else None,
+    }
+
+
+def enqueue_scoring_run(job_id: int) -> str:
+    """Enqueue an async hybrid_v2 scoring run on RQ, deduplicating active runs per job."""
+    from app.services.scoring_runs import process_scoring_run
+
+    queue = get_resume_queue()
+    rq_job_id = f"scoring-job-{job_id}"
+    existing = queue.fetch_job(rq_job_id)
+    if existing is not None:
+        if existing.get_status() in ACTIVE_RQ_STATUSES:
+            return rq_job_id
+        existing.delete()
+    queue.enqueue(
+        process_scoring_run,
+        job_id,
+        job_id=rq_job_id,
+        job_timeout=settings.SCORING_JOB_TIMEOUT_SECONDS,
+        result_ttl=3600,
+        failure_ttl=3600,
+        meta={"job_id": job_id},
+        description=f"Score resumes for job {job_id}",
+    )
+    return rq_job_id
+
+
+def fetch_scoring_task(task_id: str) -> Job | None:
+    """Fetch an enqueued scoring task from RQ by task_id."""
+    return get_resume_queue().fetch_job(task_id)
 
 
 def enqueue_resume_item(item_id: int) -> None:
@@ -184,8 +255,8 @@ def enqueue_pending_resume_items(connection: Redis | None = None) -> int:
     return enqueued
 
 
-def fail_interrupted_resume_items() -> int:
-    """Mark work left processing by a previously stopped worker as failed."""
+def fail_interrupted_resume_items(connection: Redis | None = None) -> int:
+    """Mark interrupted processing rows failed while preserving work active on sibling workers."""
     from app.database import SessionLocal
 
     db = SessionLocal()
@@ -200,9 +271,31 @@ def fail_interrupted_resume_items() -> int:
     finally:
         db.close()
 
+    if not item_ids:
+        return 0
+
+    active_started_job_ids: set[str] = set()
+    if connection is not None:
+        try:
+            queue = get_resume_queue(connection)
+            registry = getattr(queue, "started_job_registry", None)
+            if registry is not None:
+                if hasattr(registry, "cleanup"):
+                    registry.cleanup()
+                active_started_job_ids = set(registry.get_job_ids())
+        except Exception:
+            logger.warning(
+                "Could not inspect RQ started_job_registry during startup recovery",
+                exc_info=True,
+            )
+
+    failed_count = 0
     for item_id in item_ids:
+        if f"resume-item-{item_id}" in active_started_job_ids:
+            continue
         mark_item_failed(
             item_id,
             "Resume processing was interrupted. Upload the file again.",
         )
-    return len(item_ids)
+        failed_count += 1
+    return failed_count

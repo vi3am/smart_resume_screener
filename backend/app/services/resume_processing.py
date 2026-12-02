@@ -1,6 +1,5 @@
 import json
 import logging
-import os
 from pathlib import Path
 
 from sqlalchemy import update
@@ -9,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.models.models import Resume, ResumeBatchItem
 from app.services.scan_check import ScannedPdfError, UnreadableResumeError
+from app.services.storage import get_storage_backend
 
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
@@ -32,11 +32,11 @@ def _set_failed(db: Session, item: ResumeBatchItem, reason: str, resume: Resume 
     db.commit()
 
 
-def _remove_file(path: Path | None, item_id: int | None) -> None:
+def _remove_file(path: Path | str | None, item_id: int | None) -> None:
     if path is None:
         return
     try:
-        path.unlink(missing_ok=True)
+        get_storage_backend(UPLOAD_DIR).delete(path)
     except OSError:
         logger.exception("Could not remove queued resume file for batch_item_id=%s", item_id)
 
@@ -166,7 +166,7 @@ def process_resume(item_id: int) -> None:
         if item is None:
             db.rollback()
             return
-        if resume is None or path is None or not path.is_file():
+        if resume is None or path is None or claimed_storage_key is None:
             cleanup_path = path
             _set_failed(
                 db,
@@ -176,14 +176,26 @@ def process_resume(item_id: int) -> None:
             )
             return
 
-        resume.status = "processing"
-        db.commit()
-        cleanup_path = path
+        storage = get_storage_backend(UPLOAD_DIR)
+        try:
+            with storage.open_local_path(claimed_storage_key) as local_path:
+                resume.status = "processing"
+                db.commit()
+                cleanup_path = path
 
-        from app.services.parser import extract_text, parse_resume
+                from app.services.parser import extract_text, parse_resume
 
-        raw_text = extract_text(str(path)).replace("\x00", "")
-        parsed = parse_resume(raw_text)
+                raw_text = extract_text(str(local_path)).replace("\x00", "")
+                parsed = parse_resume(raw_text)
+        except FileNotFoundError:
+            cleanup_path = path
+            _set_failed(
+                db,
+                item,
+                "Queued resume file is unavailable. Upload the file again.",
+                resume=resume,
+            )
+            return
 
         # Fence final completion against concurrent deletion, timeout, or retry.
         db.expire_all()

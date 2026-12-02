@@ -59,6 +59,7 @@ from app.services.resume_queue import (
     enqueue_pending_resume_items,
     fail_interrupted_resume_items,
     get_redis_connection,
+    get_worker_fleet_status,
 )
 from app.services.resume_retention import (
     delete_expired_auth_artifacts,
@@ -755,7 +756,7 @@ def fail_interrupted_action(
     _require_csrf(session, csrf_token)
     try:
         conn = get_redis_connection()
-        lock_ttl = int(conn.ttl("resume-worker-singleton") or -2)
+        worker_active = bool(get_worker_fleet_status(conn)["active"])
     except (RedisError, OSError) as exc:
         logger.error("ops_admin_action action=fail_interrupted redis_error=%s", type(exc).__name__)
         return _redirect_with_flash(
@@ -763,7 +764,7 @@ def fail_interrupted_action(
             "error",
             "Redis is unavailable; cannot verify worker lock before failing processing items.",
         )
-    if lock_ttl > 0:
+    if worker_active:
         return _redirect_with_flash(
             "/pipeline",
             "error",

@@ -67,10 +67,19 @@ export default function JobScreeningSection({
 
   const runningRef = useRef(false);
   const mutationVersionRef = useRef(mutationVersion);
+  const scoringAbortRef = useRef(null);
 
   useEffect(() => {
     mutationVersionRef.current = mutationVersion;
   }, [mutationVersion]);
+
+  useEffect(() => {
+    return () => {
+      scoringAbortRef.current?.abort();
+      scoringAbortRef.current = null;
+      runningRef.current = false;
+    };
+  }, [scopeKey]);
 
   const isSameScope = latestState.scopeKey === scopeKey;
   const loadingLatest = !isSameScope;
@@ -168,13 +177,19 @@ export default function JobScreeningSection({
     if (!writable || runningRef.current || eligibleResumes.length === 0) return;
 
     const runStartMutationVersion = mutationVersionRef.current;
+    scoringAbortRef.current?.abort();
+    const controller = new AbortController();
+    scoringAbortRef.current = controller;
     runningRef.current = true;
     setRunning(true);
     setRunError("");
     setRunSuccessNotice("");
 
     try {
-      const createdRun = await createScoringRun(job.id);
+      const createdRun = await createScoringRun(job.id, undefined, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
       const newerMutationOccurred = mutationVersionRef.current !== runStartMutationVersion;
 
       // Never clear stale state if a newer job/resume mutation happened while scoring ran.
@@ -198,14 +213,24 @@ export default function JobScreeningSection({
           : `Run #${createdRun.id} scored ${scoredCount} completed ${scoredCount === 1 ? "resume" : "resumes"} using ${createdRun.method}.`,
       );
     } catch (error) {
+      if (
+        controller.signal.aborted
+        || error?.name === "AbortError"
+        || error?.name === "CanceledError"
+      ) {
+        return;
+      }
       const parsed = extractApiError(
         error,
         "Unable to run candidate screening right now. Please try again.",
       );
       setRunError(parsed.message);
     } finally {
-      runningRef.current = false;
-      setRunning(false);
+      if (scoringAbortRef.current === controller) {
+        scoringAbortRef.current = null;
+        runningRef.current = false;
+        setRunning(false);
+      }
     }
   }, [writable, eligibleResumes.length, job.id, scopeKey, fetchKey]);
 

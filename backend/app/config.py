@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     RESUME_OCR_ENABLED: bool = False
     RESUME_OCR_MAX_PAGES: int = Field(default=5, gt=0)
     RESUME_OCR_PAGE_TIMEOUT_SECONDS: int = Field(default=15, gt=0)
+    STORAGE_BACKEND: str = "local"
+    S3_BUCKET_NAME: str | None = None
+    S3_ENDPOINT_URL: str | None = None
+    S3_REGION: str = "us-east-1"
+    S3_ACCESS_KEY_ID: str | None = None
+    S3_SECRET_ACCESS_KEY: str | None = None
+    S3_PREFIX: str = "resumes/"
+    S3_FORCE_PATH_STYLE: bool = True
+    SCORING_ASYNC_ENABLED: bool = False
+    SCORING_JOB_TIMEOUT_SECONDS: int = Field(default=180, gt=0)
     CORS_ORIGINS: str = "http://localhost:5173"
     AUTH_ALLOW_UNVERIFIED_REGISTER: bool | None = None
     GOOGLE_CLIENT_ID: str | None = None
@@ -193,6 +203,14 @@ class Settings(BaseSettings):
             )
         return stripped
 
+    @field_validator("STORAGE_BACKEND")
+    @classmethod
+    def _validate_storage_backend(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"local", "s3"}:
+            raise ValueError("STORAGE_BACKEND must be 'local' or 's3'")
+        return normalized
+
     @model_validator(mode="after")
     def _validate_jwt_secret(self) -> "Settings":
         secret = self.JWT_SECRET_KEY.strip()
@@ -202,6 +220,13 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET_KEY must be at least 32 characters when DEBUG is False"
             )
+        if self.STORAGE_BACKEND == "s3":
+            if not (self.S3_BUCKET_NAME or "").strip():
+                raise ValueError("S3_BUCKET_NAME must be set when STORAGE_BACKEND is 's3'")
+            if not (self.S3_ACCESS_KEY_ID or "").strip() or not (self.S3_SECRET_ACCESS_KEY or "").strip():
+                raise ValueError(
+                    "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set when STORAGE_BACKEND is 's3'"
+                )
         if self.OPS_ADMIN_ENABLED:
             username = (self.OPS_ADMIN_USERNAME or "").strip()
             pw_hash = (self.OPS_ADMIN_PASSWORD_HASH or "").strip()

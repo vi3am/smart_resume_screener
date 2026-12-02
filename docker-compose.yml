@@ -9,6 +9,9 @@ x-backend-env: &backend-env
   COOKIE_SECURE: ${COOKIE_SECURE:-false} # local HTTP demo over localhost:5173 without enabling global DEBUG mode
   ALLOW_CONSOLE_OTP: ${ALLOW_CONSOLE_OTP:-true} # log OTP codes to api container stdout in local demo
   ENABLE_API_DOCS: ${ENABLE_API_DOCS:-true} # serve /docs on localhost:8000 for local demo inspection
+  RUN_MIGRATIONS_ON_STARTUP: ${RUN_MIGRATIONS_ON_STARTUP:-false} # migrations run in dedicated one-shot migrate service
+  SCORING_ASYNC_ENABLED: ${SCORING_ASYNC_ENABLED:-true} # offload scoring runs to worker replicas
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
   RESUME_QUEUE_REDIS_URL: redis://redis:6379/0
   CORS_ORIGINS: http://localhost:5173
 
@@ -51,8 +54,18 @@ services:
     volumes:
       - redisdata:/data
 
-  api:
+  migrate:
     build: ./backend
+    image: smart-resume-screener-backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: *backend-env-files
+    environment: *backend-env
+
+  api:
     image: smart-resume-screener-backend
     restart: unless-stopped
     depends_on:
@@ -60,6 +73,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     env_file: *backend-env-files
     environment: *backend-env
     ports:
@@ -78,14 +93,18 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
     depends_on:
-      api:
-        condition: service_healthy # migrations have run
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     env_file: *backend-env-files
     environment: *backend-env
     volumes:
       - uploads:/app/app/uploads
     healthcheck:
-      test: ["CMD", "python", "-c", "from app.services.resume_queue import get_redis_connection; raise SystemExit(0 if (get_redis_connection().ttl('resume-worker-singleton') or -2) > 0 else 1)"]
+      test: ["CMD", "python", "-c", "from app.services.resume_queue import get_redis_connection, get_worker_fleet_status; raise SystemExit(0 if get_worker_fleet_status(get_redis_connection())['active'] else 1)"]
       interval: 15s
       timeout: 5s
       retries: 5

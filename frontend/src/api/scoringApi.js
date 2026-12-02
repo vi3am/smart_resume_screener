@@ -7,9 +7,13 @@ import apiClient from "./client.js";
  * headers, 401 refresh rotation, and 409 suspension handling work uniformly.
  *
  * Confirmed backend routes (backend/app/routers/scoring.py):
- * - POST /jobs/{job_id}/scoring-runs/         (HTTP 201, synchronous hybrid_v2 run)
- * - GET  /jobs/{job_id}/scoring-runs/latest   (HTTP 200 or 404 when missing/stale)
+ * - POST /jobs/{job_id}/scoring-runs/                (HTTP 201 sync OR HTTP 202 async task)
+ * - GET  /jobs/{job_id}/scoring-runs/tasks/{task_id} (HTTP 200 task status + hydrated run)
+ * - GET  /jobs/{job_id}/scoring-runs/latest          (HTTP 200 or 404 when missing/stale)
  */
+
+const DEFAULT_TASK_POLL_INTERVAL_MS = 1200;
+const DEFAULT_TASK_POLL_MAX_ATTEMPTS = 150;
 
 function normalizeJobId(jobId) {
   if (jobId === null || jobId === undefined) {
@@ -22,9 +26,113 @@ function normalizeJobId(jobId) {
   return normalized;
 }
 
-export async function createScoringRun(jobId, client = apiClient) {
+function normalizeTaskId(taskId) {
+  if (taskId === null || taskId === undefined) {
+    throw new Error("Invalid scoring task ID.");
+  }
+  const normalized = String(taskId).trim();
+  if (!normalized || !/^[A-Za-z0-9_:-]+$/.test(normalized)) {
+    throw new Error("Invalid scoring task ID.");
+  }
+  return normalized;
+}
+
+function createAbortError() {
+  const err = new Error("Scoring polling aborted.");
+  err.name = "AbortError";
+  return err;
+}
+
+function sleepWithAbort(ms, signal) {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(createAbortError());
+    }
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
+export async function getScoringTaskStatus(jobId, taskId, client = apiClient, options = {}) {
   const id = normalizeJobId(jobId);
-  const { data } = await client.post(`/jobs/${id}/scoring-runs/`);
+  const tid = normalizeTaskId(taskId);
+  const config = options?.signal ? { signal: options.signal } : undefined;
+  const { data } = await client.get(
+    `/jobs/${id}/scoring-runs/tasks/${encodeURIComponent(tid)}`,
+    config,
+  );
+  return data;
+}
+
+export async function waitForScoringTask(
+  jobId,
+  taskId,
+  client = apiClient,
+  {
+    intervalMs = DEFAULT_TASK_POLL_INTERVAL_MS,
+    maxAttempts = DEFAULT_TASK_POLL_MAX_ATTEMPTS,
+    signal,
+  } = {},
+) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+    const task = await getScoringTaskStatus(jobId, taskId, client, { signal });
+    if (task?.status === "done" && task.run) {
+      return task.run;
+    }
+    if (task?.status === "failed") {
+      const error = new Error(task.detail || "Unable to complete candidate screening.");
+      error.response = {
+        status: 503,
+        data: { detail: task.detail || "Unable to complete candidate screening." },
+      };
+      throw error;
+    }
+    if (attempt + 1 < maxAttempts) {
+      await sleepWithAbort(intervalMs, signal);
+    }
+  }
+
+  const timeoutError = new Error(
+    "Candidate screening is still running in the background. Refresh shortly to view results.",
+  );
+  timeoutError.response = {
+    status: 504,
+    data: {
+      detail:
+        "Candidate screening is still running in the background. Refresh shortly to view results.",
+    },
+  };
+  throw timeoutError;
+}
+
+export async function createScoringRun(jobId, client = apiClient, options = {}) {
+  const id = normalizeJobId(jobId);
+  const config = options?.signal ? { signal: options.signal } : undefined;
+  const response = config
+    ? await client.post(`/jobs/${id}/scoring-runs/`, undefined, config)
+    : await client.post(`/jobs/${id}/scoring-runs/`);
+  const data = response?.data;
+
+  if (data && Array.isArray(data.results)) {
+    return data;
+  }
+  if (data?.task_id && (data.status === "queued" || data.status === "processing")) {
+    return waitForScoringTask(id, data.task_id, client, options);
+  }
   return data;
 }
 

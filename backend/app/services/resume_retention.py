@@ -16,6 +16,8 @@ from app.models.models import (
     ScoringResult,
 )
 
+from app.services.storage import get_storage_backend
+
 logger = logging.getLogger(__name__)
 UPLOAD_NAME = re.compile(r"\d+_[0-9a-f]{32}\.(?:pdf|docx)\Z")
 
@@ -74,31 +76,10 @@ def delete_expired_upload_files(
     max_age_hours: int | None = None,
 ) -> int:
     """Remove orphaned raw upload files older than the orphan retention window."""
-    current_time = now or datetime.now(timezone.utc)
-    age_hours = settings.RESUME_ORPHAN_UPLOAD_HOURS if max_age_hours is None else max_age_hours
-    cutoff_timestamp = (current_time - timedelta(hours=age_hours)).timestamp()
-    if not upload_dir.exists():
-        return 0
-
-    deleted = 0
-    for path in upload_dir.iterdir():
-        if path.is_symlink() or not UPLOAD_NAME.fullmatch(path.name) or not path.is_file():
-            continue
-        try:
-            mtime = path.stat().st_mtime
-        except FileNotFoundError:
-            continue
-        if mtime < cutoff_timestamp:
-            try:
-                path.unlink(missing_ok=True)
-                deleted += 1
-            except OSError as exc:
-                logger.warning(
-                    "Could not delete expired upload file %s: %s",
-                    path.name,
-                    type(exc).__name__,
-                )
-    return deleted
+    return get_storage_backend(upload_dir).delete_expired_orphans(
+        now=now,
+        max_age_hours=max_age_hours,
+    )
 
 
 def delete_expired_auth_artifacts(

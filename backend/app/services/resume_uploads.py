@@ -1,6 +1,5 @@
 import logging
 import os
-import shutil
 import uuid
 import zipfile
 from datetime import datetime, timezone
@@ -15,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models.models import JobPosting, Resume, ResumeBatch, ResumeBatchItem
 from app.services.resume_queue import enqueue_resume_item, reserve_resume_uploads
+from app.services.storage import get_storage_backend
 
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
@@ -80,24 +80,18 @@ def _file_size(file: UploadFile) -> int:
 
 
 def _store_upload(file: UploadFile, storage_key: str) -> Path:
-    UPLOAD_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(UPLOAD_DIR, 0o700)
-    path = UPLOAD_DIR / storage_key
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(descriptor, "wb") as stored_file:
-            shutil.copyfileobj(file.file, stored_file)
-    except OSError:
-        path.unlink(missing_ok=True)
-        raise
-    return path
+    return get_storage_backend(UPLOAD_DIR).store(
+        file.file,
+        storage_key,
+        content_type=getattr(file, "content_type", None),
+    )
 
 
-def _delete_stored_file(path: Path | None, item_id: int | None) -> None:
+def _delete_stored_file(path: Path | str | None, item_id: int | None) -> None:
     if path is None:
         return
     try:
-        path.unlink(missing_ok=True)
+        get_storage_backend(UPLOAD_DIR).delete(path)
     except OSError:
         logger.exception("Could not remove queued upload file for batch_item_id=%s", item_id)
 

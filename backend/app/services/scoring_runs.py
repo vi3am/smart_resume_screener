@@ -180,3 +180,48 @@ def _score_evidence(sr: ScoringResult, resume: Resume, job: JobPosting, as_of: d
         "education_in_progress": fields.get("education_in_progress"),
         "required_education_level": job.min_education_level,
     }
+
+
+def process_scoring_run(job_id: int) -> dict:
+    """Execute a scoring run inside an RQ worker and return structured outcome metadata."""
+    from app.database import SessionLocal
+    from app.services.matcher import ModelInferenceError
+
+    db = SessionLocal()
+    try:
+        job = db.query(JobPosting).filter(JobPosting.id == job_id).first()
+        if job is None:
+            return {"ok": False, "status_code": 404, "detail": "Job posting not found"}
+        resumes = (
+            db.query(Resume)
+            .filter(Resume.job_id == job_id, Resume.status == "done")
+            .order_by(Resume.id)
+            .all()
+        )
+        if not resumes:
+            return {
+                "ok": False,
+                "status_code": 400,
+                "detail": "No processed résumés to score for this job",
+            }
+        run = create_run(db, job, resumes)
+        return {"ok": True, "scoring_run_id": run.id, "job_id": job_id}
+    except ScoringConcurrencyError:
+        db.rollback()
+        return {
+            "ok": False,
+            "status_code": 409,
+            "detail": "Resumes changed while scoring was in progress. Please run scoring again.",
+        }
+    except ModelInferenceError:
+        db.rollback()
+        return {
+            "ok": False,
+            "status_code": 503,
+            "detail": "Scoring service is temporarily unavailable. Try again later.",
+        }
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()

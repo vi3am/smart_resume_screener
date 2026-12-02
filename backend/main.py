@@ -126,12 +126,12 @@ def readiness_check(db: Session = Depends(get_db)):
         pass
 
     try:
-        from app.services.resume_queue import get_redis_connection
+        from app.services.resume_queue import get_redis_connection, get_worker_fleet_status
 
         conn = get_redis_connection()
         conn.ping()
         redis_ok = True
-        worker_active = int(conn.ttl("resume-worker-singleton") or -2) > 0
+        worker_active = bool(get_worker_fleet_status(conn)["active"])
     except Exception:
         pass
 

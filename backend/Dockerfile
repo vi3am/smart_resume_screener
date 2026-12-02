@@ -31,5 +31,6 @@ RUN useradd --create-home --uid 1000 app \
 USER app
 
 EXPOSE 8000
-# Apply migrations, then serve. The worker service overrides this command.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=\"${UVICORN_FORWARDED_ALLOW_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}\""]
+# Apply migrations on startup only when RUN_MIGRATIONS_ON_STARTUP=true (default true for single-container runs;
+# Compose sets false and runs a dedicated one-shot migrate service before api/worker start).
+CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS_ON_STARTUP:-true}\" = \"true\" ]; then alembic upgrade head; fi && exec uvicorn main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=\"${UVICORN_FORWARDED_ALLOW_IPS:-127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}\""]

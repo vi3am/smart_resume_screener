@@ -7,6 +7,7 @@ from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models.models import (
     JobPosting,
     MatchScore,
@@ -30,6 +31,7 @@ from app.schemas.organization import (
     OwnershipRecoveryOut,
 )
 from app.services.resume_uploads import UPLOAD_DIR
+from app.services.storage import get_storage_backend
 
 logger = logging.getLogger(__name__)
 
@@ -357,6 +359,21 @@ def _lock_organization_for_owner(
 
 def _unlink_upload_keys(keys: set[str]) -> None:
     if not keys:
+        return
+    if settings.STORAGE_BACKEND == "s3":
+        storage = get_storage_backend(UPLOAD_DIR)
+        for raw_key in keys:
+            key = (raw_key or "").strip()
+            if not key or "/" in key or "\\" in key or ".." in key:
+                continue
+            try:
+                storage.delete(key)
+            except OSError as exc:
+                logger.warning(
+                    "Could not delete upload file %s during organization cleanup: %s",
+                    key,
+                    type(exc).__name__,
+                )
         return
     upload_root = UPLOAD_DIR.resolve()
     for raw_key in keys:

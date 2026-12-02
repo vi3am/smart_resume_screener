@@ -22,7 +22,11 @@ from app.models.models import (
     User,
     UserOAuthAccount,
 )
-from app.services.resume_queue import get_redis_connection, get_resume_queue
+from app.services.resume_queue import (
+    get_redis_connection,
+    get_resume_queue,
+    get_worker_fleet_status,
+)
 
 
 def _escape_like(term: str) -> str:
@@ -33,12 +37,13 @@ def _redis_status() -> dict:
     try:
         conn = get_redis_connection()
         conn.ping()
-        lock_ttl = int(conn.ttl("resume-worker-singleton") or -2)
+        fleet = get_worker_fleet_status(conn)
         queue = get_resume_queue(conn)
         return {
             "status": "connected",
-            "worker_lock_active": lock_ttl > 0,
-            "worker_lock_ttl": lock_ttl if lock_ttl > 0 else None,
+            "worker_lock_active": bool(fleet["active"]),
+            "worker_lock_ttl": fleet["ttl"],
+            "active_workers": int(fleet["active_workers"]),
             "queued_jobs": int(queue.count),
             "started_jobs": int(queue.started_job_registry.count),
             "failed_jobs": int(queue.failed_job_registry.count),
@@ -48,6 +53,7 @@ def _redis_status() -> dict:
             "status": "unavailable",
             "worker_lock_active": False,
             "worker_lock_ttl": None,
+            "active_workers": 0,
             "queued_jobs": None,
             "started_jobs": None,
             "failed_jobs": None,
