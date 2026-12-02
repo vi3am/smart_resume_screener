@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     APP_NAME : str = "Smart Resume Screener"
     DEBUG: bool = False
     COOKIE_SECURE: bool | None = None
+    ALLOW_CONSOLE_OTP: bool | None = None
+    ENABLE_API_DOCS: bool | None = None
     JWT_SECRET_KEY: str
     DATABASE_URL: str
     JWT_ALGORITHM: str = "HS256"
@@ -86,6 +88,18 @@ class Settings(BaseSettings):
     def allow_unverified_register(self) -> bool:
         if self.AUTH_ALLOW_UNVERIFIED_REGISTER is not None:
             return self.AUTH_ALLOW_UNVERIFIED_REGISTER
+        return bool(self.DEBUG)
+
+    @property
+    def allow_console_otp(self) -> bool:
+        if self.ALLOW_CONSOLE_OTP is not None:
+            return self.ALLOW_CONSOLE_OTP
+        return bool(self.DEBUG)
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        if self.ENABLE_API_DOCS is not None:
+            return self.ENABLE_API_DOCS
         return bool(self.DEBUG)
 
     @property

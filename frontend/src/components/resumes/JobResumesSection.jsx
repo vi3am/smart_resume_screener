@@ -6,6 +6,7 @@ import { deleteResume, listResumes } from "../../api/resumesApi.js";
 import { useJobResumesLiveSync } from "../../hooks/useJobResumesLiveSync.js";
 import {
   detectResumeStatusTransitions,
+  formatResumeTransitionMessages,
   hasInFlightJobWork,
   upsertResumeItem,
 } from "../../utils/resumeLiveSync.js";
@@ -199,22 +200,17 @@ export default function JobResumesSection({
       }));
       onResumesLoaded?.(nextResumes);
 
+      const feedback = formatResumeTransitionMessages(transitions);
       if (transitions.newlyDone > 0) {
         markScoringStale(jobId);
         onResumeMutated?.();
-        const doneMsg =
-          transitions.newlyDone === 1
-            ? "1 resume finished processing."
-            : `${transitions.newlyDone} resumes finished processing.`;
-        setRefreshAnnouncement(doneMsg);
-        toast.success(doneMsg);
-      } else if (transitions.newlyFailed > 0) {
-        const failMsg =
-          transitions.newlyFailed === 1
-            ? "1 resume failed during processing."
-            : `${transitions.newlyFailed} resumes failed during processing.`;
-        setRefreshAnnouncement(failMsg);
-        toast.error(failMsg);
+        toast.success(feedback.doneMessage);
+      }
+      if (transitions.newlyFailed > 0) {
+        toast.error(feedback.failedMessage);
+      }
+      if (feedback.announcement) {
+        setRefreshAnnouncement(feedback.announcement);
       }
     },
     [batchesFetchKey, fetchKey, jobId, onResumeMutated, onResumesLoaded],
@@ -324,6 +320,12 @@ export default function JobResumesSection({
   const selectedBatch = useMemo(
     () => batches.find((item) => item.batch_id === selectedBatchId) ?? null,
     [batches, selectedBatchId],
+  );
+
+  const selectedBatchLiveSynced = Boolean(
+    isLiveSyncing
+      && selectedBatchId
+      && batches.some((item) => item.batch_id === selectedBatchId),
   );
 
   const selectedResume = useMemo(
@@ -487,6 +489,7 @@ export default function JobResumesSection({
         batch={selectedBatch}
         orgContext={orgContext}
         sessionFileCache={sessionFileCache}
+        liveSyncActive={selectedBatchLiveSynced}
         onClose={() => setSelectedBatchId(null)}
         onBatchUpdated={handleBatchUpdated}
         onCompletedWorkChanged={handleCompletedWorkChanged}

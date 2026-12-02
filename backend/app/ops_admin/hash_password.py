@@ -1,4 +1,5 @@
-"""CLI helper to generate a bcrypt password hash for OPS_ADMIN_PASSWORD_HASH."""
+"""CLI helper to generate a bcrypt password hash for OPS_ADMIN_PASSWORD_HASH.
+python -m app.ops_admin.hash_password"""
 import argparse
 import getpass
 import sys

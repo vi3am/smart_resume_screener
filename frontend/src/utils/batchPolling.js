@@ -74,7 +74,7 @@ export function createBatchPoller({
     emitState();
   }
 
-  async function executePoll({ isManual = false } = {}) {
+  async function executePoll({ isManual = false, resumeLoop = true } = {}) {
     if (stopped) return null;
     if (inFlightPromise) return inFlightPromise;
 
@@ -92,7 +92,7 @@ export function createBatchPoller({
         pausedOnError = false;
         onData?.(data);
 
-        if (isActive(data)) {
+        if (isActive(data) && (resumeLoop || running)) {
           running = true;
           scheduleNext();
         } else {
@@ -157,9 +157,9 @@ export function createBatchPoller({
       emitState();
     },
 
-    refreshNow() {
+    refreshNow({ resumeLoop = true } = {}) {
       stopped = false;
-      return executePoll({ isManual: true });
+      return executePoll({ isManual: true, resumeLoop });
     },
 
     handleVisibilityChange() {

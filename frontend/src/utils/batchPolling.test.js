@@ -198,3 +198,24 @@ test("poller applies bounded backoff on errors and stops after maxConsecutiveErr
   await poller.refreshNow();
   assert.equal(poller.isRunning(), false);
 });
+
+test("poller supports one-shot manual refresh without starting recurring loop when resumeLoop is false", async () => {
+  const harness = createFakeTimerHarness();
+  let fetchCount = 0;
+
+  const poller = createBatchPoller({
+    fetchBatch: async () => {
+      fetchCount += 1;
+      return { batch_id: "b1", status: "processing", queued: 0, processing: 1, done: 0, failed: 0 };
+    },
+    isActive: (b) => b.status === "queued" || b.status === "processing",
+    isDocumentHidden: () => false,
+    scheduleTimer: harness.scheduleTimer,
+    cancelTimer: harness.cancelTimer,
+  });
+
+  await poller.refreshNow({ resumeLoop: false });
+  assert.equal(fetchCount, 1);
+  assert.equal(poller.isRunning(), false);
+  assert.equal(harness.pendingCount(), 0);
+});

@@ -7,6 +7,8 @@ x-backend-env: &backend-env
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
   DEBUG: ${DEBUG:-false}
   COOKIE_SECURE: ${COOKIE_SECURE:-false} # local HTTP demo over localhost:5173 without enabling global DEBUG mode
+  ALLOW_CONSOLE_OTP: ${ALLOW_CONSOLE_OTP:-true} # log OTP codes to api container stdout in local demo
+  ENABLE_API_DOCS: ${ENABLE_API_DOCS:-true} # serve /docs on localhost:8000 for local demo inspection
   RESUME_QUEUE_REDIS_URL: redis://redis:6379/0
   CORS_ORIGINS: http://localhost:5173
 

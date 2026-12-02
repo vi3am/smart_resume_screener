@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   detectResumeStatusTransitions,
+  formatResumeTransitionMessages,
   hasInFlightBatches,
   hasInFlightJobWork,
   hasInFlightResumes,
@@ -64,6 +65,32 @@ test("detectResumeStatusTransitions tracks transitions and newly settled resumes
     newlyDone: 2,
     newlyFailed: 1,
     statusChanged: 4,
+  });
+});
+
+test("formatResumeTransitionMessages formats done, failed, and mixed transitions independently", () => {
+  assert.deepEqual(formatResumeTransitionMessages({ newlyDone: 0, newlyFailed: 0 }), {
+    doneMessage: "",
+    failedMessage: "",
+    announcement: "",
+  });
+
+  assert.deepEqual(formatResumeTransitionMessages({ newlyDone: 1, newlyFailed: 0 }), {
+    doneMessage: "1 resume finished processing.",
+    failedMessage: "",
+    announcement: "1 resume finished processing.",
+  });
+
+  assert.deepEqual(formatResumeTransitionMessages({ newlyDone: 0, newlyFailed: 1 }), {
+    doneMessage: "",
+    failedMessage: "1 resume failed during processing.",
+    announcement: "1 resume failed during processing.",
+  });
+
+  assert.deepEqual(formatResumeTransitionMessages({ newlyDone: 3, newlyFailed: 2 }), {
+    doneMessage: "3 resumes finished processing.",
+    failedMessage: "2 resumes failed during processing.",
+    announcement: "3 resumes finished processing. 2 resumes failed during processing.",
   });
 });
 

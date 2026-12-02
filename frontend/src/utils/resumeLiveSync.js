@@ -69,6 +69,33 @@ export function detectResumeStatusTransitions(prevResumes = [], nextResumes = []
   return { newlyDone, newlyFailed, statusChanged };
 }
 
+export function formatResumeTransitionMessages(transitions = {}) {
+  const newlyDone = Math.max(0, Number(transitions?.newlyDone) || 0);
+  const newlyFailed = Math.max(0, Number(transitions?.newlyFailed) || 0);
+
+  const doneMessage =
+    newlyDone > 0
+      ? newlyDone === 1
+        ? "1 resume finished processing."
+        : `${newlyDone} resumes finished processing.`
+      : "";
+
+  const failedMessage =
+    newlyFailed > 0
+      ? newlyFailed === 1
+        ? "1 resume failed during processing."
+        : `${newlyFailed} resumes failed during processing.`
+      : "";
+
+  const announcement = [doneMessage, failedMessage].filter(Boolean).join(" ");
+
+  return {
+    doneMessage,
+    failedMessage,
+    announcement,
+  };
+}
+
 export function resolveTrackedUpload(
   uploadResult,
   resumes = [],

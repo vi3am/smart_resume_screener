@@ -127,7 +127,7 @@ Open **[http://localhost:5173](http://localhost:5173)** in your browser (and opt
 
 What should appear:
 1. **Landing page (`/`):** The **Smart Resume Screener** overview featuring **Sign In** and **Register** navigation links.
-2. **Sign in (`/login`) & Organization selector (`/select-organization`):** Clicking **Sign In** and logging in with `recruiter@example.com` and your `SEED_RECRUITER_PASSWORD` (or registering a new recruiter) displays **Select an organization** showing **Smart Hiring Labs** (Owner) and **CloudScale Engineering** (Admin).
+2. **Sign in (`/login`) & Organization selector (`/select-organization`):** Clicking **Sign In** and logging in with `recruiter@example.com` and your `SEED_RECRUITER_PASSWORD` (or registering a new recruiter) displays **Select an organization** showing **Smart Hiring Labs** (Owner) and **CloudScale Engineering** (Admin). When running with `EMAIL_PROVIDER=console` (the local demo default), OTP verification codes for new registrations, password resets, or 2FA are printed to backend logs (`docker compose logs -f api` for Docker, or Terminal 1 stdout for local development).
 3. **Workspace overview (`/workspace`):** Selecting **Smart Hiring Labs** opens the dashboard with workspace KPIs (**Total jobs: 4 / 3 active**, **Team members: 4 / 1 pending**, tracked skills summary, skill coverage chart, and pending invitations).
 4. **Screening workflow (`/jobs`):**
    - Filter between **Active (3)** and **Archived (1)** (`Legacy QA Specialist (2025 Cohort)`).

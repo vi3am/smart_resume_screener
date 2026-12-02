@@ -17,6 +17,7 @@ const EMPTY_POLL_STATUS = {
  */
 export function useBatchPolling({
   enabled,
+  autoStart = true,
   jobId,
   batch,
   onBatchData,
@@ -33,6 +34,7 @@ export function useBatchPolling({
   const pollerRef = useRef(null);
   const onBatchDataRef = useRef(onBatchData);
   const initialBatchRef = useRef(batch);
+  const autoStartRef = useRef(autoStart);
 
   useEffect(() => {
     onBatchDataRef.current = onBatchData;
@@ -41,6 +43,10 @@ export function useBatchPolling({
   useEffect(() => {
     initialBatchRef.current = batch;
   }, [batch]);
+
+  useEffect(() => {
+    autoStartRef.current = autoStart;
+  }, [autoStart]);
 
   useEffect(() => {
     if (!enabled || !jobId || !batchId) {
@@ -78,7 +84,9 @@ export function useBatchPolling({
     });
 
     pollerRef.current = poller;
-    poller.start(initialBatchRef.current);
+    if (autoStartRef.current) {
+      poller.start(initialBatchRef.current);
+    }
 
     function handleVisibility() {
       void poller.handleVisibilityChange();
@@ -99,6 +107,20 @@ export function useBatchPolling({
     };
   }, [enabled, jobId, batchId, pollKey]);
 
+  useEffect(() => {
+    const poller = pollerRef.current;
+    if (!enabled || !jobId || !batchId || !poller) {
+      return;
+    }
+    if (autoStart) {
+      if (isBatchActive(initialBatchRef.current) && !poller.isRunning()) {
+        poller.start(initialBatchRef.current);
+      }
+    } else if (poller.isRunning()) {
+      poller.stop();
+    }
+  }, [autoStart, enabled, jobId, batchId]);
+
   const refreshNow = useCallback(async () => {
     if (!pollerRef.current) return null;
     setPollState((prev) => ({
@@ -106,7 +128,9 @@ export function useBatchPolling({
       fetching: true,
       error: "",
     }));
-    const data = await pollerRef.current.refreshNow();
+    const data = await pollerRef.current.refreshNow({
+      resumeLoop: Boolean(autoStartRef.current),
+    });
     setPollState((prev) => ({
       ...(prev.key === pollKey ? prev : { key: pollKey, ...EMPTY_POLL_STATUS }),
       fetching: false,
@@ -116,7 +140,7 @@ export function useBatchPolling({
 
   const resumeIfActive = useCallback((updatedBatch) => {
     if (!pollerRef.current) return;
-    if (isBatchActive(updatedBatch)) {
+    if (autoStartRef.current && isBatchActive(updatedBatch)) {
       pollerRef.current.start(updatedBatch);
     } else {
       pollerRef.current.stop();
@@ -126,7 +150,7 @@ export function useBatchPolling({
   const pollStatus = pollState.key === pollKey ? pollState : EMPTY_POLL_STATUS;
 
   return {
-    isPolling: active && !pollStatus.pausedOnError,
+    isPolling: active && Boolean(autoStart) && !pollStatus.pausedOnError,
     isFetching: pollStatus.fetching,
     pollError: pollStatus.error,
     pausedOnError: pollStatus.pausedOnError,

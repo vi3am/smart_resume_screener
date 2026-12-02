@@ -63,7 +63,7 @@ def send_otp_email(to_email: str, code: str, purpose: str, expires_minutes: int)
 
     provider = (settings.EMAIL_PROVIDER or "console").strip().lower()
     if provider == "console":
-        if settings.DEBUG:
+        if settings.allow_console_otp:
             logger.warning(
                 "[DEV EMAIL OTP] to=%s purpose=%s code=%s expires_min=%s",
                 to_email,
@@ -73,8 +73,8 @@ def send_otp_email(to_email: str, code: str, purpose: str, expires_minutes: int)
             )
             return
         raise RuntimeError(
-            "EMAIL_PROVIDER='console' cannot deliver OTP emails when DEBUG=False; "
-            "configure 'smtp' or 'resend'"
+            "EMAIL_PROVIDER='console' cannot deliver OTP emails when DEBUG=False "
+            "unless ALLOW_CONSOLE_OTP=True; configure 'smtp' or 'resend'"
         )
 
     if provider == "smtp":

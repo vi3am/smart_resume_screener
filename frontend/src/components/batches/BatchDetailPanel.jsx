@@ -46,6 +46,7 @@ function BatchDetailContent({
   batch: rawBatch,
   orgContext,
   sessionFileCache,
+  liveSyncActive = false,
   titleId,
   closeButtonRef,
   onClose,
@@ -63,7 +64,16 @@ function BatchDetailContent({
   const [retryingItemIds, setRetryingItemIds] = useState(() => new Set());
   const [itemErrors, setItemErrors] = useState({});
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
+  const [sawActive, setSawActive] = useState(active);
   const [retryFeedback, setRetryFeedback] = useState({ variant: "info", message: "" });
+
+  if (active && !sawActive) {
+    setSawActive(true);
+  }
+  const completionAnnouncement =
+    !active && sawActive
+      ? `Batch ${formatShortBatchId(batch.batch_id)} finished with status: ${statusMeta.label}.`
+      : "";
 
   const retryingRef = useRef(new Set());
   const filePickerRef = useRef(null);
@@ -85,13 +95,6 @@ function BatchDetailContent({
         markScoringStale(jobId);
         onCompletedWorkChanged?.();
       }
-
-      if (isBatchActive(prevBatch) && !isBatchActive(nextBatch)) {
-        const nextMeta = getBatchStatusMeta(nextBatch);
-        setStatusAnnouncement(
-          `Batch ${formatShortBatchId(nextBatch.batch_id)} finished with status: ${nextMeta.label}.`,
-        );
-      }
     },
     [jobId, onBatchUpdated, onCompletedWorkChanged],
   );
@@ -105,6 +108,7 @@ function BatchDetailContent({
     resumeIfActive,
   } = useBatchPolling({
     enabled: true,
+    autoStart: !liveSyncActive,
     jobId,
     batch,
     onBatchData: handlePolledData,
@@ -232,7 +236,7 @@ function BatchDetailContent({
               <span className="font-semibold text-ink tabular-nums">
                 {progress.settled} of {progress.effectiveTotal} settled ({progress.percent}%)
               </span>
-              {isPolling && (
+              {(isPolling || (liveSyncActive && active)) && (
                 <Badge variant="info">Auto-refreshing</Badge>
               )}
               {!active && (
@@ -320,7 +324,7 @@ function BatchDetailContent({
         )}
 
         <span role="status" aria-live="polite" className="sr-only">
-          {statusAnnouncement}
+          {statusAnnouncement || completionAnnouncement}
         </span>
 
         {!writable && batch.failed > 0 && (
@@ -452,6 +456,7 @@ export default function BatchDetailPanel({
   batch,
   orgContext,
   sessionFileCache,
+  liveSyncActive = false,
   onClose,
   onBatchUpdated,
   onCompletedWorkChanged,
@@ -539,6 +544,7 @@ export default function BatchDetailPanel({
           batch={batch}
           orgContext={orgContext}
           sessionFileCache={sessionFileCache}
+          liveSyncActive={liveSyncActive}
           titleId={titleId}
           closeButtonRef={closeButtonRef}
           onClose={onClose}
