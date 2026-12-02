@@ -663,3 +663,65 @@ def test_scoring_runs_empty_job_viewer_guard_hybrid_v2_weights_and_stale_invalid
     stale = client.get(f"/jobs/{job_id}/scoring-runs/latest", headers=owner_headers)
     assert stale.status_code == 404
     assert "changed" in stale.json()["detail"].lower()
+
+
+def test_readiness_endpoint_and_pagination_headers(monkeypatch):
+    from app.services import resume_queue
+
+    class HealthyRedis:
+        def ping(self):
+            return True
+
+        def ttl(self, _key):
+            return 120
+
+    monkeypatch.setattr(resume_queue, "get_redis_connection", lambda: HealthyRedis())
+    ready_res = client.get("/health/ready")
+    assert ready_res.status_code == 200
+    assert ready_res.json() == {
+        "status": "ok",
+        "database": "connected",
+        "redis": "connected",
+        "worker_active": True,
+    }
+    assert ready_res.headers.get("X-Request-ID")
+
+    def broken_redis():
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr(resume_queue, "get_redis_connection", broken_redis)
+    degraded_res = client.get("/health/ready")
+    assert degraded_res.status_code == 503
+    assert degraded_res.json() == {
+        "status": "degraded",
+        "database": "connected",
+        "redis": "disconnected",
+        "worker_active": False,
+    }
+
+    _, _, _org_id, owner_headers = register_org_owner(unique_email("cov_pg_owner"), "Pagination Org")
+    job_ids = [
+        _create_job(owner_headers, title=f"Paged Role {idx}")["id"]
+        for idx in range(3)
+    ]
+
+    paged_jobs = client.get("/jobs/?limit=2&offset=1", headers=owner_headers)
+    assert paged_jobs.status_code == 200
+    assert paged_jobs.headers.get("X-Total-Count") == "3"
+    assert len(paged_jobs.json()) == 2
+
+    target_job_id = job_ids[0]
+    db = SessionLocal()
+    try:
+        db.add_all([
+            Resume(job_id=target_job_id, filename=f"cv_{idx}.pdf", status="done", raw_text="Python developer")
+            for idx in range(3)
+        ])
+        db.commit()
+    finally:
+        db.close()
+
+    paged_resumes = client.get(f"/jobs/{target_job_id}/resumes/?limit=2&offset=1", headers=owner_headers)
+    assert paged_resumes.status_code == 200
+    assert paged_resumes.headers.get("X-Total-Count") == "3"
+    assert [row["filename"] for row in paged_resumes.json()] == ["cv_1.pdf", "cv_2.pdf"]

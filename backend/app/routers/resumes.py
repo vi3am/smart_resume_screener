@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session, defer
 
 from app.database import get_db
@@ -98,11 +98,22 @@ def delete_resume(
 @router.get("/", response_model=list[ResumeOut])
 def list_resumes(
     job_id: int,
+    response: Response,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
     get_job_in_organization(db, job_id, access)
-    return db.query(Resume).options(defer(Resume.raw_text)).filter(Resume.job_id == job_id).all()
+    base_query = db.query(Resume).filter(Resume.job_id == job_id)
+    response.headers["X-Total-Count"] = str(base_query.count())
+    return (
+        base_query.options(defer(Resume.raw_text))
+        .order_by(Resume.id.asc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
 
 @router.get("/{resume_id}/text", response_model=ResumeTextOut)

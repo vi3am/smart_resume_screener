@@ -23,6 +23,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -46,6 +47,7 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.0
       - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check --select E9,F63,F7,F82 app eval tests main.py
       - run: >
           python -m pytest
           eval/tests
@@ -54,6 +56,7 @@ jobs:
           tests/test_scoring.py
           tests/test_skill_dictionary.py
           tests/test_parser_fields_regression.py
+          tests/test_rate_limit.py
           tests/test_eval_metrics.py
           tests/test_eval_pii.py
           tests/test_resume_queue_reliability.py
@@ -101,4 +104,69 @@ jobs:
       - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.0
       - run: python -m pip install -r requirements-dev.txt
       - run: alembic upgrade head
-      - run: python -m pytest tests -q --import-mode=importlib
+      - run: python -m pytest tests -q --import-mode=importlib --cov=app --cov-report=term-missing
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    needs: [frontend, backend-unit-eval]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create CI Docker Compose .env
+        run: |
+          cat <<'EOF' > .env
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=postgres
+          POSTGRES_DB=resume_screener_test
+          JWT_SECRET_KEY=ci-docker-smoke-secret-key-at-least-32-chars
+          SEED_RECRUITER_PASSWORD=Smoke-Recruiter-Pass-1234!
+          EOF
+      - name: Start full Docker Compose stack
+        run: docker compose up --build -d
+      - name: Verify readiness, request-ID headers, and Nginx security headers
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request
+
+          deadline = time.monotonic() + 90
+          ready_payload = None
+          while time.monotonic() < deadline:
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8000/health/ready", timeout=5) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      req_id = resp.headers.get("X-Request-ID")
+                      if resp.status == 200 and body.get("worker_active") is True and req_id:
+                          ready_payload = body
+                          break
+              except Exception:
+                  pass
+              time.sleep(2)
+
+          assert ready_payload is not None, "Stack did not become ready with active worker"
+          assert ready_payload == {
+              "status": "ok",
+              "database": "connected",
+              "redis": "connected",
+              "worker_active": True,
+          }, ready_payload
+
+          with urllib.request.urlopen("http://127.0.0.1:5173/", timeout=5) as web_resp:
+              assert web_resp.status == 200
+              assert web_resp.headers.get("X-Content-Type-Options") == "nosniff"
+              assert web_resp.headers.get("X-Frame-Options") == "DENY"
+              assert "default-src" in (web_resp.headers.get("Content-Security-Policy") or "")
+
+          with urllib.request.urlopen("http://127.0.0.1:5173/api/health/ready", timeout=5) as proxy_resp:
+              assert proxy_resp.status == 200
+          PY
+      - name: Verify demo seeding inside API container
+        run: |
+          docker compose exec -T \
+            -e ALLOW_DESTRUCTIVE_SEED=1 \
+            -e SEED_RECRUITER_PASSWORD="Smoke-Recruiter-Pass-1234!" \
+            api python -m app.seed
+      - name: Print container logs on failure
+        if: failure()
+        run: docker compose logs --tail=80 api worker web
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v

@@ -3,10 +3,18 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.models import MatchScore, Resume, ResumeBatch, ScoringResult
+from app.models.models import (
+    AuthOtpChallenge,
+    MatchScore,
+    RefreshToken,
+    Resume,
+    ResumeBatch,
+    ScoringResult,
+)
 
 logger = logging.getLogger(__name__)
 UPLOAD_NAME = re.compile(r"\d+_[0-9a-f]{32}\.(?:pdf|docx)\Z")
@@ -91,3 +99,52 @@ def delete_expired_upload_files(
                     type(exc).__name__,
                 )
     return deleted
+
+
+def delete_expired_auth_artifacts(
+    db: Session,
+    now: datetime | None = None,
+) -> tuple[int, int]:
+    """Prune expired/old-revoked refresh tokens and expired OTP challenge rows."""
+    current_time = now or datetime.now(timezone.utc)
+    revoked_cutoff = current_time - timedelta(days=7)
+    otp_cutoff = current_time - timedelta(days=1)
+
+    deleted_tokens = int(
+        db.query(RefreshToken)
+        .filter(
+            or_(
+                RefreshToken.expires_at < current_time,
+                RefreshToken.revoked_at < revoked_cutoff,
+            )
+        )
+        .delete(synchronize_session=False)
+        or 0
+    )
+    deleted_challenges = int(
+        db.query(AuthOtpChallenge)
+        .filter(AuthOtpChallenge.expires_at < otp_cutoff)
+        .delete(synchronize_session=False)
+        or 0
+    )
+    return deleted_tokens, deleted_challenges
+
+
+def run_retention_sweep(
+    db: Session,
+    upload_dir: Path,
+    now: datetime | None = None,
+) -> dict[str, int]:
+    """Run all retention cleanup tasks, commit DB deletions, then prune orphan files."""
+    deleted_resumes = int(delete_expired_resumes(db, now=now))
+    deleted_batches = int(delete_expired_batches(db, now=now))
+    deleted_tokens, deleted_challenges = delete_expired_auth_artifacts(db, now=now)
+    db.commit()
+    deleted_files = int(delete_expired_upload_files(upload_dir, now=now))
+    return {
+        "resumes": deleted_resumes,
+        "batches": deleted_batches,
+        "refresh_tokens": deleted_tokens,
+        "otp_challenges": deleted_challenges,
+        "files": deleted_files,
+    }

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
@@ -41,12 +41,22 @@ def create_job(
 
 @router.get("/", response_model=list[JobOut])
 def list_jobs(
+    response: Response,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
 ):
-    return db.query(JobPosting).filter(
+    base_query = db.query(JobPosting).filter(
         JobPosting.organization_id == access.organization_id
-    ).order_by(JobPosting.id.desc()).all()
+    )
+    response.headers["X-Total-Count"] = str(base_query.count())
+    return (
+        base_query.order_by(JobPosting.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
 
 
 @router.post("/extract-skills", response_model=JobSkillExtractOut)

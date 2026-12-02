@@ -3,8 +3,6 @@ import hashlib
 import hmac
 import logging
 import secrets
-import threading
-import time
 import uuid
 
 from fastapi import HTTPException
@@ -13,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core.rate_limit import clear_rate_limit_namespace, consume_rate_limit
 from app.core.security import normalize_email
 from app.models.models import AuthOtpChallenge
 from app.services.email import send_otp_email
@@ -32,34 +31,28 @@ PURPOSE_GOOGLE_ID_TOKEN = "google_id_token"
 
 _SUPPRESSED_CODE_HASH = "!suppressed"
 _VERIFIED_RESET_TOKEN_MARKER = "!password-reset-verified"
-_ip_rate_lock = threading.Lock()
-_ip_request_timestamps: dict[str, list[float]] = {}
+_OTP_IP_NAMESPACE = "otp-ip"
 
 
 def clear_otp_ip_rate_limits() -> None:
-    """Clear in-memory OTP IP rate-limit buckets (primarily for tests)."""
-    with _ip_rate_lock:
-        _ip_request_timestamps.clear()
+    """Clear OTP IP rate-limit buckets (primarily for tests)."""
+    clear_rate_limit_namespace(_OTP_IP_NAMESPACE)
 
 
 def enforce_otp_ip_rate_limit(client_ip: str | None) -> None:
     """Enforce a per-IP sliding-window limit on OTP issuance requests."""
     ip = (client_ip or "unknown").strip() or "unknown"
-    window_seconds = settings.OTP_RATE_LIMIT_WINDOW_SECONDS
-    max_requests = settings.OTP_IP_MAX_REQUESTS_PER_WINDOW
-    now_mono = time.monotonic()
-    cutoff = now_mono - window_seconds
-
-    with _ip_rate_lock:
-        recent = [ts for ts in _ip_request_timestamps.get(ip, []) if ts > cutoff]
-        if len(recent) >= max_requests:
-            _ip_request_timestamps[ip] = recent
-            raise HTTPException(
-                status_code=429,
-                detail="Too many verification code requests. Please try again later.",
-            )
-        recent.append(now_mono)
-        _ip_request_timestamps[ip] = recent
+    allowed = consume_rate_limit(
+        _OTP_IP_NAMESPACE,
+        ip,
+        window_seconds=settings.OTP_RATE_LIMIT_WINDOW_SECONDS,
+        max_requests=settings.OTP_IP_MAX_REQUESTS_PER_WINDOW,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many verification code requests. Please try again later.",
+        )
 
 
 def _hash_otp(challenge_id: str, purpose: str, email: str, code: str) -> str:

@@ -61,6 +61,7 @@ from app.services.resume_queue import (
     get_redis_connection,
 )
 from app.services.resume_retention import (
+    delete_expired_auth_artifacts,
     delete_expired_batches,
     delete_expired_resumes,
     delete_expired_upload_files,
@@ -797,6 +798,7 @@ def run_retention_action(
     try:
         deleted_resumes = delete_expired_resumes(db)
         deleted_batches = delete_expired_batches(db)
+        deleted_tokens, deleted_challenges = delete_expired_auth_artifacts(db)
         db.commit()
         deleted_files = delete_expired_upload_files(UPLOAD_DIR)
     except (SQLAlchemyError, OSError) as exc:
@@ -806,16 +808,18 @@ def run_retention_action(
             "/pipeline", "error", "Retention cleanup could not be completed."
         )
     logger.info(
-        "ops_admin_action actor=%s action=run_retention resumes=%s batches=%s files=%s",
+        "ops_admin_action actor=%s action=run_retention resumes=%s batches=%s tokens=%s otp=%s files=%s",
         session["username"],
         deleted_resumes,
         deleted_batches,
+        deleted_tokens,
+        deleted_challenges,
         deleted_files,
     )
     return _redirect_with_flash(
         "/pipeline",
         "success",
-        f"Deleted {deleted_resumes} expired resume(s), {deleted_batches} batch(es), and {deleted_files} upload file(s).",
+        f"Deleted {deleted_resumes} expired resume(s), {deleted_batches} batch(es), {deleted_tokens} token(s), {deleted_challenges} OTP challenge(s), and {deleted_files} upload file(s).",
     )
 
 

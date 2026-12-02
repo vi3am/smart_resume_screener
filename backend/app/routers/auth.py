@@ -1,9 +1,6 @@
-from collections import deque
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
-import threading
-import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -13,6 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.deps import get_current_user, is_ops_actor_email
+from app.core.rate_limit import (
+    clear_rate_limit_key,
+    clear_rate_limit_namespace,
+    is_rate_limited,
+    record_rate_limit_event,
+)
 from app.core.security import (
     create_access_token,
     create_challenge_token,
@@ -84,90 +87,58 @@ from app.services.otp import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-_login_rate_lock = threading.Lock()
-_failed_login_by_pair: dict[tuple[str, str], deque[float]] = {}
-_failed_login_by_ip: dict[str, deque[float]] = {}
-_MAX_TRACKED_LOGIN_KEYS = 2048
-
-
-def _prune_login_entries(entries: deque[float], cutoff: float) -> None:
-    while entries and entries[0] <= cutoff:
-        entries.popleft()
-
-
-def _prune_stale_login_maps(cutoff: float) -> None:
-    for key in list(_failed_login_by_pair.keys()):
-        entries = _failed_login_by_pair[key]
-        _prune_login_entries(entries, cutoff)
-        if not entries:
-            _failed_login_by_pair.pop(key, None)
-    for ip_key in list(_failed_login_by_ip.keys()):
-        entries = _failed_login_by_ip[ip_key]
-        _prune_login_entries(entries, cutoff)
-        if not entries:
-            _failed_login_by_ip.pop(ip_key, None)
+_LOGIN_PAIR_NAMESPACE = "auth-login-pair"
+_LOGIN_IP_NAMESPACE = "auth-login-ip"
 
 
 def _check_login_rate_limit(client_ip: str | None, email: str) -> None:
     ip_key = client_ip or "unknown"
-    pair_key = (ip_key, email)
-    now = time.monotonic()
-    cutoff = now - settings.AUTH_LOGIN_WINDOW_SECONDS
-    with _login_rate_lock:
-        pair_entries = _failed_login_by_pair.get(pair_key)
-        if pair_entries is not None:
-            _prune_login_entries(pair_entries, cutoff)
-            if not pair_entries:
-                _failed_login_by_pair.pop(pair_key, None)
-            elif len(pair_entries) >= settings.AUTH_LOGIN_MAX_ATTEMPTS:
-                raise HTTPException(
-                    429,
-                    "Too many failed login attempts. Please try again later.",
-                )
-
-        ip_entries = _failed_login_by_ip.get(ip_key)
-        if ip_entries is not None:
-            _prune_login_entries(ip_entries, cutoff)
-            if not ip_entries:
-                _failed_login_by_ip.pop(ip_key, None)
-            elif len(ip_entries) >= settings.AUTH_LOGIN_IP_MAX_ATTEMPTS:
-                raise HTTPException(
-                    429,
-                    "Too many failed login attempts. Please try again later.",
-                )
+    pair_key = f"{ip_key}:{email}"
+    if is_rate_limited(
+        _LOGIN_PAIR_NAMESPACE,
+        pair_key,
+        window_seconds=settings.AUTH_LOGIN_WINDOW_SECONDS,
+        max_attempts=settings.AUTH_LOGIN_MAX_ATTEMPTS,
+    ):
+        raise HTTPException(
+            429,
+            "Too many failed login attempts. Please try again later.",
+        )
+    if is_rate_limited(
+        _LOGIN_IP_NAMESPACE,
+        ip_key,
+        window_seconds=settings.AUTH_LOGIN_WINDOW_SECONDS,
+        max_attempts=settings.AUTH_LOGIN_IP_MAX_ATTEMPTS,
+    ):
+        raise HTTPException(
+            429,
+            "Too many failed login attempts. Please try again later.",
+        )
 
 
 def _record_login_failure(client_ip: str | None, email: str) -> None:
     ip_key = client_ip or "unknown"
-    pair_key = (ip_key, email)
-    now = time.monotonic()
-    cutoff = now - settings.AUTH_LOGIN_WINDOW_SECONDS
-    with _login_rate_lock:
-        if (
-            len(_failed_login_by_pair) > _MAX_TRACKED_LOGIN_KEYS
-            or len(_failed_login_by_ip) > _MAX_TRACKED_LOGIN_KEYS
-        ):
-            _prune_stale_login_maps(cutoff)
-
-        pair_entries = _failed_login_by_pair.setdefault(pair_key, deque())
-        _prune_login_entries(pair_entries, cutoff)
-        pair_entries.append(now)
-
-        ip_entries = _failed_login_by_ip.setdefault(ip_key, deque())
-        _prune_login_entries(ip_entries, cutoff)
-        ip_entries.append(now)
+    pair_key = f"{ip_key}:{email}"
+    record_rate_limit_event(
+        _LOGIN_PAIR_NAMESPACE,
+        pair_key,
+        window_seconds=settings.AUTH_LOGIN_WINDOW_SECONDS,
+    )
+    record_rate_limit_event(
+        _LOGIN_IP_NAMESPACE,
+        ip_key,
+        window_seconds=settings.AUTH_LOGIN_WINDOW_SECONDS,
+    )
 
 
 def _clear_login_failures_for_pair(client_ip: str | None, email: str) -> None:
     ip_key = client_ip or "unknown"
-    with _login_rate_lock:
-        _failed_login_by_pair.pop((ip_key, email), None)
+    clear_rate_limit_key(_LOGIN_PAIR_NAMESPACE, f"{ip_key}:{email}")
 
 
 def clear_login_rate_limits() -> None:
-    with _login_rate_lock:
-        _failed_login_by_pair.clear()
-        _failed_login_by_ip.clear()
+    clear_rate_limit_namespace(_LOGIN_PAIR_NAMESPACE)
+    clear_rate_limit_namespace(_LOGIN_IP_NAMESPACE)
 
 
 def _client_ip(request: Request) -> str | None:

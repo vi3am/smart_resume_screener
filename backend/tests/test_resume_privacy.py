@@ -400,3 +400,70 @@ def test_retention_batch_deletes_multiple_resumes_and_skips_symlinks(monkeypatch
             assert target.exists()
         finally:
             db.close()
+
+
+def test_delete_expired_auth_artifacts_prunes_expired_and_keeps_active():
+    from app.models.models import AuthOtpChallenge, RefreshToken
+    from app.services.resume_retention import delete_expired_auth_artifacts
+
+    now = datetime.now(timezone.utc)
+    email = f"auth_prune_{uuid.uuid4().hex}@example.com"
+    db = SessionLocal()
+    try:
+        user = User(email=email, hashed_password=hash_password(PASSWORD))
+        db.add(user)
+        db.flush()
+
+        expired_tok = RefreshToken(
+            user_id=user.id,
+            token_hash=uuid.uuid4().hex + uuid.uuid4().hex,
+            family_id=str(uuid.uuid4()),
+            expires_at=now - timedelta(minutes=5),
+        )
+        old_revoked_tok = RefreshToken(
+            user_id=user.id,
+            token_hash=uuid.uuid4().hex + uuid.uuid4().hex,
+            family_id=str(uuid.uuid4()),
+            expires_at=now + timedelta(days=20),
+            revoked_at=now - timedelta(days=8),
+        )
+        active_tok = RefreshToken(
+            user_id=user.id,
+            token_hash=uuid.uuid4().hex + uuid.uuid4().hex,
+            family_id=str(uuid.uuid4()),
+            expires_at=now + timedelta(days=20),
+        )
+        expired_otp = AuthOtpChallenge(
+            id=str(uuid.uuid4()),
+            email=email,
+            user_id=user.id,
+            purpose="login_2fa",
+            code_hash="a" * 64,
+            expires_at=now - timedelta(days=2),
+        )
+        fresh_otp = AuthOtpChallenge(
+            id=str(uuid.uuid4()),
+            email=email,
+            user_id=user.id,
+            purpose="login_2fa",
+            code_hash="b" * 64,
+            expires_at=now + timedelta(minutes=5),
+        )
+        db.add_all([expired_tok, old_revoked_tok, active_tok, expired_otp, fresh_otp])
+        db.commit()
+        expired_token_ids = [expired_tok.id, old_revoked_tok.id]
+        active_token_id = active_tok.id
+        expired_otp_id = expired_otp.id
+        fresh_otp_id = fresh_otp.id
+
+        deleted_tokens, deleted_challenges = delete_expired_auth_artifacts(db, now=now)
+        db.commit()
+
+        assert deleted_tokens >= 2
+        assert deleted_challenges >= 1
+        assert db.query(RefreshToken).filter(RefreshToken.id == active_token_id).count() == 1
+        assert db.query(RefreshToken).filter(RefreshToken.id.in_(expired_token_ids)).count() == 0
+        assert db.query(AuthOtpChallenge).filter(AuthOtpChallenge.id == fresh_otp_id).count() == 1
+        assert db.query(AuthOtpChallenge).filter(AuthOtpChallenge.id == expired_otp_id).count() == 0
+    finally:
+        db.close()

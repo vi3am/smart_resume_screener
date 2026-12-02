@@ -1,27 +1,21 @@
 from app.database import SessionLocal
 from app.services.resume_uploads import UPLOAD_DIR
-from app.services.resume_retention import (
-    delete_expired_batches,
-    delete_expired_resumes,
-    delete_expired_upload_files,
-)
+from app.services.resume_retention import run_retention_sweep
 
 
 def main() -> None:
     db = SessionLocal()
     try:
-        deleted_resumes = delete_expired_resumes(db)
-        deleted_batches = delete_expired_batches(db)
-        db.commit()
-        deleted_files = delete_expired_upload_files(UPLOAD_DIR)
+        counts = run_retention_sweep(db, UPLOAD_DIR)
     except Exception:
         db.rollback()
         raise
     finally:
         db.close()
     print(
-        f"Deleted {deleted_resumes} expired resume records, {deleted_batches} "
-        f"expired upload batches, and {deleted_files} stale upload files."
+        f"Deleted {counts['resumes']} expired resume records, {counts['batches']} "
+        f"expired upload batches, {counts['refresh_tokens']} expired refresh tokens, "
+        f"{counts['otp_challenges']} expired OTP challenges, and {counts['files']} stale upload files."
     )
 
 

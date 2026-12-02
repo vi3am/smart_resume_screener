@@ -16,17 +16,24 @@ class Settings(BaseSettings):
     
     APP_NAME : str = "Smart Resume Screener"
     DEBUG: bool = False
+    LOG_JSON: bool = False
     COOKIE_SECURE: bool | None = None
     ALLOW_CONSOLE_OTP: bool | None = None
     ENABLE_API_DOCS: bool | None = None
     JWT_SECRET_KEY: str
     DATABASE_URL: str
+    DB_POOL_SIZE: int = Field(default=10, gt=0, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=20, ge=0, le=200)
+    DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, gt=0)
+    DB_CONNECT_TIMEOUT_SECONDS: int = Field(default=10, gt=0)
+    DB_STATEMENT_TIMEOUT_MS: int = Field(default=30000, ge=0)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     INVITE_DAYS: int = Field(default=7, gt=0)
     RESUME_RETENTION_DAYS: int = Field(default=180, gt=0)
     RESUME_ORPHAN_UPLOAD_HOURS: int = Field(default=24, gt=0)
+    RETENTION_SWEEP_INTERVAL_SECONDS: int = Field(default=3600, ge=0)
     RESUME_QUEUE_REDIS_URL: str = "redis://localhost:6379/0"
     RESUME_QUEUE_NAME: str = "resume-processing"
     RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0)
@@ -152,6 +159,7 @@ class Settings(BaseSettings):
             "/jobs",
             "/organizations",
             "/organization-requests",
+            "/health",
             "/docs",
             "/redoc",
             "/openapi.json",
@@ -163,6 +171,7 @@ class Settings(BaseSettings):
                 "/jobs",
                 "/organizations",
                 "/organization-requests",
+                "/health",
                 "/docs",
                 "/redoc",
                 "/openapi.json",

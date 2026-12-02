@@ -243,3 +243,23 @@ def test_worker_lock_loop_retries_transient_errors_and_signals_on_loss():
         on_lock_lost=lambda: lost_events.append("expired"),
     )
     assert lost_events == ["owned", "expired"]
+
+
+def test_periodic_retention_loop_survives_errors_and_stops_cleanly():
+    stop_event = threading.Event()
+    attempts = 0
+
+    def flaky_sweep():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("transient sweep error")
+        stop_event.set()
+        return {"resumes": 1, "batches": 0, "refresh_tokens": 2, "otp_challenges": 3, "files": 0}
+
+    worker._periodic_retention_loop(
+        stop_event,
+        interval_seconds=0.001,
+        sweep_fn=flaky_sweep,
+    )
+    assert attempts == 2

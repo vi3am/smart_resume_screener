@@ -16,6 +16,10 @@ export default class GlobalErrorBoundary extends Component {
     };
   }
 
+  componentDidCatch(error, errorInfo) {
+    console.error("[GlobalErrorBoundary] Rendering failure:", error, errorInfo);
+  }
+
   handleReload = () => {
     window.location.reload();
   };
@@ -24,6 +28,8 @@ export default class GlobalErrorBoundary extends Component {
     if (!this.state.hasError) {
       return this.props.children;
     }
+
+    const isDev = Boolean(import.meta.env?.DEV);
 
     return (
       <div className="min-h-dvh bg-[#f7f7f5] kd-dot-surface flex flex-col items-center justify-center p-6">
@@ -53,7 +59,7 @@ export default class GlobalErrorBoundary extends Component {
             This view ran into a rendering problem. Reload the page to restore your workspace session.
           </p>
 
-          {this.state.message && (
+          {isDev && this.state.message && (
             <p className="mt-4 rounded-[12px] bg-[#f7f7f5] border border-[#e6e6e1] px-3.5 py-2.5 font-mono text-xs text-[#595959] wrap-anywhere">
               {this.state.message}
             </p>

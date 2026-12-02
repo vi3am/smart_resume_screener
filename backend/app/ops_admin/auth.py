@@ -1,11 +1,8 @@
 """Isolated session authentication, CSRF protection, and actor resolution for /ops-admin."""
-from collections import deque
 from datetime import datetime, timezone
 import hashlib
 import hmac
 import secrets
-import threading
-import time
 
 from fastapi import Request, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -14,15 +11,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core.rate_limit import (
+    clear_rate_limit_namespace,
+    is_rate_limited,
+    record_rate_limit_event,
+)
 from app.core.security import normalize_email, verify_password_constant_time
 from app.models.models import RefreshToken, User, UserOAuthAccount
 
 OPS_SESSION_COOKIE_NAME = "ops_admin_session"
 OPS_FLASH_COOKIE_NAME = "ops_admin_flash"
-_MAX_TRACKED_OPS_IPS = 1024
-
-_login_rate_lock = threading.Lock()
-_failed_login_attempts: dict[str, deque[float]] = {}
+_OPS_LOGIN_IP_NAMESPACE = "ops-login-ip"
 
 
 class OpsActorConflictError(RuntimeError):
@@ -110,43 +109,25 @@ def client_ip_from_request(request: Request) -> str:
     return "unknown"
 
 
-def _prune_attempts(entries: deque[float], cutoff: float) -> None:
-    while entries and entries[0] <= cutoff:
-        entries.popleft()
-
-
 def check_ops_login_rate_limit(client_ip: str) -> bool:
-    now = time.monotonic()
-    cutoff = now - settings.OPS_ADMIN_LOGIN_WINDOW_SECONDS
-    with _login_rate_lock:
-        entries = _failed_login_attempts.get(client_ip)
-        if not entries:
-            return True
-        _prune_attempts(entries, cutoff)
-        if not entries:
-            _failed_login_attempts.pop(client_ip, None)
-            return True
-        return len(entries) < settings.OPS_ADMIN_LOGIN_MAX_ATTEMPTS
+    return not is_rate_limited(
+        _OPS_LOGIN_IP_NAMESPACE,
+        client_ip,
+        window_seconds=settings.OPS_ADMIN_LOGIN_WINDOW_SECONDS,
+        max_attempts=settings.OPS_ADMIN_LOGIN_MAX_ATTEMPTS,
+    )
 
 
 def record_ops_login_failure(client_ip: str) -> None:
-    now = time.monotonic()
-    cutoff = now - settings.OPS_ADMIN_LOGIN_WINDOW_SECONDS
-    with _login_rate_lock:
-        if len(_failed_login_attempts) > _MAX_TRACKED_OPS_IPS:
-            for ip in list(_failed_login_attempts.keys()):
-                ip_entries = _failed_login_attempts[ip]
-                _prune_attempts(ip_entries, cutoff)
-                if not ip_entries:
-                    _failed_login_attempts.pop(ip, None)
-        entries = _failed_login_attempts.setdefault(client_ip, deque())
-        _prune_attempts(entries, cutoff)
-        entries.append(now)
+    record_rate_limit_event(
+        _OPS_LOGIN_IP_NAMESPACE,
+        client_ip,
+        window_seconds=settings.OPS_ADMIN_LOGIN_WINDOW_SECONDS,
+    )
 
 
 def clear_ops_login_rate_limits() -> None:
-    with _login_rate_lock:
-        _failed_login_attempts.clear()
+    clear_rate_limit_namespace(_OPS_LOGIN_IP_NAMESPACE)
 
 
 def set_ops_session_cookie(response: Response, session_token: str) -> None:

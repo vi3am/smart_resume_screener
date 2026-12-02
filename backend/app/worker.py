@@ -9,6 +9,8 @@ from redis.exceptions import LockNotOwnedError
 from rq.worker import SpawnWorker
 
 from app.config import settings
+from app.core.logging_config import configure_logging
+from app.database import SessionLocal
 from app.services.resume_queue import (
     enqueue_pending_resume_items,
     fail_interrupted_resume_items,
@@ -16,6 +18,8 @@ from app.services.resume_queue import (
     get_worker_redis_connection,
     resume_job_killed,
 )
+from app.services.resume_retention import run_retention_sweep
+from app.services.resume_uploads import UPLOAD_DIR
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -54,7 +58,38 @@ def _renew_worker_lock_loop(
                     return
 
 
+def _run_default_retention_sweep() -> dict[str, int]:
+    db = SessionLocal()
+    try:
+        return run_retention_sweep(db, UPLOAD_DIR)
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _periodic_retention_loop(
+    stop_event: threading.Event,
+    *,
+    interval_seconds: float,
+    sweep_fn: Callable[[], dict[str, int]] | None = None,
+) -> None:
+    """Periodically prune expired resumes, auth artifacts, and orphaned uploads."""
+    if interval_seconds <= 0:
+        return
+    runner = sweep_fn or _run_default_retention_sweep
+    while not stop_event.wait(interval_seconds):
+        try:
+            counts = runner()
+            if any(counts.values()):
+                logger.info("Periodic retention sweep completed: %s", counts)
+        except Exception:
+            logger.exception("Periodic retention sweep failed; retrying next interval")
+
+
 def main() -> None:
+    configure_logging(json_logs=settings.LOG_JSON)
     connection = get_worker_redis_connection()
     connection.ping()
     lock_ttl = settings.RESUME_PROCESSING_TIMEOUT_SECONDS + 30
@@ -78,6 +113,17 @@ def main() -> None:
         daemon=True,
     )
     heartbeat.start()
+
+    retention_thread: threading.Thread | None = None
+    if settings.RETENTION_SWEEP_INTERVAL_SECONDS > 0:
+        retention_thread = threading.Thread(
+            target=_periodic_retention_loop,
+            args=(stop_heartbeat,),
+            kwargs={"interval_seconds": float(settings.RETENTION_SWEEP_INTERVAL_SECONDS)},
+            daemon=True,
+        )
+        retention_thread.start()
+
     try:
         interrupted = fail_interrupted_resume_items()
         recovered = enqueue_pending_resume_items(connection=connection)
@@ -96,6 +142,8 @@ def main() -> None:
     finally:
         stop_heartbeat.set()
         heartbeat.join(timeout=5)
+        if retention_thread is not None:
+            retention_thread.join(timeout=5)
         try:
             worker_lock.release()
         except Exception:

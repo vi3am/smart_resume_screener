@@ -183,3 +183,64 @@ def test_app_adds_baseline_security_headers():
     assert response.headers.get("X-Content-Type-Options") == "nosniff"
     assert response.headers.get("X-Frame-Options") == "DENY"
     assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    assert response.headers.get("X-Request-ID")
+
+    echoed = client.get("/auth/config", headers={"X-Request-ID": "req-smoke_123"})
+    assert echoed.status_code == 200
+    assert echoed.headers.get("X-Request-ID") == "req-smoke_123"
+
+
+def test_ops_admin_path_reserves_health_and_json_logging_formats_request_id():
+    import json
+    import logging
+
+    from app.core.logging_config import JsonLogFormatter, RequestIdFilter, request_id_var
+
+    with pytest.raises(ValidationError, match="conflicts with application API routes"):
+        Settings(
+            _env_file=None,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            OPS_ADMIN_PATH="/health",
+        )
+
+    token = request_id_var.set("req-json-42")
+    try:
+        record = logging.LogRecord(
+            name="test.logger",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg="hello %s",
+            args=("world",),
+            exc_info=None,
+        )
+        assert RequestIdFilter().filter(record) is True
+        parsed = json.loads(JsonLogFormatter().format(record))
+        assert parsed["level"] == "INFO"
+        assert parsed["request_id"] == "req-json-42"
+        assert parsed["message"] == "hello world"
+    finally:
+        request_id_var.reset(token)
+
+
+def test_unhandled_exception_handler_returns_safe_500_envelope():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    import main as main_module
+
+    temp_app = FastAPI()
+    temp_app.middleware("http")(main_module.request_context_and_security_headers)
+    temp_app.add_exception_handler(Exception, main_module.unhandled_exception_handler)
+
+    @temp_app.get("/boom")
+    def _boom():
+        raise RuntimeError("sensitive internal detail")
+
+    client = TestClient(temp_app, raise_server_exceptions=False)
+    res = client.get("/boom", headers={"X-Request-ID": "req-err-99"})
+    assert res.status_code == 500
+    assert res.headers.get("X-Request-ID") == "req-err-99"
+    assert res.headers.get("X-Content-Type-Options") == "nosniff"
+    assert res.json() == {"detail": "Internal server error", "request_id": "req-err-99"}
