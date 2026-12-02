@@ -237,3 +237,26 @@ def test_numeric_iso_dates_experience_headings_short_titles_and_vocational_diplo
     assert "Co-Founder" not in entries[0].text
 
     assert education_levels("Education\nVocational Diploma in Graphic Design") == ("associate", None)
+
+
+def test_career_breaks_and_sabbaticals_are_excluded_without_corrupting_adjacent_roles():
+    text = (
+        "EXPERIENCE\n"
+        "Backend Developer - Birchwood Software\n"
+        "February 2024 - Present\n"
+        "- Built Python REST APIs and parental leave tracking workflows.\n\n"
+        "(Sabbatical: June 2019 - January 2020, professional leadership leave.)\n\n"
+        "Career Break\n"
+        "June 2018 - December 2018\n\n"
+        "Junior Support Clerk - Oakridge Office\n"
+        "March 2017 - May 2018\n"
+        "- Maintained printed filing cabinets.\n"
+    )
+    entries = extract_experience_entries(text, as_of=NOW)
+    assert len(entries) == 2
+    assert "Backend Developer" in entries[0].text
+    assert "Sabbatical" not in entries[0].text
+    assert "Career Break" not in entries[0].text
+    assert "Junior Support Clerk" in entries[1].text
+    assert years_of_experience(text, as_of=NOW) == 3.8
+

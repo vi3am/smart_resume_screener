@@ -210,3 +210,59 @@ def test_skill_section_stops_at_empty_colon_heading_and_parenthetical_heading():
     )
     assert skills == ["Python"]
 
+
+def test_prose_negation_filtering_excludes_disclaimed_skills_while_keeping_contrast_and_idioms():
+    negated = (
+        "Summary\n"
+        "Non-technical manager; has never built software, SQL queries, PostgreSQL schemas, "
+        "Docker containers, REST API services, or Machine Learning models, and has no hands-on "
+        "Python or Git experience."
+    )
+    assert extract_skills(negated) == []
+
+    contrast = (
+        "Experience\n"
+        "Never used Java or Docker, but built Python REST API services with PostgreSQL. "
+        "Achieved zero downtime migrations with no errors, not only FastAPI endpoints "
+        "but also React dashboards. No longer using PHP, now writing TypeScript."
+    )
+    extracted = extract_skills(contrast)
+    for expected in ("Python", "REST API", "PostgreSQL", "FastAPI", "React", "TypeScript"):
+        assert expected in extracted
+    assert "Java" not in extracted
+    assert "Docker" not in extracted
+
+    later_positive = (
+        "Experience\n"
+        "No experience with Docker in 2020. Built and shipped Docker containers in 2023."
+    )
+    assert extract_skills(later_positive) == ["Docker"]
+
+    assert extract_skills("Skills\nNo Python, Python\nExperience\nNothing") == ["Python"]
+
+
+def test_it_support_data_and_qa_aliases_normalize_without_prose_false_positives():
+    paraphrased = (
+        "Experience\n"
+        "Diagnosed hardware faults (Fault Diagnosis) on Windows 11 laptops and MS Office. "
+        "Handled LAN/Wi-Fi Administration, Jira Service Desk tickets, and End-User Helpdesk support. "
+        "Wrote Automated Testing suites, Data Cleaning jobs, Data Visualization reports, and Statistics checks."
+    )
+    extracted = extract_skills(paraphrased)
+    for expected in (
+        "Troubleshooting",
+        "Windows",
+        "Microsoft Office",
+        "Networking",
+        "Ticketing",
+        "Customer Support",
+        "Automated Testing",
+        "Data Cleaning",
+        "Data Visualization",
+        "Statistics",
+    ):
+        assert expected in extracted
+
+    assert extract_skills("Experience\nCleaned shop windows and opened windows every morning.") == []
+
+

@@ -31,6 +31,12 @@ _RANGE_RE = re.compile(
     rf"{_START_TOKEN}\s*(?:-|–|—|\bto\b)\s*{_END_TOKEN}",
     re.IGNORECASE,
 )
+_CAREER_BREAK_RE = re.compile(
+    r"\b(?:sabbatical|career\s+break|employment\s+gap|gap\s+year"
+    r"|parental\s+leave|maternity\s+leave|paternity\s+leave"
+    r"|medical\s+leave|family\s+leave|personal\s+leave|unemployed)\b",
+    re.IGNORECASE,
+)
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
 
@@ -143,6 +149,10 @@ def extract_experience_entries(
             start_i = idx - 1
         else:
             start_i = idx
+
+        header_context = " ".join(lines[start_i : idx + 1])
+        if _CAREER_BREAK_RE.search(header_context):
+            continue
 
         next_idx = date_idxs[pos + 1] if pos + 1 < len(date_idxs) else len(lines)
         end_i = next_idx

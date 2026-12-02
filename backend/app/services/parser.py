@@ -132,11 +132,155 @@ def _strip_nul(text: str) -> str:
     return text.replace("\x00", "")
 
 
+def _detect_two_column_split(page) -> tuple[float, float] | None:
+    """Detect a clear vertical gutter dividing a two-column PDF page body.
+
+    Returns ``(split_x, body_top)`` when the page contains two side-by-side
+    columns separated by a clear gutter in ``[0.25 * width, 0.65 * width]``
+    (with an optional full-width header banner above ``body_top``), or ``None``
+    for standard single-column pages.
+    """
+    width = getattr(page, "width", 0) or 0
+    height = getattr(page, "height", 0) or 0
+    if width <= 0 or height <= 0 or not hasattr(page, "extract_words"):
+        return None
+    words = page.extract_words(x_tolerance=3, y_tolerance=3)
+    if len(words) < 20:
+        return None
+
+    sorted_words = sorted(words, key=lambda w: (float(w["top"]), float(w["x0"])))
+    visual_lines: list[list[dict]] = []
+    for word in sorted_words:
+        if not visual_lines or abs(float(word["top"]) - float(visual_lines[-1][0]["top"])) > 4.0:
+            visual_lines.append([word])
+        else:
+            visual_lines[-1].append(word)
+    for line in visual_lines:
+        line.sort(key=lambda w: float(w["x0"]))
+
+    px0, py0, px1, py1 = getattr(page, "bbox", (0.0, 0.0, float(width), float(height)))
+    min_split = px0 + 0.25 * width
+    max_split = px0 + 0.65 * width
+    max_banner_y = py0 + 0.35 * height
+    best: tuple[float, int, float, float] | None = None
+
+    step = 4.0
+    split_x = min_split
+    while split_x <= max_split:
+        body_start_idx = 0
+        while body_start_idx < len(visual_lines):
+            line = visual_lines[body_start_idx]
+            line_top = float(line[0]["top"])
+            if line_top > max_banner_y:
+                break
+            straddles = any(float(w["x0"]) < split_x < float(w["x1"]) for w in line)
+            crosses_narrowly = False
+            if not straddles and len(line) >= 2:
+                left_side = [w for w in line if float(w["x1"]) <= split_x]
+                right_side = [w for w in line if float(w["x0"]) >= split_x]
+                if left_side and right_side and (float(right_side[0]["x0"]) - float(left_side[-1]["x1"])) < 14.0:
+                    crosses_narrowly = True
+            if straddles or crosses_narrowly:
+                body_start_idx += 1
+            else:
+                break
+
+        top_words = [w for line in visual_lines[:body_start_idx] for w in line]
+        body_lines = visual_lines[body_start_idx:]
+        if not body_lines or len(top_words) > 0.35 * len(words):
+            split_x += step
+            continue
+
+        body_top = (
+            max(py0, float(body_lines[0][0]["top"]) - 2.0) if body_start_idx > 0 else float(py0)
+        )
+        valid_gutter = True
+        min_gap = float(width)
+        left_lines_count = 0
+        right_lines_count = 0
+        left_words_count = 0
+        right_words_count = 0
+        left_tops: list[float] = []
+        left_bottoms: list[float] = []
+        right_tops: list[float] = []
+        right_bottoms: list[float] = []
+
+        for line in body_lines:
+            if any(float(w["x0"]) < split_x < float(w["x1"]) for w in line):
+                valid_gutter = False
+                break
+            left_side = [w for w in line if float(w["x1"]) <= split_x]
+            right_side = [w for w in line if float(w["x0"]) >= split_x]
+            if left_side and right_side:
+                gap = float(right_side[0]["x0"]) - float(left_side[-1]["x1"])
+                if gap < 14.0:
+                    valid_gutter = False
+                    break
+                min_gap = min(min_gap, gap)
+            if left_side:
+                left_lines_count += 1
+                left_words_count += len(left_side)
+                left_tops.append(min(float(w["top"]) for w in left_side))
+                left_bottoms.append(max(float(w["bottom"]) for w in left_side))
+            if right_side:
+                right_lines_count += 1
+                right_words_count += len(right_side)
+                right_tops.append(min(float(w["top"]) for w in right_side))
+                right_bottoms.append(max(float(w["bottom"]) for w in right_side))
+
+        if (
+            valid_gutter
+            and left_lines_count >= 5
+            and right_lines_count >= 5
+            and left_words_count >= 10
+            and right_words_count >= 10
+        ):
+            left_span = max(left_bottoms) - min(left_tops)
+            right_span = max(right_bottoms) - min(right_tops)
+            min_span = min(left_span, right_span)
+            overlap = max(0.0, min(max(left_bottoms), max(right_bottoms)) - max(min(left_tops), min(right_tops)))
+            if min_span > 0 and (overlap / min_span) >= 0.35:
+                balance = -abs(left_lines_count - right_lines_count)
+                score = (round(min_gap, 1), balance, split_x, body_top)
+                if best is None or score > best:
+                    best = score
+
+        split_x += step
+
+    if best is None:
+        return None
+    return best[2], best[3]
+
+
+def _extract_pdf_page_text(page) -> str:
+    """Extract text from a PDF page, reading left column then right column on two-column layouts."""
+    layout = _detect_two_column_split(page)
+    if layout is not None and hasattr(page, "crop"):
+        split_x, body_top = layout
+        px0, py0, px1, py1 = getattr(
+            page, "bbox", (0.0, 0.0, float(page.width), float(page.height))
+        )
+        segments: list[str] = []
+        if body_top > py0 + 1.0:
+            header_text = page.crop((px0, py0, px1, body_top)).extract_text() or ""
+            if header_text.strip():
+                segments.append(header_text.strip())
+        left_text = page.crop((px0, body_top, split_x, py1)).extract_text() or ""
+        right_text = page.crop((split_x, body_top, px1, py1)).extract_text() or ""
+        if left_text.strip():
+            segments.append(left_text.strip())
+        if right_text.strip():
+            segments.append(right_text.strip())
+        if segments:
+            return "\n".join(segments)
+    return page.extract_text() or ""
+
+
 def extract_text(file_path: str) -> str:
     lower_path = file_path.lower()
     if lower_path.endswith(".pdf"):
         with pdfplumber.open(file_path) as pdf:
-            pages = [_strip_nul(page.extract_text() or "") for page in pdf.pages]
+            pages = [_strip_nul(_extract_pdf_page_text(page)) for page in pdf.pages]
         if not pages:
             raise UnreadableResumeError(UNREADABLE_RESUME_MESSAGE)
         if is_scanned(pages):

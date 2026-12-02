@@ -63,6 +63,36 @@ SKILL_ALIASES: dict[str, tuple[str, ...]] = {
     "Project Management": (),
     "Customer Service": (),
     "Public Speaking": (),
+    "Automated Testing": ("Test Automation", "Unit Testing", "Integration Testing", "Pytest"),
+    "Troubleshooting": ("Fault Diagnosis", "Hardware Diagnostics", "Technical Diagnostics"),
+    "Windows": ("Windows 10", "Windows 11", "Microsoft Windows", "Windows OS"),
+    "Customer Support": (
+        "Helpdesk",
+        "Help Desk",
+        "End-User Helpdesk",
+        "End-User Support",
+        "IT Helpdesk",
+        "Technical Support",
+        "User Support",
+    ),
+    "Networking": (
+        "Computer Networking",
+        "LAN/WAN",
+        "LAN/Wi-Fi",
+        "LAN/Wi-Fi Administration",
+        "TCP/IP",
+        "Network Administration",
+    ),
+    "Ticketing": (
+        "Ticketing Systems",
+        "Jira Service Desk",
+        "Jira Service Management",
+        "ServiceNow",
+        "Zendesk",
+    ),
+    "Data Cleaning": ("Data Wrangling", "Data Cleansing", "Data Preparation"),
+    "Data Visualization": ("Dashboarding", "Data Dashboards"),
+    "Statistics": ("Statistical Analysis", "Statistical Modeling"),
 }
 
 _SKILL_SECTION = re.compile(
@@ -114,7 +144,23 @@ _CASE_SENSITIVE_PROSE_PATTERNS: dict[str, str] = {
     "TS": r"TS",
     "ML": r"ML",
     "Excel": r"(?:Excel|EXCEL)",
+    "Windows": r"(?:Windows|WINDOWS)",
 }
+_NEGATION_CLAUSE_SPLIT_RE = re.compile(
+    r"[.!?\n;—–]|\b(?:but|however|while|although|whereas|yet)\b",
+    re.IGNORECASE,
+)
+_BENIGN_NEGATION_RE = re.compile(
+    r"\b(?:not\s+only|no\s+longer|zero\s+downtime|no\s+downtime|no\s+bugs"
+    r"|no\s+issues|no\s+errors|without\s+downtime|without\s+errors|without\s+issues)\b",
+    re.IGNORECASE,
+)
+_NEGATION_CUE_RE = re.compile(
+    r"\b(?:no|not|never|without|lack|lacks|lacked|lacking|zero|none|neither|nor"
+    r"|unfamiliar|non-technical|cannot|can't|don't|doesn't|didn't|haven't|hasn't)\b",
+    re.IGNORECASE,
+)
+_NEGATED_ITEM_PREFIX_RE = re.compile(r"^(?:no|not|never|without)\b", re.IGNORECASE)
 _YEAR_OR_LONG_NUMBER = re.compile(r"^\d{2,}$")
 _ALPHA_RE = re.compile(r"[a-z]")
 _CASEFOLD_ALIASES = {
@@ -190,8 +236,18 @@ def _plausible_custom_skill(item: str) -> bool:
         return False
     if any(_YEAR_OR_LONG_NUMBER.fullmatch(word) for word in words):
         return False
+    if _NEGATED_ITEM_PREFIX_RE.match(item):
+        return False
     word_set = set(words)
     return not (word_set & _NON_SKILL_WORDS) and words[0] not in _SENTENCE_STARTS
+
+
+def _is_negated_match(text: str, start: int) -> bool:
+    """Return True when a prose skill match sits inside an active negation clause."""
+    window = text[max(0, start - 220) : start]
+    clause = _NEGATION_CLAUSE_SPLIT_RE.split(window)[-1]
+    cleaned_clause = _BENIGN_NEGATION_RE.sub(" ", clause)
+    return bool(_NEGATION_CUE_RE.search(cleaned_clause))
 
 
 def _is_section_boundary_heading(line: str) -> bool:
@@ -263,7 +319,9 @@ def extract_skills(text: str) -> list[str]:
             and canonical.casefold() not in seen
         ):
             continue
-        if pattern.search(text) and canonical.casefold() not in seen:
+        if canonical.casefold() in seen:
+            continue
+        if any(not _is_negated_match(text, match.start()) for match in pattern.finditer(text)):
             skills.append(canonical)
             seen.add(canonical.casefold())
     if len(skills) <= 50:

@@ -28,11 +28,16 @@ def test_diagnostics_suite_runs_all_seven_probes_and_serializes_cleanly():
     assert by_id["name_and_demographic_invariance"]["passed"] is True
     assert by_id["name_and_demographic_invariance"]["metrics"]["max_overall_delta"] == 0.0
 
-    # Verify audit-discovered gaps are surfaced accurately rather than hidden.
-    assert by_id["skill_negation"]["passed"] is False
-    assert "SQL" in by_id["skill_negation"]["metrics"]["leaked_skills"]
-    assert by_id["sabbatical_dates"]["passed"] is False
-    assert by_id["sabbatical_dates"]["metrics"]["sabbatical_entries_count"] == 1
+    # Phase C fixed skill negation, sabbatical date exclusion, paraphrased IT aliases,
+    # and prose Automated Testing recognition while keeping scoring.py frozen.
+    assert by_id["skill_negation"]["passed"] is True
+    assert by_id["skill_negation"]["metrics"]["leaked_skills"] == []
+    assert by_id["sabbatical_dates"]["passed"] is True
+    assert by_id["sabbatical_dates"]["metrics"]["sabbatical_entries_count"] == 0
+    assert by_id["paraphrased_skills"]["passed"] is True
+    # Under real embeddings keyword_stuffing passes; under _constant_embedder, verify
+    # genuine prose-only evidence now achieves full skills parity (skills_delta >= 0.0).
+    assert by_id["keyword_stuffing"]["metrics"]["skills_delta"] >= 0.0
     assert by_id["missing_education"]["passed"] is False
     assert by_id["missing_education"]["metrics"]["without_education"]["education"] == 0.0
 
