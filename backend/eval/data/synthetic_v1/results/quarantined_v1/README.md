@@ -1,6 +1,6 @@
 # Quarantined Archived `synthetic-it-roles-v1` Results
 
-These JSON files (`dev_latest.json`, `test_latest.json`) were moved here from `eval/data/synthetic_v1/results/` so they cannot be accidentally cited as results for the active **`synthetic-it-roles-v2`** (40-profile, Schema `2.0`) benchmark while dual blind human review is pending.
+These JSON files (`dev_latest.json`, `test_latest.json`) were moved here from `eval/data/synthetic_v1/results/` so they cannot be accidentally cited as results for the active **`synthetic-it-roles-v2`** (40-profile, Schema `2.0`) benchmark, whose finalized results live in `../v2_dev.json` and `../v2_test.json`.
 
 ## Provenance of Quarantined Files
 - **Dataset:** Archived `synthetic-it-roles-v1` (5 jobs, 30 profiles, 150 single-reviewer pairs, `as_of=2026-10-20`)

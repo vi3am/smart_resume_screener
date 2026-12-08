@@ -1,0 +1,1544 @@
+{
+  "split": "dev",
+  "commit": "d50255c",
+  "dataset": {
+    "directory": "backend/eval/data/synthetic_v1",
+    "version": "synthetic-it-roles-v2",
+    "schema_version": "2.0",
+    "experience_reference_date": "2026-11-22",
+    "review_file": "labels_review_template.csv",
+    "review_status_file": "review_status.json",
+    "sha256": "00cd2a386e30b79bdea430e42a0a865be63a6ca042fc00914f6e3d466ca4143c",
+    "postings": [
+      "synthetic_job_01",
+      "synthetic_job_02",
+      "synthetic_job_03",
+      "synthetic_job_04",
+      "synthetic_job_05"
+    ],
+    "resume_ids": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-003",
+      "SYN-004",
+      "SYN-005",
+      "SYN-006",
+      "SYN-007",
+      "SYN-008",
+      "SYN-009",
+      "SYN-010",
+      "SYN-011",
+      "SYN-012",
+      "SYN-013",
+      "SYN-014",
+      "SYN-015",
+      "SYN-016",
+      "SYN-017",
+      "SYN-018",
+      "SYN-019",
+      "SYN-020",
+      "SYN-021",
+      "SYN-022",
+      "SYN-023",
+      "SYN-024",
+      "SYN-025",
+      "SYN-026",
+      "SYN-027",
+      "SYN-028",
+      "SYN-029",
+      "SYN-030",
+      "SYN-031",
+      "SYN-032",
+      "SYN-033",
+      "SYN-034",
+      "SYN-035",
+      "SYN-036",
+      "SYN-037",
+      "SYN-038",
+      "SYN-039",
+      "SYN-040"
+    ]
+  },
+  "evaluator": {
+    "version": "1.2",
+    "source_sha256": "48fce52b8d05f4cb434facdbb57a4e84cd99af02909289c522ec940cff2110a9",
+    "random_seed": null,
+    "random_baseline": "exact expectation; no sampling"
+  },
+  "scoring_method": {
+    "version": "hybrid_v2",
+    "source_sha256": "833a23203b6289bb6ddce3950c3397292c781c4a2b8dc44448ec8efb0954fa2a",
+    "dependency_sha256": {
+      "app/core/education.py": "8c3838a77a965788a9f404a7f40f154dbe4b10a7c93a2308cb599702877bc9ee",
+      "app/services/fields.py": "89d708531020ae526bff31b5d6c274319542ad0c13e009fbb422058a969135b3",
+      "app/services/matcher.py": "184e438f96dbcf3c2cbfd6e07e14180770f9d258c7a91f3236727e246507df30",
+      "app/services/scoring.py": "075b91f8c5db185aa8590d98678b2fbf98f72d67b716c9e30abd5b1ae98d24d7",
+      "app/services/skill_dictionary.py": "22b0bdea71a00874ee7fb783389c18cf58ddc502024ef9f5cf2d5e887e60829d"
+    },
+    "semantic_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "sentence_transformers_version": "6.0.1"
+  },
+  "experiment": {
+    "split": "dev",
+    "job_ids": [
+      "synthetic_job_02",
+      "synthetic_job_03"
+    ],
+    "job_level_split": true,
+    "weights": {
+      "skills": 0.4,
+      "experience": 0.2,
+      "education": 0.1,
+      "semantic": 0.3
+    },
+    "equal_weights": {
+      "skills": 0.25,
+      "experience": 0.25,
+      "education": 0.25,
+      "semantic": 0.25
+    },
+    "ablations": {
+      "hybrid_without_skills": {
+        "skills": 0.0,
+        "experience": 0.2,
+        "education": 0.1,
+        "semantic": 0.3
+      },
+      "hybrid_without_experience": {
+        "skills": 0.4,
+        "experience": 0.0,
+        "education": 0.1,
+        "semantic": 0.3
+      },
+      "hybrid_without_education": {
+        "skills": 0.4,
+        "experience": 0.2,
+        "education": 0.0,
+        "semantic": 0.3
+      },
+      "hybrid_without_semantic": {
+        "skills": 0.4,
+        "experience": 0.2,
+        "education": 0.1,
+        "semantic": 0.0
+      }
+    },
+    "metrics": [
+      "precision@3",
+      "precision@5",
+      "recall@3",
+      "recall@5",
+      "reciprocal_rank",
+      "mean_reciprocal_rank",
+      "ndcg@3",
+      "ndcg@5",
+      "average_precision",
+      "mean_average_precision",
+      "roc_auc",
+      "tie_aware_expected_metrics"
+    ],
+    "as_of": "2026-11-22"
+  },
+  "as_of": "2026-11-22",
+  "weights": {
+    "skills": 0.4,
+    "experience": 0.2,
+    "education": 0.1,
+    "semantic": 0.3
+  },
+  "evaluation_status": "ready for reporting",
+  "readiness_reasons": [],
+  "postings": {
+    "synthetic_job_02": {
+      "title": "Frontend Developer",
+      "n_relevant": 7
+    },
+    "synthetic_job_03": {
+      "title": "Data Analyst",
+      "n_relevant": 3
+    }
+  },
+  "results": {
+    "random (exact expectation)": {
+      "synthetic_job_02": {
+        "p@3": 0.17499999999999996,
+        "p@5": 0.175,
+        "r@3": 0.07499999999999998,
+        "r@5": 0.125,
+        "rr": 0.37646474331043034,
+        "ndcg@3": 0.17499999999999996,
+        "ndcg@5": 0.175,
+        "ap": 0.24435379505442337,
+        "roc_auc": 0.5
+      },
+      "synthetic_job_03": {
+        "p@3": 0.075,
+        "p@5": 0.075,
+        "r@3": 0.075,
+        "r@5": 0.125,
+        "rr": 0.21935866096866125,
+        "ndcg@3": 0.07499999999999998,
+        "ndcg@5": 0.10377368542784252,
+        "ap": 0.15276031566708065,
+        "roc_auc": 0.5
+      }
+    },
+    "bm25": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 1.0,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.7142857142857143,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 0.8909090909090909,
+        "roc_auc": 0.9653679653679653
+      },
+      "synthetic_job_03": {
+        "p@3": 0.6666666666666666,
+        "p@5": 0.6,
+        "r@3": 0.6666666666666666,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 0.7039180890341347,
+        "ndcg@5": 0.8854598815714874,
+        "ap": 0.7555555555555555,
+        "roc_auc": 0.972972972972973
+      }
+    },
+    "tfidf": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 1.0,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.7142857142857143,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 0.9821428571428571,
+        "roc_auc": 0.9956709956709957
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "skill_overlap": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 1.0,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.7142857142857143,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 0.9864864864864865
+      }
+    },
+    "semantic_only": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 0.8,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.5714285714285714,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 0.8687949224876582,
+        "ap": 0.9240362811791382,
+        "roc_auc": 0.974025974025974
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "equal_weight_hybrid": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 0.8,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.5714285714285714,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 0.8687949224876582,
+        "ap": 0.7600881261595547,
+        "roc_auc": 0.9004329004329005
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 1.0,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.7142857142857143,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 0.9821428571428571,
+        "roc_auc": 0.9956709956709957
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_skills": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 0.8,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.5714285714285714,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 0.8539316501572937,
+        "ap": 0.7256743256743257,
+        "roc_auc": 0.8722943722943723
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_experience": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 1.0,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.7142857142857143,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_education": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 1.0,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.7142857142857143,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 0.9821428571428571,
+        "roc_auc": 0.9956709956709957
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_semantic": {
+      "synthetic_job_02": {
+        "p@3": 1.0,
+        "p@5": 0.8,
+        "r@3": 0.42857142857142855,
+        "r@5": 0.5714285714285714,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 0.8687949224876582,
+        "ap": 0.9379251700680271,
+        "roc_auc": 0.987012987012987
+      },
+      "synthetic_job_03": {
+        "p@3": 1.0,
+        "p@5": 0.6,
+        "r@3": 1.0,
+        "r@5": 1.0,
+        "rr": 1.0,
+        "ndcg@3": 1.0,
+        "ndcg@5": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    }
+  },
+  "tie_aware_results": {
+    "random (exact expectation)": {
+      "synthetic_job_02": {
+        "tie_count": 39,
+        "tied_groups": 1,
+        "max_tied_group_size": 40,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": true,
+        "p@3": 0.17499999999999996,
+        "r@3": 0.07499999999999998,
+        "ndcg@3": 0.17499999999999996,
+        "p@5": 0.175,
+        "r@5": 0.125,
+        "ndcg@5": 0.175,
+        "rr": 0.37646474331043034,
+        "ap": 0.24435379505442337,
+        "roc_auc": 0.5
+      },
+      "synthetic_job_03": {
+        "tie_count": 39,
+        "tied_groups": 1,
+        "max_tied_group_size": 40,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": true,
+        "p@3": 0.075,
+        "r@3": 0.075,
+        "ndcg@3": 0.07499999999999998,
+        "p@5": 0.075,
+        "r@5": 0.125,
+        "ndcg@5": 0.10377368542784252,
+        "rr": 0.21935866096866125,
+        "ap": 0.15276031566708065,
+        "roc_auc": 0.5
+      }
+    },
+    "bm25": {
+      "synthetic_job_02": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 1.0,
+        "r@5": 0.7142857142857143,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 0.8909090909090909,
+        "roc_auc": 0.9653679653679653
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 0.6666666666666666,
+        "r@3": 0.6666666666666666,
+        "ndcg@3": 0.7039180890341347,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 0.8854598815714874,
+        "rr": 1.0,
+        "ap": 0.7555555555555555,
+        "roc_auc": 0.972972972972973
+      }
+    },
+    "tfidf": {
+      "synthetic_job_02": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 1.0,
+        "r@5": 0.7142857142857143,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 0.9821428571428571,
+        "roc_auc": 0.9956709956709957
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "skill_overlap": {
+      "synthetic_job_02": {
+        "tie_count": 34,
+        "tied_groups": 5,
+        "max_tied_group_size": 14,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": true,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 1.0,
+        "r@5": 0.7142857142857143,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      },
+      "synthetic_job_03": {
+        "tie_count": 34,
+        "tied_groups": 6,
+        "max_tied_group_size": 14,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": true,
+        "p@3": 0.75,
+        "r@3": 0.75,
+        "ndcg@3": 0.7499999999999999,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 0.9015805098754106,
+        "rr": 0.875,
+        "ap": 0.8402777777777777,
+        "roc_auc": 0.9864864864864865
+      }
+    },
+    "semantic_only": {
+      "synthetic_job_02": {
+        "tie_count": 4,
+        "tied_groups": 1,
+        "max_tied_group_size": 5,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": false,
+        "p@3": 0.8000000000000002,
+        "r@3": 0.3428571428571429,
+        "ndcg@3": 0.8,
+        "p@5": 0.8,
+        "r@5": 0.5714285714285714,
+        "ndcg@5": 0.8,
+        "rr": 0.9,
+        "ap": 0.8464172335600907,
+        "roc_auc": 0.974025974025974
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "equal_weight_hybrid": {
+      "synthetic_job_02": {
+        "tie_count": 2,
+        "tied_groups": 1,
+        "max_tied_group_size": 3,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 0.8,
+        "r@5": 0.5714285714285714,
+        "ndcg@5": 0.8687949224876582,
+        "rr": 1.0,
+        "ap": 0.7600881261595547,
+        "roc_auc": 0.9004329004329005
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid": {
+      "synthetic_job_02": {
+        "tie_count": 2,
+        "tied_groups": 1,
+        "max_tied_group_size": 3,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 1.0,
+        "r@5": 0.7142857142857143,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 0.9821428571428571,
+        "roc_auc": 0.9956709956709957
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_skills": {
+      "synthetic_job_02": {
+        "tie_count": 3,
+        "tied_groups": 1,
+        "max_tied_group_size": 4,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": false,
+        "p@3": 0.75,
+        "r@3": 0.32142857142857145,
+        "ndcg@3": 0.7499999999999999,
+        "p@5": 0.8,
+        "r@5": 0.5714285714285714,
+        "ndcg@5": 0.7828012693780854,
+        "rr": 0.875,
+        "ap": 0.6572219447219447,
+        "roc_auc": 0.8722943722943723
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_experience": {
+      "synthetic_job_02": {
+        "tie_count": 2,
+        "tied_groups": 1,
+        "max_tied_group_size": 3,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 1.0,
+        "r@5": 0.7142857142857143,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_education": {
+      "synthetic_job_02": {
+        "tie_count": 3,
+        "tied_groups": 1,
+        "max_tied_group_size": 4,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 1.0,
+        "r@5": 0.7142857142857143,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 0.9821428571428571,
+        "roc_auc": 0.9956709956709957
+      },
+      "synthetic_job_03": {
+        "tie_count": 0,
+        "tied_groups": 0,
+        "max_tied_group_size": 1,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    },
+    "hybrid_without_semantic": {
+      "synthetic_job_02": {
+        "tie_count": 28,
+        "tied_groups": 8,
+        "max_tied_group_size": 9,
+        "top_3_boundary_tie": true,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 0.42857142857142855,
+        "ndcg@3": 1.0,
+        "p@5": 0.8,
+        "r@5": 0.5714285714285714,
+        "ndcg@5": 0.8687949224876582,
+        "rr": 1.0,
+        "ap": 0.9379251700680271,
+        "roc_auc": 0.987012987012987
+      },
+      "synthetic_job_03": {
+        "tie_count": 20,
+        "tied_groups": 9,
+        "max_tied_group_size": 6,
+        "top_3_boundary_tie": false,
+        "top_5_boundary_tie": false,
+        "p@3": 1.0,
+        "r@3": 1.0,
+        "ndcg@3": 1.0,
+        "p@5": 0.6,
+        "r@5": 1.0,
+        "ndcg@5": 1.0,
+        "rr": 1.0,
+        "ap": 1.0,
+        "roc_auc": 1.0
+      }
+    }
+  },
+  "macro_average": {
+    "random (exact expectation)": {
+      "p@3": 0.12499999999999997,
+      "p@5": 0.125,
+      "r@3": 0.07499999999999998,
+      "r@5": 0.125,
+      "mrr": 0.29791170213954576,
+      "ndcg@3": 0.12499999999999997,
+      "ndcg@5": 0.13938684271392127,
+      "map": 0.19855705536075202,
+      "roc_auc": 0.5
+    },
+    "bm25": {
+      "p@3": 0.8333333333333333,
+      "p@5": 0.8,
+      "r@3": 0.5476190476190476,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 0.8519590445170673,
+      "ndcg@5": 0.9427299407857437,
+      "map": 0.8232323232323232,
+      "roc_auc": 0.9691704691704692
+    },
+    "tfidf": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 0.9910714285714286,
+      "roc_auc": 0.9978354978354979
+    },
+    "skill_overlap": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 1.0,
+      "roc_auc": 0.9932432432432432
+    },
+    "semantic_only": {
+      "p@3": 1.0,
+      "p@5": 0.7,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.7857142857142857,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 0.934397461243829,
+      "map": 0.9620181405895691,
+      "roc_auc": 0.987012987012987
+    },
+    "equal_weight_hybrid": {
+      "p@3": 1.0,
+      "p@5": 0.7,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.7857142857142857,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 0.934397461243829,
+      "map": 0.8800440630797773,
+      "roc_auc": 0.9502164502164503
+    },
+    "hybrid": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 0.9910714285714286,
+      "roc_auc": 0.9978354978354979
+    },
+    "hybrid_without_skills": {
+      "p@3": 1.0,
+      "p@5": 0.7,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.7857142857142857,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 0.9269658250786468,
+      "map": 0.8628371628371628,
+      "roc_auc": 0.9361471861471862
+    },
+    "hybrid_without_experience": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 1.0,
+      "roc_auc": 1.0
+    },
+    "hybrid_without_education": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 0.9910714285714286,
+      "roc_auc": 0.9978354978354979
+    },
+    "hybrid_without_semantic": {
+      "p@3": 1.0,
+      "p@5": 0.7,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.7857142857142857,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 0.934397461243829,
+      "map": 0.9689625850340136,
+      "roc_auc": 0.9935064935064934
+    }
+  },
+  "tie_aware_macro_average": {
+    "random (exact expectation)": {
+      "p@3": 0.12499999999999997,
+      "p@5": 0.125,
+      "r@3": 0.07499999999999998,
+      "r@5": 0.125,
+      "mrr": 0.29791170213954576,
+      "ndcg@3": 0.12499999999999997,
+      "ndcg@5": 0.13938684271392127,
+      "map": 0.19855705536075202,
+      "roc_auc": 0.5,
+      "total_ties": 78,
+      "jobs_with_top3_boundary_tie": 2,
+      "jobs_with_top5_boundary_tie": 2
+    },
+    "bm25": {
+      "p@3": 0.8333333333333333,
+      "p@5": 0.8,
+      "r@3": 0.5476190476190476,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 0.8519590445170673,
+      "ndcg@5": 0.9427299407857437,
+      "map": 0.8232323232323232,
+      "roc_auc": 0.9691704691704692,
+      "total_ties": 0,
+      "jobs_with_top3_boundary_tie": 0,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "tfidf": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 0.9910714285714286,
+      "roc_auc": 0.9978354978354979,
+      "total_ties": 0,
+      "jobs_with_top3_boundary_tie": 0,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "skill_overlap": {
+      "p@3": 0.875,
+      "p@5": 0.8,
+      "r@3": 0.5892857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 0.9375,
+      "ndcg@3": 0.875,
+      "ndcg@5": 0.9507902549377053,
+      "map": 0.9201388888888888,
+      "roc_auc": 0.9932432432432432,
+      "total_ties": 68,
+      "jobs_with_top3_boundary_tie": 2,
+      "jobs_with_top5_boundary_tie": 2
+    },
+    "semantic_only": {
+      "p@3": 0.9000000000000001,
+      "p@5": 0.7,
+      "r@3": 0.6714285714285715,
+      "r@5": 0.7857142857142857,
+      "mrr": 0.95,
+      "ndcg@3": 0.9,
+      "ndcg@5": 0.9,
+      "map": 0.9232086167800453,
+      "roc_auc": 0.987012987012987,
+      "total_ties": 4,
+      "jobs_with_top3_boundary_tie": 1,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "equal_weight_hybrid": {
+      "p@3": 1.0,
+      "p@5": 0.7,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.7857142857142857,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 0.934397461243829,
+      "map": 0.8800440630797773,
+      "roc_auc": 0.9502164502164503,
+      "total_ties": 2,
+      "jobs_with_top3_boundary_tie": 0,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "hybrid": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 0.9910714285714286,
+      "roc_auc": 0.9978354978354979,
+      "total_ties": 2,
+      "jobs_with_top3_boundary_tie": 0,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "hybrid_without_skills": {
+      "p@3": 0.875,
+      "p@5": 0.7,
+      "r@3": 0.6607142857142857,
+      "r@5": 0.7857142857142857,
+      "mrr": 0.9375,
+      "ndcg@3": 0.875,
+      "ndcg@5": 0.8914006346890426,
+      "map": 0.8286109723609724,
+      "roc_auc": 0.9361471861471862,
+      "total_ties": 3,
+      "jobs_with_top3_boundary_tie": 1,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "hybrid_without_experience": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 1.0,
+      "roc_auc": 1.0,
+      "total_ties": 2,
+      "jobs_with_top3_boundary_tie": 0,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "hybrid_without_education": {
+      "p@3": 1.0,
+      "p@5": 0.8,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.8571428571428572,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 1.0,
+      "map": 0.9910714285714286,
+      "roc_auc": 0.9978354978354979,
+      "total_ties": 3,
+      "jobs_with_top3_boundary_tie": 1,
+      "jobs_with_top5_boundary_tie": 0
+    },
+    "hybrid_without_semantic": {
+      "p@3": 1.0,
+      "p@5": 0.7,
+      "r@3": 0.7142857142857143,
+      "r@5": 0.7857142857142857,
+      "mrr": 1.0,
+      "ndcg@3": 1.0,
+      "ndcg@5": 0.934397461243829,
+      "map": 0.9689625850340136,
+      "roc_auc": 0.9935064935064934,
+      "total_ties": 48,
+      "jobs_with_top3_boundary_tie": 1,
+      "jobs_with_top5_boundary_tie": 0
+    }
+  },
+  "top_k": {
+    "bm25": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-004",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-034",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-019",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        }
+      ]
+    },
+    "tfidf": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-019",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-034",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-004",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-020",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        }
+      ]
+    },
+    "skill_overlap": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-004",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-008",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-019",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    },
+    "semantic_only": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-019",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-038",
+          "relevant": false
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    },
+    "equal_weight_hybrid": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-008",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-003",
+          "relevant": false
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-008",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-019",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_skills": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-038",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-008",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_experience": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-008",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-004",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_education": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-019",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-034",
+          "relevant": true
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    },
+    "hybrid_without_semantic": {
+      "synthetic_job_02": [
+        {
+          "cv_id": "SYN-002",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-008",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-014",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-026",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-003",
+          "relevant": false
+        }
+      ],
+      "synthetic_job_03": [
+        {
+          "cv_id": "SYN-005",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-015",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-027",
+          "relevant": true
+        },
+        {
+          "cv_id": "SYN-036",
+          "relevant": false
+        },
+        {
+          "cv_id": "SYN-022",
+          "relevant": false
+        }
+      ]
+    }
+  }
+}

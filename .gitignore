@@ -31,9 +31,8 @@ PHASE_*.md
 # IDE workspace
 *.code-workspace
 
-# Evaluation backups & in-progress blind reviews
+# Evaluation backups
 *.backup.csv
-backend/eval/data/synthetic_v1/reviews/reviewer_*.csv
 
 
 # Python / backend
@@ -80,6 +79,7 @@ backend/generated/
 
 # Logs & test/browser artifacts
 *.log
+!backend/eval/data/synthetic_v1/test_runs.log
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*

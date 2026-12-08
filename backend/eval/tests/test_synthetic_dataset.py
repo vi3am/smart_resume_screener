@@ -108,11 +108,12 @@ def test_checked_in_synthetic_dataset_keeps_complete_pair_inventory():
     assert result["job_count"] == 5
     assert result["profile_count"] == 40
     assert result["pair_count"] == 200
-    assert result["pending_count"] == 200
-    assert result["reviewed_count"] == 0
-    assert not result["human_review_complete"]
-    assert not result["human_review_attested"]
-    assert not result["test_evaluation_ready"]
+    assert result["pending_count"] == 0
+    assert result["reviewed_count"] == 200
+    assert result["human_review_complete"]
+    assert result["human_review_attested"]
+    assert result["dual_review"]["dual_review_ready"]
+    assert result["test_evaluation_ready"] is (not (DEFAULT_DATA_DIR / "test_runs.log").exists())
 
 
 def test_minimum_job_count_is_enforced(tmp_path):
@@ -851,19 +852,19 @@ def test_active_synthetic_dataset_integrity_dates_split_and_isolation():
 
 
 def test_evaluation_runner_refuses_active_pending_synthetic_dataset_before_scoring(
-    monkeypatch, capsys
+    tmp_path, monkeypatch, capsys
 ):
     from eval import run
-    from eval.review_synthetic import DEFAULT_DATA_DIR
 
+    pending_dir = _write_schema_v2_fixture(tmp_path / "pending_v2")
     monkeypatch.setattr(
         run,
         "compute",
         lambda *_: (_ for _ in ()).throw(AssertionError("scoring must not run on pending dataset")),
     )
     for argv in (
-        ["eval.run", "--data-dir", str(DEFAULT_DATA_DIR)],
-        ["eval.run", "--data-dir", str(DEFAULT_DATA_DIR), "--final"],
+        ["eval.run", "--data-dir", str(pending_dir)],
+        ["eval.run", "--data-dir", str(pending_dir), "--final"],
     ):
         monkeypatch.setattr("sys.argv", argv)
         assert run.main() == 1
@@ -984,7 +985,10 @@ def test_finalized_split_and_active_rubric_evidence_and_enums():
     assert validated["structural_ready"]
     assert validated["experience_reference_date"] == "2026-11-22"
     assert not any("split status" in w for w in validated["warnings"])
-    assert not validated["test_evaluation_ready"]
+    assert validated["human_review_complete"]
+    assert validated["human_review_attested"]
+    assert validated["dual_review"]["dual_review_ready"]
+    assert validated["test_evaluation_ready"] is (not (DEFAULT_DATA_DIR / "test_runs.log").exists())
 
     rubric = (DEFAULT_DATA_DIR / "RUBRIC.md").read_text(encoding="utf-8")
     for phrase in (
@@ -1025,7 +1029,14 @@ def test_eval_clis_require_explicit_data_dir_and_print_identity(monkeypatch, cap
     assert "schema=2.0" in out_v2
     assert "as_of=2026-11-22" in out_v2
     assert "5 jobs, 40 distinct resumes, 200 pairs" in out_v2
-    assert "EVALUATION: blocked" in out_v2
+    assert "HUMAN REVIEW: complete; 200 reviewed, 0 pending" in out_v2
+    assert "REVIEW ATTESTATION: confirmed" in out_v2
+    expected_eval_line = (
+        "EVALUATION: blocked"
+        if (DEFAULT_DATA_DIR / "test_runs.log").exists()
+        else "EVALUATION: ready"
+    )
+    assert expected_eval_line in out_v2
 
     # Archive explicit selection remains deliberate and isolated.
     manifest = json.loads((DEFAULT_DATA_DIR / "manifest.json").read_text(encoding="utf-8"))

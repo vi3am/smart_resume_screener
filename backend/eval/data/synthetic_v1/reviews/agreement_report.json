@@ -1,0 +1,270 @@
+{
+  "dataset_version": "synthetic-it-roles-v2",
+  "schema_version": "2.0",
+  "experience_reference_date": "2026-11-22",
+  "computed_at": "2026-12-03T08:29:09Z",
+  "expected_pair_count": 200,
+  "agreement_complete": true,
+  "distinct_reviewers": true,
+  "reviewer_a_file": "/Users/macbook/develop/projects/smart-resume-screener/backend/eval/data/synthetic_v1/reviews/reviewer_a.csv",
+  "reviewer_a_sha256": "293bf57e369c926ae76125db49bb7308b43254a6a88e8dc1c80d905628b91297",
+  "reviewer_a_id": "reviewer_visal",
+  "reviewer_a_complete": true,
+  "reviewer_a_reviewed": 200,
+  "reviewer_a_pending": 0,
+  "reviewer_b_file": "/Users/macbook/develop/projects/smart-resume-screener/backend/eval/data/synthetic_v1/reviews/reviewer_b.csv",
+  "reviewer_b_sha256": "7691747525359c4c0400dca08a88995edc43c4fe0ca71df08d92629598c495bf",
+  "reviewer_b_id": "JAKE",
+  "reviewer_b_complete": true,
+  "reviewer_b_reviewed": 200,
+  "reviewer_b_pending": 0,
+  "missing_or_invalid_summary": {
+    "reviewer_a_missing_count": 0,
+    "reviewer_a_duplicate_count": 0,
+    "reviewer_a_unknown_count": 0,
+    "reviewer_b_missing_count": 0,
+    "reviewer_b_duplicate_count": 0,
+    "reviewer_b_unknown_count": 0,
+    "overlapping_valid_pairs": 200,
+    "non_overlapping_or_incomplete_pairs": 0
+  },
+  "overall": {
+    "valid_overlapping_pairs": 200,
+    "agreements": 197,
+    "disagreements": 3,
+    "observed_agreement": 0.985,
+    "confusion_matrix": {
+      "both_1": 28,
+      "a1_b0": 1,
+      "a0_b1": 2,
+      "both_0": 169
+    },
+    "reviewer_a_distribution": {
+      "positive_1": 29,
+      "negative_0": 171,
+      "positive_rate": 0.145
+    },
+    "reviewer_b_distribution": {
+      "positive_1": 30,
+      "negative_0": 170,
+      "positive_rate": 0.15
+    },
+    "positive_agreement": 0.949153,
+    "expected_chance_agreement": 0.7485,
+    "cohens_kappa": 0.940358,
+    "kappa_status": "valid",
+    "kappa_note": "",
+    "pabak": 0.97,
+    "class_imbalance_warnings": [
+      "Marked class prevalence skew (Reviewer A positive rate=0.145, Reviewer B=0.150); interpret kappa alongside observed agreement and PABAK."
+    ]
+  },
+  "per_job": {
+    "synthetic_job_01": {
+      "valid_overlapping_pairs": 40,
+      "agreements": 38,
+      "disagreements": 2,
+      "observed_agreement": 0.95,
+      "confusion_matrix": {
+        "both_1": 10,
+        "a1_b0": 0,
+        "a0_b1": 2,
+        "both_0": 28
+      },
+      "reviewer_a_distribution": {
+        "positive_1": 10,
+        "negative_0": 30,
+        "positive_rate": 0.25
+      },
+      "reviewer_b_distribution": {
+        "positive_1": 12,
+        "negative_0": 28,
+        "positive_rate": 0.3
+      },
+      "positive_agreement": 0.909091,
+      "expected_chance_agreement": 0.6,
+      "cohens_kappa": 0.875,
+      "kappa_status": "valid",
+      "kappa_note": "",
+      "pabak": 0.9,
+      "class_imbalance_warnings": [],
+      "expected_pairs": 40,
+      "missing_or_unreviewed_pairs": 0
+    },
+    "synthetic_job_02": {
+      "valid_overlapping_pairs": 40,
+      "agreements": 40,
+      "disagreements": 0,
+      "observed_agreement": 1.0,
+      "confusion_matrix": {
+        "both_1": 7,
+        "a1_b0": 0,
+        "a0_b1": 0,
+        "both_0": 33
+      },
+      "reviewer_a_distribution": {
+        "positive_1": 7,
+        "negative_0": 33,
+        "positive_rate": 0.175
+      },
+      "reviewer_b_distribution": {
+        "positive_1": 7,
+        "negative_0": 33,
+        "positive_rate": 0.175
+      },
+      "positive_agreement": 1.0,
+      "expected_chance_agreement": 0.71125,
+      "cohens_kappa": 1.0,
+      "kappa_status": "valid",
+      "kappa_note": "",
+      "pabak": 1.0,
+      "class_imbalance_warnings": [],
+      "expected_pairs": 40,
+      "missing_or_unreviewed_pairs": 0
+    },
+    "synthetic_job_03": {
+      "valid_overlapping_pairs": 40,
+      "agreements": 40,
+      "disagreements": 0,
+      "observed_agreement": 1.0,
+      "confusion_matrix": {
+        "both_1": 3,
+        "a1_b0": 0,
+        "a0_b1": 0,
+        "both_0": 37
+      },
+      "reviewer_a_distribution": {
+        "positive_1": 3,
+        "negative_0": 37,
+        "positive_rate": 0.075
+      },
+      "reviewer_b_distribution": {
+        "positive_1": 3,
+        "negative_0": 37,
+        "positive_rate": 0.075
+      },
+      "positive_agreement": 1.0,
+      "expected_chance_agreement": 0.86125,
+      "cohens_kappa": 1.0,
+      "kappa_status": "valid",
+      "kappa_note": "",
+      "pabak": 1.0,
+      "class_imbalance_warnings": [
+        "Marked class prevalence skew (Reviewer A positive rate=0.075, Reviewer B=0.075); interpret kappa alongside observed agreement and PABAK."
+      ],
+      "expected_pairs": 40,
+      "missing_or_unreviewed_pairs": 0
+    },
+    "synthetic_job_04": {
+      "valid_overlapping_pairs": 40,
+      "agreements": 39,
+      "disagreements": 1,
+      "observed_agreement": 0.975,
+      "confusion_matrix": {
+        "both_1": 4,
+        "a1_b0": 1,
+        "a0_b1": 0,
+        "both_0": 35
+      },
+      "reviewer_a_distribution": {
+        "positive_1": 5,
+        "negative_0": 35,
+        "positive_rate": 0.125
+      },
+      "reviewer_b_distribution": {
+        "positive_1": 4,
+        "negative_0": 36,
+        "positive_rate": 0.1
+      },
+      "positive_agreement": 0.888889,
+      "expected_chance_agreement": 0.8,
+      "cohens_kappa": 0.875,
+      "kappa_status": "valid",
+      "kappa_note": "",
+      "pabak": 0.95,
+      "class_imbalance_warnings": [
+        "Marked class prevalence skew (Reviewer A positive rate=0.125, Reviewer B=0.100); interpret kappa alongside observed agreement and PABAK."
+      ],
+      "expected_pairs": 40,
+      "missing_or_unreviewed_pairs": 0
+    },
+    "synthetic_job_05": {
+      "valid_overlapping_pairs": 40,
+      "agreements": 40,
+      "disagreements": 0,
+      "observed_agreement": 1.0,
+      "confusion_matrix": {
+        "both_1": 4,
+        "a1_b0": 0,
+        "a0_b1": 0,
+        "both_0": 36
+      },
+      "reviewer_a_distribution": {
+        "positive_1": 4,
+        "negative_0": 36,
+        "positive_rate": 0.1
+      },
+      "reviewer_b_distribution": {
+        "positive_1": 4,
+        "negative_0": 36,
+        "positive_rate": 0.1
+      },
+      "positive_agreement": 1.0,
+      "expected_chance_agreement": 0.82,
+      "cohens_kappa": 1.0,
+      "kappa_status": "valid",
+      "kappa_note": "",
+      "pabak": 1.0,
+      "class_imbalance_warnings": [
+        "Marked class prevalence skew (Reviewer A positive rate=0.100, Reviewer B=0.100); interpret kappa alongside observed agreement and PABAK."
+      ],
+      "expected_pairs": 40,
+      "missing_or_unreviewed_pairs": 0
+    }
+  },
+  "disagreements": [
+    {
+      "posting_id": "synthetic_job_01",
+      "cv_id": "SYN-018",
+      "reviewer_a_id": "reviewer_visal",
+      "reviewer_a_label": "0",
+      "reviewer_a_confidence": "high",
+      "reviewer_a_review_id": "ac10e6fa9e9f4e00b78e7a9512e40080",
+      "reviewer_b_id": "JAKE",
+      "reviewer_b_label": "1",
+      "reviewer_b_confidence": "medium",
+      "reviewer_b_review_id": "ced4821b98574529a4ea976de4f75b11"
+    },
+    {
+      "posting_id": "synthetic_job_01",
+      "cv_id": "SYN-036",
+      "reviewer_a_id": "reviewer_visal",
+      "reviewer_a_label": "0",
+      "reviewer_a_confidence": "high",
+      "reviewer_a_review_id": "fdb18b20912f499897f2d7b8f882ca8a",
+      "reviewer_b_id": "JAKE",
+      "reviewer_b_label": "1",
+      "reviewer_b_confidence": "high",
+      "reviewer_b_review_id": "01ff760e0f4940628334ea58fb066eb7"
+    },
+    {
+      "posting_id": "synthetic_job_04",
+      "cv_id": "SYN-035",
+      "reviewer_a_id": "reviewer_visal",
+      "reviewer_a_label": "1",
+      "reviewer_a_confidence": "medium",
+      "reviewer_a_review_id": "e9c916b373184efcbd39bc282e2d4f5d",
+      "reviewer_b_id": "JAKE",
+      "reviewer_b_label": "0",
+      "reviewer_b_confidence": "high",
+      "reviewer_b_review_id": "2c72b0ed5df64871bc4107134ff576c9"
+    }
+  ],
+  "errors": [],
+  "warnings": [],
+  "statistical_limitations": [
+    "Inter-rater agreement measures consistency between human reviewers applying RUBRIC.md; high agreement does not prove label correctness or real-world hiring accuracy.",
+    "This benchmark covers 5 synthetic job postings and 40 fictional CVs (2 dev, 3 test); results cannot establish statistical significance or broad real-world generalization.",
+    "Cohen's kappa can be depressed or undefined under severe class skew (prevalence paradox); inspect observed agreement, 2x2 counts, positive-class agreement, PABAK, and marginals together."
+  ]
+}
