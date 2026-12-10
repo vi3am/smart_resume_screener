@@ -113,12 +113,6 @@ docker compose exec api python -m app.ops_admin.hash_password
 
 The utility prompts you to enter a password and generates its corresponding secure hash.
 
-**Important:**
-- Never commit plaintext passwords or generated password hashes to Git.
-- Store administrative credentials securely.
-- This command only generates a password hash. It does not automatically create an administrator account or grant administrative permissions.
-
-
 ### 3. Start the application
 
 - **Option A — Full Docker Compose stack (`db`, `redis`, `migrate`, `api`, `worker`, `web`):**
