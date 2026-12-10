@@ -1,5 +1,5 @@
 # Daily development:   docker compose up -d db redis   (only the database and Redis)
-# Full demo stack:     docker compose up --build -d    (db, redis, api, worker, web)
+# Full demo stack:     docker compose up --build -d    (db, redis, migrate, api, worker, web)
 # Values come from the root .env (copy .env.example).
 
 x-backend-env: &backend-env
@@ -11,6 +11,7 @@ x-backend-env: &backend-env
   ENABLE_API_DOCS: ${ENABLE_API_DOCS:-true} # serve /docs on localhost:8000 for local demo inspection
   RUN_MIGRATIONS_ON_STARTUP: ${RUN_MIGRATIONS_ON_STARTUP:-false} # migrations run in dedicated one-shot migrate service
   SCORING_ASYNC_ENABLED: ${SCORING_ASYNC_ENABLED:-true} # offload scoring runs to worker replicas
+  EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
   STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
   RESUME_QUEUE_REDIS_URL: redis://redis:6379/0
   CORS_ORIGINS: http://localhost:5173
@@ -66,6 +67,7 @@ services:
     environment: *backend-env
 
   api:
+    build: ./backend
     image: smart-resume-screener-backend
     restart: unless-stopped
     depends_on:
@@ -82,13 +84,14 @@ services:
     volumes:
       - uploads:/app/app/uploads
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=5)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=5)"]
       interval: 10s
       timeout: 10s
       retries: 10
       start_period: 60s
 
   worker:
+    build: ./backend
     image: smart-resume-screener-backend
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]

@@ -9,7 +9,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HF_HOME=/opt/hf
 
+ARG INSTALL_OCR=true
+
 WORKDIR /app
+
+RUN if [ "$INSTALL_OCR" = "true" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 COPY requirements.txt .
 # CPU-only torch first (same approach as CI), then the pinned requirements.

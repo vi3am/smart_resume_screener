@@ -64,6 +64,27 @@ def make_docx(lines):
     return buf.getvalue()
 
 
+def wait_for_scoring_run(http, job_id, headers, response):
+    if response.status_code != 202:
+        return response, (response.json() if response.status_code in (200, 201) else None)
+    task = response.json()
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        response = http.get(
+            f"/jobs/{job_id}/scoring-runs/tasks/{task['task_id']}",
+            headers=headers,
+        )
+        if response.status_code != 200:
+            return response, None
+        body = response.json()
+        if body.get("status") == "done":
+            return response, body.get("run")
+        if body.get("status") == "failed":
+            return response, None
+        time.sleep(0.5)
+    return response, None
+
+
 def wait_for_batch(http, job_id, headers, response):
     if response.status_code != 202:
         return response
@@ -328,9 +349,13 @@ def main() -> int:
 
             print("\n(the first scoring call loads the embedding model and can take a minute)")
             run_res = owner_http.post(f"/jobs/{job_id}/scoring-runs/", headers=owner_org_headers)
-            check("create scoring run returns 201", run_res.status_code == 201, run_res.text)
-            if run_res.status_code == 201:
-                run = run_res.json()
+            run_res, run = wait_for_scoring_run(owner_http, job_id, owner_org_headers, run_res)
+            check(
+                "create scoring run completes",
+                run_res.status_code in (200, 201) and isinstance(run, dict) and isinstance(run.get("results"), list),
+                run_res.text,
+            )
+            if run_res.status_code in (200, 201) and isinstance(run, dict) and isinstance(run.get("results"), list):
                 rows = run["results"]
                 check(
                     "run stores the weights used",

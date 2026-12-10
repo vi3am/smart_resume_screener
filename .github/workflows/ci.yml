@@ -47,7 +47,8 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.0
       - run: python -m pip install -r requirements-dev.txt
-      - run: python -m ruff check --select E9,F63,F7,F82 app eval tests main.py
+      - run: python -m pip install pip-audit && pip-audit -r requirements.txt
+      - run: python -m ruff check --select E9,F,B app eval tests main.py
       - run: >
           python -m pytest
           eval/tests
@@ -62,6 +63,7 @@ jobs:
           tests/test_eval_pii.py
           tests/test_resume_queue_reliability.py
           tests/test_scan_check.py
+          tests/test_phase_improvements_unit.py
           -q --import-mode=importlib
       - run: python -m eval.validate --data-dir eval/data
       - run: python -m eval.validate --data-dir eval/data/synthetic_v1

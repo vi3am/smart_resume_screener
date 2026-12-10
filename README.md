@@ -9,7 +9,7 @@ No public hosted deployment is currently maintained; run the application locally
 
 **Prerequisites**
 - **Git**
-- **Docker** and **Docker Compose** (provides PostgreSQL `16` and Redis `7`, or runs the entire 5-service stack)
+- **Docker** and **Docker Compose** (provides PostgreSQL `16` and Redis `7`, or runs the entire 6-service stack: `db`, `redis`, `migrate`, `api`, `worker`, `web`)
 - For local (non-containerized) development:
   - **Python 3.14** (tested on `3.14.7`)
   - **Node.js 22+** and **npm** (React `19` / Vite `8` frontend)
@@ -96,7 +96,7 @@ Choose either Docker Compose or local dependency installation:
 
 ### 3. Start the application
 
-- **Option A — Full Docker Compose stack (`db`, `redis`, `api`, `worker`, `web`):**
+- **Option A — Full Docker Compose stack (`db`, `redis`, `migrate`, `api`, `worker`, `web`):**
   ```bash
   docker compose up --build -d
   ```

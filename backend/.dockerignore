@@ -11,6 +11,7 @@ venv
 uploads
 app/uploads
 tests
+eval
 eval/raw
 **/*.backup.csv
 Dockerfile

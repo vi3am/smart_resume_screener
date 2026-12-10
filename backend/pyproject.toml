@@ -1,0 +1,25 @@
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E9", "F", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.params.Depends",
+    "fastapi.Query",
+    "fastapi.params.Query",
+    "fastapi.File",
+    "fastapi.params.File",
+    "fastapi.Form",
+    "fastapi.params.Form",
+    "fastapi.Body",
+    "fastapi.params.Body",
+    "fastapi.Header",
+    "fastapi.params.Header",
+    "fastapi.Path",
+    "fastapi.params.Path",
+    "app.core.organization_access.require_organization_roles",
+    "app.core.organization_access.require_path_organization_roles",
+]
