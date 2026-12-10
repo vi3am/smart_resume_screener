@@ -94,6 +94,31 @@ Choose either Docker Compose or local dependency installation:
    - `hiring.recruiter@example.com` — Recruiter in **Smart Hiring Labs**
    - `viewer@example.com` — Viewer in **Smart Hiring Labs**
 
+### 2.1 Backend Admin Setup (Optional)
+
+The backend includes an administrative password hashing utility for generating secure password hashes.
+
+**Option A — Local development:**
+
+```bash
+cd backend
+.venv/bin/python -m app.ops_admin.hash_password
+```
+
+**Option B — Docker Compose:**
+
+```bash
+docker compose exec api python -m app.ops_admin.hash_password
+```
+
+The utility prompts you to enter a password and generates its corresponding secure hash.
+
+**Important:**
+- Never commit plaintext passwords or generated password hashes to Git.
+- Store administrative credentials securely.
+- This command only generates a password hash. It does not automatically create an administrator account or grant administrative permissions.
+
+
 ### 3. Start the application
 
 - **Option A — Full Docker Compose stack (`db`, `redis`, `migrate`, `api`, `worker`, `web`):**

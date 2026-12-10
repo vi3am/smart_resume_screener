@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 
-const HAND_SHEET_URL =
-  "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261030_025250_100df7b8-31fd-4614-aa4a-c1b7d5b6b273.png&w=1600&q=85";
+const HAND_SHEET_URL = "/images/hero-hands.webp";
 
 const ORIG_SHEET_W = 2688;
 const ORIG_SHEET_H = 1520;
@@ -356,7 +355,7 @@ export default function HeroHalftoneCanvas({ variant = "hero", className = "" })
             ink += (hash2d(c + gTick, r) - 0.36) * 0.30 * front;
           }
 
-          if (glitchActive && hash2d(c, r + gTick) > 0.92) {
+          if (ink > 0.08 && glitchActive && hash2d(c, r + gTick) > 0.92) {
             ink += 0.25;
           }
 
