@@ -15,6 +15,7 @@ class ParsedResumeData(BaseModel):
     years_experience: float | None = None
     education_level: str | None = None
     education_in_progress: str | None = None
+    parse_warnings: list[str] = Field(default_factory=list)
 
 
 class ResumeSkillsUpdate(BaseModel):

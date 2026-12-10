@@ -1,11 +1,13 @@
     
     
 from pathlib import Path
+import re
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ALLOWED_JWT_ALGORITHMS = frozenset({"HS256", "HS384", "HS512"})
+VALID_EMBEDDING_DEVICE_RE = re.compile(r"^(cpu|cuda|mps|auto|cuda:\d+)$")
 
 
 class Settings(BaseSettings):
@@ -36,6 +38,7 @@ class Settings(BaseSettings):
     RETENTION_SWEEP_INTERVAL_SECONDS: int = Field(default=3600, ge=0)
     RESUME_QUEUE_REDIS_URL: str = "redis://localhost:6379/0"
     RESUME_QUEUE_NAME: str = "resume-processing"
+    SCORING_QUEUE_NAME: str = "scoring-runs"
     RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0)
     RESUME_BATCH_MAX_FILES: int = Field(default=100, gt=0, le=100)
     RESUME_BATCH_MAX_BYTES: int = Field(
@@ -60,6 +63,8 @@ class Settings(BaseSettings):
     S3_FORCE_PATH_STYLE: bool = True
     SCORING_ASYNC_ENABLED: bool = False
     SCORING_JOB_TIMEOUT_SECONDS: int = Field(default=180, gt=0)
+    EMBEDDING_DEVICE: str = "cpu"
+    FRONTEND_URL: str | None = None
     CORS_ORIGINS: str = "http://localhost:5173"
     AUTH_ALLOW_UNVERIFIED_REGISTER: bool | None = None
     GOOGLE_CLIENT_ID: str | None = None
@@ -136,6 +141,16 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
+    @property
+    def frontend_base_url(self) -> str:
+        explicit = (self.FRONTEND_URL or "").strip().rstrip("/")
+        if explicit:
+            return explicit
+        origins = self.cors_origins_list
+        if origins:
+            return origins[0].rstrip("/")
+        return "http://localhost:5173"
+
     @field_validator("JWT_ALGORITHM")
     @classmethod
     def _validate_jwt_algorithm(cls, value: str) -> str:
@@ -209,6 +224,16 @@ class Settings(BaseSettings):
         normalized = value.strip().lower()
         if normalized not in {"local", "s3"}:
             raise ValueError("STORAGE_BACKEND must be 'local' or 's3'")
+        return normalized
+
+    @field_validator("EMBEDDING_DEVICE")
+    @classmethod
+    def _validate_embedding_device(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not VALID_EMBEDDING_DEVICE_RE.match(normalized):
+            raise ValueError(
+                f"Invalid EMBEDDING_DEVICE {value!r}; allowed: 'cpu', 'cuda', 'cuda:<index>', 'mps', or 'auto'"
+            )
         return normalized
 
     @model_validator(mode="after")

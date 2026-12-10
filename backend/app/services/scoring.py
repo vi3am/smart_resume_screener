@@ -125,20 +125,23 @@ def _token_chunks(texts: Sequence[str], tokenizer, max_tokens: int) -> list[str]
     """Split text into tokenizer-sized pieces without letting the model truncate it."""
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
+    from app.services.matcher import _inference_lock
+
     chunks: list[str] = []
-    for text in texts:
-        try:
-            token_ids = tokenizer.encode(text, add_special_tokens=False, verbose=False)
-        except TypeError:
-            token_ids = tokenizer.encode(text, add_special_tokens=False)
-        for start in range(0, len(token_ids), max_tokens):
-            chunk = tokenizer.decode(
-                token_ids[start : start + max_tokens],
-                skip_special_tokens=True,
-                clean_up_tokenization_spaces=True,
-            ).strip()
-            if chunk:
-                chunks.append(chunk)
+    with _inference_lock:
+        for text in texts:
+            try:
+                token_ids = tokenizer.encode(text, add_special_tokens=False, verbose=False)
+            except TypeError:
+                token_ids = tokenizer.encode(text, add_special_tokens=False)
+            for start in range(0, len(token_ids), max_tokens):
+                chunk = tokenizer.decode(
+                    token_ids[start : start + max_tokens],
+                    skip_special_tokens=True,
+                    clean_up_tokenization_spaces=True,
+                ).strip()
+                if chunk:
+                    chunks.append(chunk)
     return chunks
 
 
@@ -171,12 +174,12 @@ def _relevant_years_from_sims(
     """Compute merged relevant years using 1.0x direct and 0.5x adjacent role credit."""
     full_spans = [
         [entry.start_month, entry.end_month]
-        for entry, sim in zip(entries, sims)
+        for entry, sim in zip(entries, sims, strict=True)
         if sim >= EXPERIENCE_RELEVANCE_FULL
     ]
     partial_spans = [
         [entry.start_month, entry.end_month]
-        for entry, sim in zip(entries, sims)
+        for entry, sim in zip(entries, sims, strict=True)
         if EXPERIENCE_RELEVANCE_PARTIAL <= sim < EXPERIENCE_RELEVANCE_FULL
     ]
     full_months = sum(e - s for s, e in _merge_month_spans(full_spans))
@@ -192,11 +195,12 @@ def build_batch_embedder(
     cv_texts: Sequence[str],
 ) -> tuple[Embedder, object, int]:
     """Encode a job query and all resume chunks once in a single batched pass."""
-    from app.services.matcher import encode_texts, get_model
+    from app.services.matcher import _inference_lock, encode_texts, get_model
 
     model = get_model()
     tokenizer = model.tokenizer
-    max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
+    with _inference_lock:
+        max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
 
     query_chunks = _token_chunks([job_query], tokenizer, max_tokens)
     resume_chunks = [
@@ -240,12 +244,13 @@ def semantic_score(job_query: str, cv_text: str, embed: Embedder | None,
                 hi: float = SEMANTIC_HI, *, tokenizer=None,
                 max_tokens: int | None = None) -> float:
     if embed is None or embed is default_embed:
-        from app.services.matcher import encode_texts, get_model
+        from app.services.matcher import _inference_lock, encode_texts, get_model
 
         model = get_model()
         embed = lambda texts: encode_texts(texts, normalize_embeddings=True)
         tokenizer = model.tokenizer
-        max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
+        with _inference_lock:
+            max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
 
     resume_chunks = split_sections(cv_text)
     if tokenizer is not None and max_tokens is not None:
@@ -295,12 +300,13 @@ def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
         }
 
     if embed is None or embed is default_embed:
-        from app.services.matcher import encode_texts, get_model
+        from app.services.matcher import _inference_lock, encode_texts, get_model
 
         model = get_model()
         embed = lambda texts: encode_texts(texts, normalize_embeddings=True)
         tokenizer = model.tokenizer
-        max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
+        with _inference_lock:
+            max_tokens = model.max_seq_length - tokenizer.num_special_tokens_to_add(pair=False)
 
     required = list(posting.get("required_skills") or [])
     candidate_skills = (

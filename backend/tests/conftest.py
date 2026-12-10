@@ -35,3 +35,6 @@ def pytest_configure() -> None:
     os.environ["OPS_ADMIN_PATH"] = "/admin"
     os.environ["EMAIL_PROVIDER"] = "console"
     os.environ["AUTH_REQUIRE_2FA_DEFAULT"] = "false"
+    os.environ["SCORING_ASYNC_ENABLED"] = "false"
+    os.environ["STORAGE_BACKEND"] = "local"
+    os.environ["RESUME_OCR_ENABLED"] = "false"

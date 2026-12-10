@@ -11,6 +11,7 @@ from app.services.storage import (
     LocalStorageBackend,
     S3CompatibleStorageBackend,
     StorageError,
+    _sigv4_headers,
     get_storage_backend,
     validate_storage_key,
 )
@@ -39,17 +40,25 @@ def test_local_storage_backend_enforces_0600_and_cleans_expired_orphans(tmp_path
         assert local_path == stored_path
         assert local_path.is_file()
 
-    # Non-matching filename is ignored by orphan sweep; expired matching file is pruned.
+    # Non-matching filename and protected active_keys are ignored; expired orphan is pruned.
+    protected_key = "8_fedcba9876543210fedcba9876543210.pdf"
+    protected_file = tmp_path / protected_key
+    protected_file.write_bytes(b"%PDF-1.4\nin-flight")
     stale_orphan = tmp_path / "9_abcdef0123456789abcdef0123456789.docx"
     stale_orphan.write_bytes(b"stale")
     note_file = tmp_path / "readme.txt"
     note_file.write_text("keep")
 
     future_now = datetime.now(timezone.utc) + timedelta(hours=48)
-    deleted = backend.delete_expired_orphans(now=future_now, max_age_hours=24)
+    deleted = backend.delete_expired_orphans(
+        now=future_now,
+        max_age_hours=24,
+        active_keys={protected_key},
+    )
     assert deleted == 2
     assert not stored_path.exists()
     assert not stale_orphan.exists()
+    assert protected_file.exists()
     assert note_file.exists()
 
     with pytest.raises(FileNotFoundError):
@@ -109,8 +118,12 @@ def test_s3_storage_backend_signs_sigv4_and_cleans_temp_files():
 
     pdf_key = "1_0123456789abcdef0123456789abcdef.pdf"
     stale_key = "2_0123456789abcdef0123456789abcdef.docx"
+    active_key = "3_0123456789abcdef0123456789abcdef.docx"
+    client_before = backend._client
     backend.store(io.BytesIO(b"%PDF-1.4\nbody"), pdf_key, content_type="application/pdf")
     backend.store(io.BytesIO(b"PK\x03\x04"), stale_key, content_type="application/octet-stream")
+    backend.store(io.BytesIO(b"PK\x03\x04active"), active_key, content_type="application/octet-stream")
+    assert backend._client is client_before
 
     with backend.open_local_path(pdf_key) as tmp_file:
         assert tmp_file.exists()
@@ -119,14 +132,20 @@ def test_s3_storage_backend_signs_sigv4_and_cleans_temp_files():
         assert stat.S_IMODE(tmp_file.stat().st_mode) == 0o600
     assert not tmp_file.exists()
 
-    deleted_orphans = backend.delete_expired_orphans(now=fresh_ts, max_age_hours=24)
+    deleted_orphans = backend.delete_expired_orphans(
+        now=fresh_ts,
+        max_age_hours=24,
+        active_keys={active_key},
+    )
     assert deleted_orphans == 1
     assert f"uploads/{stale_key}" not in objects
+    assert f"uploads/{active_key}" in objects
     assert f"uploads/{pdf_key}" in objects
 
     backend.delete(pdf_key)
     assert f"uploads/{pdf_key}" not in objects
     backend.delete(pdf_key)  # idempotent 404 delete
+    backend.close()
 
 
 def test_s3_storage_error_and_config_validation(monkeypatch, tmp_path):
@@ -157,3 +176,47 @@ def test_s3_storage_error_and_config_validation(monkeypatch, tmp_path):
 
     monkeypatch.setattr(settings, "STORAGE_BACKEND", "local")
     assert isinstance(get_storage_backend(tmp_path), LocalStorageBackend)
+
+
+def test_sigv4_canonical_query_sorts_and_percent_encodes_unreserved_only():
+    fixed_ts = datetime(2026, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
+    # Build URL via S3CompatibleStorageBackend helper with spaces, '/', '+', '=' in query values.
+    backend = S3CompatibleStorageBackend(
+        bucket="my-bucket",
+        access_key_id="ak",
+        secret_access_key="sk",
+        region="us-east-1",
+        endpoint_url="https://minio.local:9000",
+        prefix="uploads/team a",
+    )
+    url = backend._bucket_and_object_url(
+        query={"list-type": "2", "prefix": "uploads/team a/", "continuation-token": "abc+1/2="}
+    )
+    assert "continuation-token=abc%2B1%2F2%3D" in url
+    assert "list-type=2" in url
+    assert "prefix=uploads%2Fteam%20a%2F" in url
+
+    headers_from_encoded = _sigv4_headers(
+        method="GET",
+        url=url,
+        payload=b"",
+        access_key="ak",
+        secret_key="sk",
+        region="us-east-1",
+        now_utc=fixed_ts,
+    )
+    # Signing an equivalent URL with unencoded order differences produces the identical signature.
+    alt_url = (
+        "https://minio.local:9000/my-bucket"
+        "?prefix=uploads%2Fteam%20a%2F&list-type=2&continuation-token=abc%2B1%2F2%3D"
+    )
+    headers_from_alt = _sigv4_headers(
+        method="GET",
+        url=alt_url,
+        payload=b"",
+        access_key="ak",
+        secret_key="sk",
+        region="us-east-1",
+        now_utc=fixed_ts,
+    )
+    assert headers_from_encoded["authorization"] == headers_from_alt["authorization"]

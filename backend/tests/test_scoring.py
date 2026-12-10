@@ -384,3 +384,32 @@ def test_bare_date_cv_falls_back_to_fields_years_experience():
 
 def test_education_score_handles_unknown_candidate_levels_safely():
     assert education_score("unknown_level", "bad_progress", "bachelor") == 0.0
+
+
+def test_utc_as_of_date_handles_offsets_naive_and_none():
+    from datetime import datetime, timedelta, timezone
+    from app.services.scoring_runs import _normalize_utc_timestamp, _parse_warnings_from_parsed, _utc_as_of_date
+
+    # 2026-12-10 01:30 UTC+7 == 2026-12-09 18:30 UTC (date shifts across midnight!)
+    phnom_penh_tz = timezone(timedelta(hours=7))
+    aware_plus7 = datetime(2026, 12, 10, 1, 30, tzinfo=phnom_penh_tz)
+    assert _normalize_utc_timestamp(aware_plus7) == datetime(2026, 12, 9, 18, 30, tzinfo=timezone.utc)
+    assert _utc_as_of_date(aware_plus7) == date(2026, 12, 9)
+
+    # 2026-12-09 22:00 UTC-5 == 2026-12-10 03:00 UTC
+    us_east_tz = timezone(timedelta(hours=-5))
+    aware_minus5 = datetime(2026, 12, 9, 22, 0, tzinfo=us_east_tz)
+    assert _utc_as_of_date(aware_minus5) == date(2026, 12, 10)
+
+    # Naive datetime treated consistently as UTC
+    naive = datetime(2026, 12, 9, 23, 59)
+    assert _normalize_utc_timestamp(naive) == datetime(2026, 12, 9, 23, 59, tzinfo=timezone.utc)
+    assert _utc_as_of_date(naive) == date(2026, 12, 9)
+    assert isinstance(_utc_as_of_date(None), date)
+
+    # parse_warnings extractor ignores non-strings and blanks safely
+    assert _parse_warnings_from_parsed({"parse_warnings": ["  Sparse text  ", "", None, 123]}) == [
+        "Sparse text"
+    ]
+    assert _parse_warnings_from_parsed({"parse_warnings": "invalid"}) == []
+    assert _parse_warnings_from_parsed({}) == []

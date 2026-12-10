@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 from typing import BinaryIO, Iterator
-from urllib.parse import quote, urlencode, urlparse
+from urllib.parse import parse_qsl, quote, urlencode, urlparse
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -66,13 +66,10 @@ def _sigv4_headers(
     host = parsed.netloc
     canonical_uri = quote(parsed.path or "/", safe="/~-._")
 
-    query_pairs: list[tuple[str, str]] = []
-    if parsed.query:
-        for part in parsed.query.split("&"):
-            k, _, v = part.partition("=")
-            query_pairs.append((k, v))
-        query_pairs.sort()
-    canonical_query = "&".join(f"{k}={v}" for k, v in query_pairs)
+    query_pairs = sorted(parse_qsl(parsed.query, keep_blank_values=True)) if parsed.query else []
+    canonical_query = "&".join(
+        f"{quote(k, safe='~-._')}={quote(v, safe='~-._')}" for k, v in query_pairs
+    )
 
     headers: dict[str, str] = {
         "host": host,
@@ -169,6 +166,7 @@ class LocalStorageBackend:
         now: datetime | None = None,
         *,
         max_age_hours: int | None = None,
+        active_keys: set[str] | frozenset[str] | None = None,
     ) -> int:
         current_time = now or datetime.now(timezone.utc)
         age_hours = (
@@ -177,6 +175,7 @@ class LocalStorageBackend:
             else max_age_hours
         )
         cutoff_timestamp = (current_time - timedelta(hours=age_hours)).timestamp()
+        protected = active_keys or frozenset()
         if not self.base_dir.exists():
             return 0
 
@@ -185,6 +184,7 @@ class LocalStorageBackend:
             if (
                 path.is_symlink()
                 or not UPLOAD_KEY_RE.fullmatch(path.name)
+                or path.name in protected
                 or not path.is_file()
             ):
                 continue
@@ -231,6 +231,14 @@ class S3CompatibleStorageBackend:
         self.force_path_style = bool(force_path_style or self.endpoint_url)
         self.timeout_seconds = timeout_seconds
         self.transport = transport
+        self._client = httpx.Client(
+            timeout=self.timeout_seconds,
+            transport=self.transport,
+        )
+
+    def close(self) -> None:
+        """Close the underlying pooled httpx client."""
+        self._client.close()
 
     def _object_key(self, storage_key: str) -> str:
         return f"{self.prefix}{validate_storage_key(storage_key)}"
@@ -245,7 +253,7 @@ class S3CompatibleStorageBackend:
             base = f"https://{self.bucket}.s3.{self.region}.amazonaws.com"
         url = f"{base}/{encoded_key}" if encoded_key else base
         if query:
-            url = f"{url}?{urlencode(sorted(query.items()), quote_via=quote)}"
+            url = f"{url}?{urlencode(sorted(query.items()), quote_via=lambda s, safe='', encoding=None, errors=None: quote(s, safe='~-._'))}"
         return url
 
     def _send(
@@ -266,16 +274,12 @@ class S3CompatibleStorageBackend:
             extra_headers=extra_headers,
         )
         try:
-            with httpx.Client(
-                timeout=self.timeout_seconds,
-                transport=self.transport,
-            ) as client:
-                return client.request(
-                    method,
-                    url,
-                    content=payload if payload else None,
-                    headers=signed_headers,
-                )
+            return self._client.request(
+                method,
+                url,
+                content=payload if payload else None,
+                headers=signed_headers,
+            )
         except httpx.HTTPError as exc:
             raise StorageError(f"S3 transport error during {method}: {type(exc).__name__}") from exc
 
@@ -332,6 +336,7 @@ class S3CompatibleStorageBackend:
         now: datetime | None = None,
         *,
         max_age_hours: int | None = None,
+        active_keys: set[str] | frozenset[str] | None = None,
     ) -> int:
         current_time = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
         age_hours = (
@@ -340,6 +345,7 @@ class S3CompatibleStorageBackend:
             else max_age_hours
         )
         cutoff = current_time - timedelta(hours=age_hours)
+        protected = active_keys or frozenset()
 
         deleted = 0
         continuation_token: str | None = None
@@ -363,7 +369,7 @@ class S3CompatibleStorageBackend:
                 key_text = item.findtext(f"{ns}Key") or ""
                 mod_text = item.findtext(f"{ns}LastModified") or ""
                 short_key = key_text[len(self.prefix):] if key_text.startswith(self.prefix) else key_text
-                if not UPLOAD_KEY_RE.fullmatch(short_key) or not mod_text:
+                if not UPLOAD_KEY_RE.fullmatch(short_key) or short_key in protected or not mod_text:
                     continue
                 last_modified = datetime.fromisoformat(mod_text.replace("Z", "+00:00"))
                 if last_modified < cutoff:

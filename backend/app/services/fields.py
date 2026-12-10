@@ -13,24 +13,72 @@ _MON = (
 )
 _NUM_MON = r"(?:1[0-2]|0?[1-9])"
 _YEAR = r"(?:19|20)\d{2}"
+_MONTH_WORD = (
+    r"(?:j\s*a\s*n(?:\s*u\s*a\s*r\s*y)?|f\s*e\s*b(?:\s*r\s*u\s*a\s*r\s*y)?|"
+    r"m\s*a\s*r(?:\s*c\s*h)?|a\s*p\s*r(?:\s*i\s*l)?|m\s*a\s*y|"
+    r"j\s*u\s*n(?:\s*e)?|j\s*u\s*l(?:\s*y)?|a\s*u\s*g(?:\s*u\s*s\s*t)?|"
+    r"s\s*e\s*p(?:\s*t(?:\s*e\s*m\s*b\s*e\s*r)?)?|o\s*c\s*t(?:\s*o\s*b\s*e\s*r)?|"
+    r"n\s*o\s*v(?:\s*e\s*m\s*b\s*e\s*r)?|d\s*e\s*c(?:\s*e\s*m\s*b\s*e\s*r)?)"
+)
+_SPACED_YEAR_RE = re.compile(r"(?<![+\d(])((?:1\s*9|2\s*0)\s*\d\s*\d)(?!\s*\d)")
+_SPACED_PRESENT_RE = re.compile(
+    r"\b(P\s*r\s*e\s*s\s*e\s*n\s*t|C\s*u\s*r\s*r\s*e\s*n\s*t|O\s*n\s*g\s*o\s*i\s*n\s*g)\b",
+    re.IGNORECASE,
+)
+_SPACED_MONTH_RE = re.compile(
+    rf"\b({_MONTH_WORD})(?=\s*(?:[-–—]|\s)\s*(?:(?:19|20)\d{{2}}|present|current|ongoing)\b|\s*[-–—]?\s*$)",
+    re.IGNORECASE,
+)
 _START_TOKEN = (
     rf"(?:"
     rf"(?<!/)\b(?P<m1_num>{_NUM_MON})/(?P<y1_num>{_YEAR})\b"
     rf"|\b(?P<y1_iso>{_YEAR})[-/](?P<m1_iso>{_NUM_MON})\b(?!-)"
-    rf"|(?:\b(?P<m1>{_MON})\s+)?(?P<y1>{_YEAR})\b"
+    rf"|(?:\b(?P<m1>{_MON})(?:\s+|-))?(?P<y1>{_YEAR})\b"
     rf")"
 )
 _END_TOKEN = (
     rf"(?:"
     rf"(?<!/)\b(?P<m2_num>{_NUM_MON})/(?P<y2_num>{_YEAR})\b"
     rf"|\b(?P<y2_iso>{_YEAR})[-/](?P<m2_iso>{_NUM_MON})\b(?!-)"
-    rf"|(?:\b(?P<m2>{_MON})\s+)?(?P<y2>{_YEAR}|present|current|now|ongoing)\b"
+    rf"|(?:\b(?P<m2>{_MON})(?:\s+|-))?(?P<y2>{_YEAR}|present|current|now|ongoing)\b"
     rf")"
 )
+_SAME_YEAR_RANGE = (
+    rf"\b(?P<m1_same>{_MON})\s*(?:-|–|—|\bto\b)\s*"
+    rf"(?P<m2_same>{_MON})(?:\s+|-\s*)(?P<y_same>{_YEAR})\b"
+)
 _RANGE_RE = re.compile(
-    rf"{_START_TOKEN}\s*(?:-|–|—|\bto\b)\s*{_END_TOKEN}",
+    rf"(?:{_START_TOKEN}\s*(?:-|–|—|\bto\b)\s*{_END_TOKEN}|{_SAME_YEAR_RANGE})",
     re.IGNORECASE,
 )
+_SOLO_START_LINE_RE = re.compile(
+    rf"^\s*(?P<start>{_START_TOKEN})(?P<sep>\s*[-–—])?(?P<rest>.*)$",
+    re.IGNORECASE,
+)
+_SOLO_END_LINE_RE = re.compile(
+    rf"^\s*(?P<end>{_END_TOKEN})(?=$|[\s,;:\-|–—])(?P<rest>.*)$",
+    re.IGNORECASE,
+)
+_DASH_CONTINUATION_RE = re.compile(
+    rf"^\s*[-–—]\s*(?P<end>{_END_TOKEN})(?=$|[\s,;:\-|–—])(?P<rest>.*)$",
+    re.IGNORECASE,
+)
+_TRAILING_START_DASH_RE = re.compile(
+    rf"^(?P<prefix>.*\S\s+)(?P<start>{_START_TOKEN})\s*(?:-|–|—)\s*$",
+    re.IGNORECASE,
+)
+_TRAILING_RANGE_MONTH_RE = re.compile(
+    rf"^(?P<prefix>.*\S\s+|)(?P<start>{_START_TOKEN})\s*(?:-|–|—|\bto\b)\s*(?P<end_mon>{_MON})\s*$",
+    re.IGNORECASE,
+)
+_LEADING_YEAR_LINE_RE = re.compile(
+    rf"^\s*(?P<year>{_YEAR})(?=$|[\s,;:\-|–—])(?P<rest>.*)$"
+)
+_TRAILING_START_NO_DASH_RE = re.compile(
+    rf"^(?P<prefix>.*(?:[|,]|\s[-–—])\s*)(?P<start>{_START_TOKEN})\s*$",
+    re.IGNORECASE,
+)
+_BARE_OR_TEXT_DASH_RE = re.compile(r"^\s*[-–—]\s*(?P<rest>.*)$")
 _CAREER_BREAK_RE = re.compile(
     r"\b(?:sabbatical|career\s+break|employment\s+gap|gap\s+year"
     r"|parental\s+leave|maternity\s+leave|paternity\s+leave"
@@ -46,20 +94,60 @@ _EXP_HEADINGS = {
     "employment", "employment history", "work history", "career history", "career summary",
     "internship", "internships",
 }
-_EDU_HEADINGS = {"education", "educational background", "academic history", "academic background"}
-_OTHER_HEADINGS = {
-    "skills", "key skills", "core skills", "technical skills", "projects", "academic projects",
-    "certifications", "training", "training & certifications", "training and certifications",
-    "languages", "references", "reference", "summary", "professional summary", "profile",
-    "about me", "interests", "achievements", "awards", "awards and certification", "contact",
-    "volunteer experience", "volunteer experiences",
+_EDU_HEADINGS = {
+    "education", "educational background", "academic history", "academic background",
+    "academic data", "academic qualifications",
+    "education and certifications", "education & certifications",
+    "education and training", "education & training",
+    "projects and education", "projects & education",
+    "education and projects", "education & projects",
 }
+_OTHER_HEADINGS = {
+    "skills", "key skills", "core skills", "technical skills", "soft skills", "hard skills",
+    "professional skills", "core competencies", "competencies", "expertise",
+    "projects", "academic projects", "projects and achievements", "projects & achievements",
+    "projects and placements", "projects & placements", "project portfolio", "portfolio",
+    "selected works", "certifications and projects", "certifications & projects",
+    "projects and certifications", "projects & certifications",
+    "certifications", "certifications and licenses", "certifications & licenses",
+    "licenses and certifications", "licenses & certifications",
+    "certifications and training", "certifications & training",
+    "qualifications", "professional qualifications",
+    "training", "training & certifications", "training and certifications",
+    "training and seminars", "training & seminars",
+    "language", "languages", "references", "reference", "summary", "professional summary",
+    "profile", "professional profile", "about me", "interests", "achievements", "awards",
+    "awards and certification", "awards and certifications", "awards & certifications",
+    "honors and awards", "honours and awards",
+    "memberships", "professional memberships", "publications",
+    "more information", "additional information", "personal details", "personal information",
+    "hobbies", "hobbies and interests", "extracurricular activities", "activities",
+    "contact", "volunteer experience", "volunteer experiences",
+}
+_NON_WORK_EXPERIENCE_HEADINGS = {
+    "volunteer experience",
+    "volunteer experiences",
+    "extracurricular experience",
+}
+_EXPERIENCE_HEADING_STOP_WORDS = {
+    "no", "years", "year", "with", "of", "in", "for", "without",
+    "my", "our", "your", "the", "a", "an",
+}
+_NON_HEADING_EXPERIENCE_PREFIXES = {
+    "guest", "user", "customer", "client", "employee", "candidate",
+    "patient", "member", "brand", "digital", "human", "shopping",
+    "dining", "visitor", "student", "donor", "buyer", "viewer",
+    "listener", "reader", "player", "hands-on", "handson",
+    "firsthand", "omnichannel", "multichannel",
+}
+_ALL_HEADINGS = _EXP_HEADINGS | _EDU_HEADINGS | _OTHER_HEADINGS
+_COMPACT_HEADINGS = {h.replace(" ", ""): h for h in _ALL_HEADINGS}
 _NON_EDUCATION_HEADINGS = _OTHER_HEADINGS | _EXP_HEADINGS
 _EDU_WORDS = re.compile(
     r"university|college|school|institute|academy|bachelor|master|diploma|degree|baccalaureate",
     re.IGNORECASE,
 )
-_BULLET_PREFIXES = ("-", "*", "•", "–", "—", "▪", "·")
+_BULLET_PREFIXES = ("-", "*", "•", "–", "—", "▪", "·", "●", "◦", "■", "▸", "\uf0b7")
 _STRIP_PUNCT = " |-–—•·,()[]\t"
 
 
@@ -71,7 +159,240 @@ class ExperienceEntry:
 
 
 def _norm_heading(line: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z&' ]", "", line.lower())).strip()
+    raw = re.sub(r"[^a-z&' ]", "", line.lower()).strip()
+    normal = re.sub(r"\s+", " ", raw)
+    if normal in _ALL_HEADINGS:
+        return normal
+    groups = [group.split() for group in re.split(r"\s{2,}", raw) if group.strip()]
+    if len(groups) >= 2 and all(len(g) >= 2 and all(len(tok) == 1 for tok in g) for g in groups):
+        spaced_words = " ".join("".join(g) for g in groups)
+        if spaced_words in _ALL_HEADINGS:
+            return spaced_words
+    tokens = normal.split()
+    if len(tokens) >= 3 and all(len(tok) == 1 for tok in tokens):
+        compact = "".join(tokens)
+        return _COMPACT_HEADINGS.get(compact, compact)
+    return normal
+
+
+def _is_experience_heading(normalized: str) -> bool:
+    if normalized in _EXP_HEADINGS:
+        return True
+    if not normalized.endswith(" experience") or normalized in _NON_WORK_EXPERIENCE_HEADINGS:
+        return False
+    tokens = normalized.split()
+    return (
+        2 <= len(tokens) <= 4
+        and not any(tok in _EXPERIENCE_HEADING_STOP_WORDS for tok in tokens[:-1])
+        and not any(tok in _NON_HEADING_EXPERIENCE_PREFIXES for tok in tokens[:-1])
+    )
+
+
+def _line_heading_category(line: str) -> str | None:
+    heading = _norm_heading(line)
+    if _is_experience_heading(heading):
+        return "exp"
+    if heading in _EDU_HEADINGS:
+        return "edu"
+    if heading in _OTHER_HEADINGS:
+        return "other"
+    if "\t" in line:
+        segs = [seg.strip() for seg in line.split("\t") if seg.strip()]
+        if len(segs) >= 2:
+            cats = [_norm_heading(seg) for seg in segs]
+            if all(cat in _ALL_HEADINGS or _is_experience_heading(cat) for cat in cats):
+                if any(_is_experience_heading(cat) for cat in cats):
+                    return "exp"
+                if any(cat in _EDU_HEADINGS for cat in cats):
+                    return "edu"
+                return "other"
+    return None
+
+
+def _split_inline_heading(line: str) -> tuple[str | None, str | None]:
+    cat = _line_heading_category(line)
+    if cat is not None:
+        return cat, None
+    if "\t" in line:
+        first, rest = line.split("\t", 1)
+        inline_cat = _line_heading_category(first.strip())
+        if inline_cat is not None and rest.strip():
+            return inline_cat, rest.strip()
+    return None, None
+
+
+def is_known_heading(line: str) -> bool:
+    """Return True when a line matches a known resume section heading (normal or letter-spaced)."""
+    return _line_heading_category(line) is not None
+
+
+def _normalize_spaced_date_tokens(line: str) -> str:
+    normalized = _SPACED_YEAR_RE.sub(
+        lambda m: re.sub(r"\s+", "", m.group(1)) if re.search(r"\s", m.group(1)) else m.group(1),
+        line,
+    )
+    normalized = _SPACED_PRESENT_RE.sub(
+        lambda m: re.sub(r"\s+", "", m.group(1)) if re.search(r"\s", m.group(1)) else m.group(1),
+        normalized,
+    )
+    normalized = _SPACED_MONTH_RE.sub(
+        lambda m: re.sub(r"\s+", "", m.group(1)) if re.search(r"\s", m.group(1)) else m.group(1),
+        normalized,
+    )
+    return re.sub(
+        rf"\b({_MONTH_WORD})\s*[-–—]\s*((?:19|20)\d{{2}})\b",
+        r"\1 \2",
+        normalized,
+        flags=re.IGNORECASE,
+    )
+
+
+def _valid_end_continuation(end_tok: str, rest: str) -> bool:
+    if not rest:
+        return True
+    if any(ch.isdigit() for ch in end_tok):
+        return bool(re.match(r"^(?:[-–—|,:;]|\s|$)", rest))
+    return bool(re.match(r"^\s*[-–—|,:;]", rest))
+
+
+def _reassemble_multiline_date_ranges(lines: list[str]) -> list[str]:
+    norm_lines = [_normalize_spaced_date_tokens(line.strip()) for line in lines if line.strip()]
+    out: list[str] = []
+    i = 0
+    while i < len(norm_lines):
+        curr = norm_lines[i]
+        if _RANGE_RE.search(curr):
+            out.append(curr)
+            i += 1
+            continue
+        if i + 1 < len(norm_lines):
+            range_mon_match = _TRAILING_RANGE_MONTH_RE.match(curr)
+            if range_mon_match:
+                year_match = _LEADING_YEAR_LINE_RE.match(norm_lines[i + 1])
+                if year_match:
+                    out.append(
+                        f"{range_mon_match.group('prefix')}"
+                        f"{range_mon_match.group('start').strip()} - "
+                        f"{range_mon_match.group('end_mon').strip()} {year_match.group('year')}"
+                    )
+                    rest1_clean = re.sub(
+                        r"^[-–—|,:;\s]+", "", year_match.group("rest").strip()
+                    ).strip()
+                    if rest1_clean:
+                        out.append(rest1_clean)
+                    i += 2
+                    continue
+            trail_match = _TRAILING_START_DASH_RE.match(curr)
+            if trail_match:
+                end_match = _SOLO_END_LINE_RE.match(norm_lines[i + 1])
+                if end_match:
+                    end_tok = end_match.group("end").strip()
+                    rest1_raw = end_match.group("rest")
+                    rest1 = rest1_raw.strip()
+                    if _valid_end_continuation(end_tok, rest1_raw):
+                        out.append(
+                            f"{trail_match.group('prefix')}{trail_match.group('start').strip()} - {end_tok}"
+                        )
+                        if rest1:
+                            rest1_clean = re.sub(r"^[-–—|,:;\s]+", "", rest1).strip()
+                            if rest1_clean:
+                                out.append(rest1_clean)
+                        i += 2
+                        continue
+            no_dash_match = _TRAILING_START_NO_DASH_RE.match(curr)
+            if no_dash_match:
+                cont_match = _DASH_CONTINUATION_RE.match(norm_lines[i + 1])
+                if cont_match:
+                    end_tok = cont_match.group("end").strip()
+                    rest1_raw = cont_match.group("rest")
+                    rest1 = rest1_raw.strip()
+                    if _valid_end_continuation(end_tok, rest1_raw):
+                        out.append(
+                            f"{no_dash_match.group('prefix')}{no_dash_match.group('start').strip()} - {end_tok}"
+                        )
+                        if rest1:
+                            rest1_clean = re.sub(r"^[-–—|,:;\s]+", "", rest1).strip()
+                            if rest1_clean:
+                                out.append(rest1_clean)
+                        i += 2
+                        continue
+        start_match = _SOLO_START_LINE_RE.match(curr)
+        if not start_match:
+            out.append(curr)
+            i += 1
+            continue
+
+        start_tok = start_match.group("start").strip()
+        has_trailing_dash = bool(start_match.group("sep"))
+        rest0 = start_match.group("rest").strip()
+        start_has_month = bool(re.search(r"[a-z/]", start_tok, re.IGNORECASE)) or bool(
+            re.match(rf"^{_YEAR}[-/]{_NUM_MON}$", start_tok)
+        )
+
+        # Case 1: 3-line stacked range (start [role] / - [company] / end [bullets])
+        if not has_trailing_dash and i + 2 < len(norm_lines):
+            mid_match = _BARE_OR_TEXT_DASH_RE.match(norm_lines[i + 1])
+            end_match = _SOLO_END_LINE_RE.match(norm_lines[i + 2])
+            if mid_match and end_match:
+                end_tok = end_match.group("end").strip()
+                rest1 = mid_match.group("rest").strip()
+                rest2_raw = end_match.group("rest")
+                rest2 = rest2_raw.strip()
+                mid_is_bare_dash = rest1 == ""
+                if (start_has_month or (rest0 == "" and mid_is_bare_dash)) and _valid_end_continuation(
+                    end_tok, rest2_raw
+                ):
+                    combined = f"{start_tok} - {end_tok}"
+                    if rest0:
+                        combined = f"{combined} {rest0}"
+                    out.append(combined)
+                    if rest1:
+                        out.append(rest1)
+                    if rest2:
+                        rest2_clean = re.sub(r"^[-–—|,:;\s]+", "", rest2).strip()
+                        if rest2_clean:
+                            out.append(rest2_clean)
+                    i += 3
+                    continue
+
+        # Case 2a: "Jan 2024 -" / "July 2024 [rest]"
+        if has_trailing_dash and not rest0 and i + 1 < len(norm_lines):
+            end_match = _SOLO_END_LINE_RE.match(norm_lines[i + 1])
+            if end_match:
+                end_tok = end_match.group("end").strip()
+                rest1_raw = end_match.group("rest")
+                rest1 = rest1_raw.strip()
+                if _valid_end_continuation(end_tok, rest1_raw):
+                    out.append(f"{start_tok} - {end_tok}")
+                    if rest1:
+                        rest1_clean = re.sub(r"^[-–—|,:;\s]+", "", rest1).strip()
+                        if rest1_clean:
+                            out.append(rest1_clean)
+                    i += 2
+                    continue
+
+        # Case 2b: "Jan 2024 [rest0]" / "- July 2024 [rest1]"
+        if not has_trailing_dash and i + 1 < len(norm_lines):
+            cont_match = _DASH_CONTINUATION_RE.match(norm_lines[i + 1])
+            if cont_match:
+                end_tok = cont_match.group("end").strip()
+                rest1_raw = cont_match.group("rest")
+                rest1 = rest1_raw.strip()
+                if (start_has_month or rest0 == "") and _valid_end_continuation(end_tok, rest1_raw):
+                    combined = f"{start_tok} - {end_tok}"
+                    if rest0:
+                        combined = f"{combined} {rest0}"
+                    out.append(combined)
+                    if rest1:
+                        rest1_clean = re.sub(r"^[-–—|,:;\s]+", "", rest1).strip()
+                        if rest1_clean:
+                            out.append(rest1_clean)
+                    i += 2
+                    continue
+
+        out.append(curr)
+        i += 1
+    return out
 
 
 def _is_bullet_line(line: str) -> bool:
@@ -93,13 +414,19 @@ def _experience_lines(lines: list[str]) -> list[str]:
     section, has_heading, has_exp = None, False, False
     tagged: list[tuple[str | None, str]] = []
     for line in lines:
-        h = _norm_heading(line)
-        if h in _EXP_HEADINGS:
+        cat, inline_content = _split_inline_heading(line)
+        if cat == "exp":
             section, has_heading, has_exp = "exp", True, True
-        elif h in _EDU_HEADINGS:
+            if inline_content is not None:
+                tagged.append((section, inline_content))
+        elif cat == "edu":
             section, has_heading = "edu", True
-        elif h in _OTHER_HEADINGS:
+            if inline_content is not None:
+                tagged.append((section, inline_content))
+        elif cat == "other":
             section, has_heading = "other", True
+            if inline_content is not None:
+                tagged.append((section, inline_content))
         else:
             tagged.append((section, line))
     if has_exp:
@@ -124,6 +451,13 @@ def _parse_range_endpoint(match: re.Match[str], which: str, now: int) -> int:
     return _months(int(raw_year), match[f"m{which}"])
 
 
+def _parse_range_pair(match: re.Match[str], now: int) -> tuple[int, int]:
+    if match["y_same"]:
+        year = int(match["y_same"])
+        return _months(year, match["m1_same"]), _months(year, match["m2_same"])
+    return _parse_range_endpoint(match, "1", now), _parse_range_endpoint(match, "2", now)
+
+
 def extract_experience_entries(
     text: str,
     as_of: date | None = None,
@@ -133,7 +467,7 @@ def extract_experience_entries(
     """Segment experience lines into dated role blocks with merged-ready month spans."""
     as_of = as_of or date.today()
     now = as_of.year * 12 + as_of.month
-    lines = [line.strip() for line in _experience_lines(text.splitlines()) if line.strip()]
+    lines = _reassemble_multiline_date_ranges(_experience_lines(text.splitlines()))
     date_idxs = [i for i, line in enumerate(lines) if _RANGE_RE.search(line)]
     non_bullet_dates = [i for i in date_idxs if not _is_bullet_line(lines[i])]
     if non_bullet_dates:
@@ -169,8 +503,7 @@ def extract_experience_entries(
         entry_text = re.sub(r"\s+", " ", _RANGE_RE.sub(" ", raw_block)).strip(_STRIP_PUNCT)
 
         for m in _RANGE_RE.finditer(lines[idx]):
-            start = _parse_range_endpoint(m, "1", now)
-            end = _parse_range_endpoint(m, "2", now)
+            start, end = _parse_range_pair(m, now)
             if ignore_future:
                 if start >= now:  # starts in the future (template placeholder dates)
                     continue
@@ -188,19 +521,62 @@ def years_of_experience(text: str, as_of: date | None = None) -> float:
     return round(sum(e - s for s, e in merged) / 12, 1)
 
 
+def _non_education_lines(text: str) -> list[str]:
+    section = None
+    lines: list[str] = []
+    for line in text.splitlines():
+        cat, inline_content = _split_inline_heading(line)
+        if cat == "edu":
+            section = "edu"
+            continue
+        if cat in {"exp", "other"}:
+            section = "other"
+            if inline_content is not None and not _EDU_WORDS.search(inline_content):
+                lines.append(inline_content)
+            continue
+        if section == "edu" or _EDU_WORDS.search(line):
+            continue
+        lines.append(line)
+    return _reassemble_multiline_date_ranges(lines)
+
+
+def has_non_education_date_ranges(text: str) -> bool:
+    """Return True when date ranges appear outside explicit Education lines."""
+    return any(_RANGE_RE.search(line) for line in _non_education_lines(text))
+
+
+def has_future_only_experience_dates(text: str, as_of: date | None = None) -> bool:
+    """Return True when dated experience ranges exist but all start in the future."""
+    as_of = as_of or date.today()
+    now = as_of.year * 12 + as_of.month
+    if extract_experience_entries(text, as_of=as_of, ignore_future=True):
+        return False
+    all_entries = extract_experience_entries(text, as_of=as_of, ignore_future=False)
+    if not all_entries:
+        return False
+    return any(e.start_month >= now and e.end_month > e.start_month for e in all_entries) and all(
+        e.start_month >= now or e.end_month <= e.start_month for e in all_entries
+    )
+
+
 # ----------------------------------------------------------------- education
 _PATTERNS = [
-    ("phd", re.compile(r"(?i:\bph\.?\s?d\b|\bdoctorate\b|\bdoctoral\b)")),
+    ("phd", re.compile(
+        r"(?i:\bph\.?\s?d\b|\bdoctorate\b|\bdoctoral\b)"
+        r"|\b(?:D\.?\s?Phil|Ed\.?\s?D)\b")),
     ("master", re.compile(
         r"(?i:\bmaster(?:'s|’s|s)?\s+(?:degree|of|in)\b)"
-        r"|\bM\.?\s?(?:Sc|SC|BA|Ed|ED|Eng|ENG|Tech|TECH|Phil|PHIL)\b"
-        r"|(?<![A-Za-z0-9.])M\.B\.A\.?(?![A-Za-z0-9.])|\bMBA\b"
+        r"|\bM\.?\s?(?:Sc|SC|BA|Ed|ED|Eng|ENG|Tech|TECH|Phil|PHIL|Com|COM|CA)\b"
+        r"|\bM\.?\s?Arch\b|\bM(?:\.\s?|\s)ARCH\b"
+        r"|(?<![A-Za-z0-9.])(?:M\.B\.A|M\.F\.A|LL\.M)\.?(?![A-Za-z0-9.])|\bMBA\b"
+        r"|\bM\.?\s?[SA]\.?(?:\s*\(\s*(?i:hons\.?|honours|honors)\s*\)|\s+(?i:hons\.?|honours|honors)\b)"
         r"|(?<![A-Za-z0-9.])M\.\s?(?:S|A)\.?(?![A-Za-z0-9.])"
         r"|\bM[SA]\s+(?i:degree|of|in)\b")),
     ("bachelor", re.compile(
         r"(?i:\bbachelor(?:'s|’s|s)?\b)"
-        r"|\bB\.?\s?(?:Sc|SC|Ed|ED|Eng|ENG|Tech|TECH|BA|Com|COM|CA)\b"
-        r"|(?<![A-Za-z0-9.])(?:B\.B\.A|B\.C\.A|LL\.B)\.?(?![A-Za-z0-9.])|\bLLB\b"
+        r"|\bB\.?\s?(?:Sc|SC|Ed|ED|Eng|ENG|Tech|TECH|BA|Com|COM|CA|Arch|ARCH|FA)\b"
+        r"|(?<![A-Za-z0-9.])(?:B\.B\.A|B\.C\.A|B\.F\.A|LL\.B)\.?(?![A-Za-z0-9.])|\bLLB\b"
+        r"|\bB\.?\s?[AS]\.?(?:\s*\(\s*(?i:hons\.?|honours|honors)\s*\)|\s+(?i:hons\.?|honours|honors)\b)"
         r"|(?<![A-Za-z0-9.])B\.\s?(?:A|S)\.?(?![A-Za-z0-9.])"
         r"|\bB[AS]\s+(?i:degree|of|in)\b")),
     ("associate", re.compile(
@@ -213,15 +589,39 @@ _PATTERNS = [
     ("high_school", re.compile(
         r"(?i:\bhigh\s*school\b|\bbaccalaureate\b|\bsecondary school\b)|\bGED\b")),
 ]
+_EXPLICIT_EDU_ONLY_PATTERNS = [
+    (
+        "master",
+        re.compile(
+            r"\b(?:MA|MS)\s+"
+            r"(?!(?:Word|Excel|Office|PowerPoint|Access|Outlook|Project|Visio|"
+            r"Windows|SQL|Teams|Azure|Dynamics|SharePoint|Exchange|Publisher|"
+            r"OneNote|OneDrive|Edge|Paint|Dos)\b)"
+            r"[A-Z][a-z]{2,}\b"
+        ),
+    ),
+    ("bachelor", re.compile(r"\b(?:BA|BS)\s+[A-Z][a-z]{2,}\b")),
+    ("master", re.compile(r"^\s*master(?:'s|’s|s)?\b(?=\s*(?:$|[|\-,:\t(]|\d{4}))", re.IGNORECASE)),
+    ("bachelor", re.compile(r"^\s*bachelor(?:'s|’s|s)?\b(?=\s*(?:$|[|\-,:\t(]|\d{4}))", re.IGNORECASE)),
+]
 _STANDALONE = {"master": "master", "masters": "master",
             "bachelor": "bachelor", "bachelors": "bachelor", "phd": "phd"}
 _PROGRESS_RE = re.compile(r"\b(?:present|in progress|expected|currently|ongoing)\b", re.IGNORECASE)
 
 
-def _levels_in_line(line: str) -> list[str]:
+def _levels_in_line(
+    line: str,
+    *,
+    explicit_edu_section: bool = False,
+    allow_standalone: bool = True,
+) -> list[str]:
     found = [level for level, rx in _PATTERNS if rx.search(line)]
+    if explicit_edu_section:
+        for level, rx in _EXPLICIT_EDU_ONLY_PATTERNS:
+            if level not in found and rx.search(line):
+                found.append(level)
     standalone = _STANDALONE.get(re.sub(r"[^a-z']", "", line.lower()))
-    if standalone:
+    if standalone and (explicit_edu_section or allow_standalone or standalone == "phd"):
         found.append(standalone)
     return found
 
@@ -230,39 +630,60 @@ def _higher(current: str | None, new: str) -> str:
     return new if current is None or EDUCATION_RANK[new] > EDUCATION_RANK[current] else current
 
 
-def _education_lines(lines: list[str]) -> list[str]:
+def _education_lines_with_flag(lines: list[str]) -> tuple[list[str], bool, bool]:
     section = None
     has_education_heading = False
+    has_non_edu_heading = False
     tagged: list[tuple[str | None, str]] = []
     for line in lines:
-        heading = _norm_heading(line)
-        if heading in _EDU_HEADINGS:
+        cat, inline_content = _split_inline_heading(line)
+        if cat == "edu":
             section = "education"
             has_education_heading = True
-        elif heading in _NON_EDUCATION_HEADINGS:
+            if inline_content is not None:
+                tagged.append((section, inline_content))
+        elif cat in {"exp", "other"}:
             section = "other"
+            has_non_edu_heading = True
+            if inline_content is not None:
+                tagged.append((section, inline_content))
         else:
             tagged.append((section, line))
 
     if has_education_heading:
-        return [line for section, line in tagged if section == "education"]
-    return lines
+        return [line for section, line in tagged if section == "education"], True, has_non_edu_heading
+    return lines, False, has_non_edu_heading
+
+
+def _education_lines(lines: list[str]) -> list[str]:
+    selected, _, _ = _education_lines_with_flag(lines)
+    return selected
 
 
 def education_levels(text: str) -> tuple[str | None, str | None]:
     """Return (highest completed level, highest in-progress level)."""
-    lines = _education_lines(text.splitlines())
+    lines, has_education_heading, has_non_edu_heading = _education_lines_with_flag(text.splitlines())
+    allow_standalone = has_education_heading or not has_non_edu_heading
+    norm_lines = [_normalize_spaced_date_tokens(line) for line in lines]
     completed = in_progress = None
     claimed_progress_lines: set[int] = set()
-    for i, line in enumerate(lines):
-        levels = _levels_in_line(line)
+    for i, line in enumerate(norm_lines):
+        levels = _levels_in_line(
+            line,
+            explicit_edu_section=has_education_heading,
+            allow_standalone=allow_standalone,
+        )
         if not levels:
             continue
         in_prog = False
-        for j in range(i, min(i + 3, len(lines))):
-            if j > i and _levels_in_line(lines[j]):
+        for j in range(i, min(i + 4, len(norm_lines))):
+            if j > i and _levels_in_line(
+                norm_lines[j],
+                explicit_edu_section=has_education_heading,
+                allow_standalone=allow_standalone,
+            ):
                 break  # the next degree starts here; its dates belong to it
-            if _PROGRESS_RE.search(lines[j]):
+            if _PROGRESS_RE.search(norm_lines[j]):
                 in_prog = True
                 claimed_progress_lines.add(j)
                 break
@@ -270,8 +691,12 @@ def education_levels(text: str) -> tuple[str | None, str | None]:
             not in_prog
             and i > 0
             and (i - 1) not in claimed_progress_lines
-            and not _levels_in_line(lines[i - 1])
-            and _PROGRESS_RE.search(lines[i - 1])
+            and not _levels_in_line(
+                norm_lines[i - 1],
+                explicit_edu_section=has_education_heading,
+                allow_standalone=allow_standalone,
+            )
+            and _PROGRESS_RE.search(norm_lines[i - 1])
         ):
             in_prog = True
             claimed_progress_lines.add(i - 1)

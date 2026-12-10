@@ -84,7 +84,7 @@ def test_get_model_uses_local_cache_first_and_reuses_singleton(monkeypatch):
 
     assert first is fake_model
     assert second is fake_model
-    assert calls == [{"name": matcher.MODEL_NAME, "local_files_only": True}]
+    assert calls == [{"name": matcher.MODEL_NAME, "local_files_only": True, "device": "cpu"}]
 
 
 def test_get_model_falls_back_to_remote_when_local_cache_missing(monkeypatch):
@@ -102,9 +102,44 @@ def test_get_model_falls_back_to_remote_when_local_cache_missing(monkeypatch):
 
     assert matcher.get_model() is fake_model
     assert calls == [
-        {"name": matcher.MODEL_NAME, "local_files_only": True},
-        {"name": matcher.MODEL_NAME},
+        {"name": matcher.MODEL_NAME, "local_files_only": True, "device": "cpu"},
+        {"name": matcher.MODEL_NAME, "device": "cpu"},
     ]
+
+
+def test_get_model_passes_configured_embedding_device_and_handles_auto_or_invalid(monkeypatch):
+    calls: list[dict] = []
+    fake_model = FakeSentenceTransformer()
+
+    def fake_st(name, **kwargs):
+        calls.append({"name": name, **kwargs})
+        return fake_model
+
+    monkeypatch.setattr(matcher, "_model", None)
+    monkeypatch.setattr(matcher, "SentenceTransformer", fake_st)
+    monkeypatch.setattr(matcher.settings, "EMBEDDING_DEVICE", "cuda:0")
+    assert matcher.get_model() is fake_model
+    assert calls[-1] == {"name": matcher.MODEL_NAME, "local_files_only": True, "device": "cuda:0"}
+
+    monkeypatch.setattr(matcher, "_model", None)
+    monkeypatch.setattr(matcher.settings, "EMBEDDING_DEVICE", "auto")
+    assert matcher.get_model() is fake_model
+    assert calls[-1] == {"name": matcher.MODEL_NAME, "local_files_only": True}
+
+    monkeypatch.setattr(matcher, "_model", None)
+    monkeypatch.setattr(matcher.settings, "EMBEDDING_DEVICE", "invalid-device")
+    with pytest.raises(matcher.ModelLoadError):
+        matcher.get_model()
+
+
+def test_encode_texts_rejects_non_finite_embeddings(monkeypatch):
+    class NanModel:
+        def encode(self, texts, **_kwargs):
+            return np.full((len(texts), 4), np.nan, dtype=float)
+
+    monkeypatch.setattr(matcher, "_model", NanModel())
+    with pytest.raises(matcher.ModelInferenceError, match="non-finite"):
+        matcher.encode_texts(["hello world"])
 
 
 def test_get_model_cold_start_is_thread_safe_and_loads_once(monkeypatch):
@@ -238,21 +273,68 @@ def test_batch_embedder_matches_single_scoring_with_dated_multi_role_cvs(monkeyp
 
 
 def test_concurrent_inference_produces_consistent_outputs(monkeypatch):
-    fake_model = FakeSentenceTransformer()
+    import threading
+
+    class ReentryGuardedTokenizer(FakeTokenizer):
+        def __init__(self, owner):
+            self._owner = owner
+
+        def encode(self, text, add_special_tokens=False, **kwargs):
+            with self._owner._probe_lock:
+                self._owner._active_calls += 1
+                if self._owner._active_calls > 1:
+                    self._owner.overlap_detected = True
+            try:
+                time.sleep(0.005)
+                return super().encode(text, add_special_tokens=add_special_tokens, **kwargs)
+            finally:
+                with self._owner._probe_lock:
+                    self._owner._active_calls -= 1
+
+    class ReentryGuardedModel(FakeSentenceTransformer):
+        def __init__(self):
+            super().__init__()
+            self._probe_lock = threading.Lock()
+            self._active_calls = 0
+            self.overlap_detected = False
+            self.tokenizer = ReentryGuardedTokenizer(self)
+
+        def encode(self, texts, normalize_embeddings=True, show_progress_bar=False):
+            with self._probe_lock:
+                self._active_calls += 1
+                if self._active_calls > 1:
+                    self.overlap_detected = True
+            try:
+                time.sleep(0.01)
+                return super().encode(
+                    texts,
+                    normalize_embeddings=normalize_embeddings,
+                    show_progress_bar=show_progress_bar,
+                )
+            finally:
+                with self._probe_lock:
+                    self._active_calls -= 1
+
+    fake_model = ReentryGuardedModel()
     monkeypatch.setattr(matcher, "_model", fake_model)
 
     expected = [score_cv(POSTING, text, fields=FIELDS).as_dict() for text in CVS]
     workers = 6
     barrier = Barrier(workers)
 
-    def run_scoring(idx: int):
+    def run_scoring(_idx: int):
         barrier.wait(timeout=10)
         return [score_cv(POSTING, text, fields=FIELDS).as_dict() for text in CVS]
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         all_outputs = list(pool.map(run_scoring, range(workers)))
 
+    assert fake_model.overlap_detected is False
     assert all(output == expected for output in all_outputs)
+    encoded_sample = matcher.encode_texts(["Python backend service"], normalize_embeddings=True)
+    assert encoded_sample.shape == (1, 16)
+    assert np.all(np.isfinite(encoded_sample))
+    assert np.isclose(np.linalg.norm(encoded_sample[0]), 1.0)
 
 
 def test_scoring_endpoint_returns_503_and_creates_no_run_on_model_failure(monkeypatch, tmp_path):
@@ -311,7 +393,6 @@ def test_scoring_fields_recompute_present_tenure_and_409_on_concurrent_delete(mo
     from datetime import date
     from types import SimpleNamespace
     from redis.exceptions import ConnectionError as RedisConnectionError
-    from sqlalchemy.exc import IntegrityError
     from app.services import scoring_runs
 
     resume_obj = SimpleNamespace(

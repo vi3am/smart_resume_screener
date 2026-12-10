@@ -1,13 +1,13 @@
 import json
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, defer
 
 from app.database import get_db
 from app.models.models import Resume, ResumeBatchItem
 from app.schemas.resume import ResumeOut, ResumeSkillsUpdate, ResumeTextOut
-from app.services.parser import parse_resume
+from app.services.parser import parse_resume, reconcile_parse_warnings_after_skill_review
 from app.core.organization_access import (
     JOB_WRITE_ROLES,
     READ_ROLES,
@@ -16,10 +16,18 @@ from app.core.organization_access import (
     require_organization_roles,
 )
 from app.schemas.match import RankedCandidate
-from app.services.matcher import ModelInferenceError, score_resume
-from app.services.resume_retention import delete_resume_data
-from app.services.resume_processing import cancel_queued_resume, remove_upload_files
-from app.services.resume_uploads import MAX_FILE_SIZE, UPLOAD_DIR, submit_resume_batch
+from app.services.matcher import ModelInferenceError, score_resumes_batch
+from app.services.resume_retention import (
+    delete_job_batches,
+    delete_resume_data,
+    delete_resumes_data,
+)
+from app.services.resume_processing import (
+    cancel_queued_resume,
+    cancel_queued_resumes_for_job,
+    remove_upload_files,
+)
+from app.services.resume_uploads import UPLOAD_DIR as UPLOAD_DIR, submit_resume_batch
 
 router = APIRouter(prefix="/jobs/{job_id}/resumes", tags=["resumes"])
 
@@ -52,6 +60,34 @@ def upload_resume(
     if item is None or item.resume is None:
         raise HTTPException(500, "Resume upload could not be recorded")
     return ResumeOut.model_validate(item.resume).model_copy(update={"batch_id": batch.id})
+
+
+@router.delete("/")
+def delete_all_resumes(
+    job_id: int,
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
+):
+    get_job_in_organization(db, job_id, access)
+
+    # Lock ResumeBatchItem rows BEFORE Resume to preserve the global lock order.
+    paths_to_remove = cancel_queued_resumes_for_job(db, job_id)
+    resumes = (
+        db.query(Resume)
+        .filter(Resume.job_id == job_id)
+        .order_by(Resume.id.asc())
+        .with_for_update()
+        .all()
+    )
+    deleted_count = delete_resumes_data(db, resumes)
+    deleted_batches = delete_job_batches(db, job_id)
+    db.commit()
+    remove_upload_files(paths_to_remove)
+    return {
+        "deleted": True,
+        "deleted_count": deleted_count,
+        "deleted_batches": deleted_batches,
+    }
 
 
 @router.delete("/{resume_id}")
@@ -163,7 +199,7 @@ def reparse_resume(
     resume.parsed_data = json.dumps(parsed)
     resume.status = "done"
     resume.failure_reason = None
-    resume.updated_at = datetime.now(timezone.utc)
+    resume.updated_at = func.now()
     db.commit()
     db.refresh(resume)
 
@@ -198,8 +234,11 @@ def update_resume_skills(
 
     parsed["skills"] = payload.skills
     parsed["skills_reviewed"] = True
+    parsed["parse_warnings"] = reconcile_parse_warnings_after_skill_review(
+        parsed, resume.raw_text
+    )
     resume.parsed_data = json.dumps(parsed)
-    resume.updated_at = datetime.now(timezone.utc)
+    resume.updated_at = func.now()
     db.commit()
     db.refresh(resume)
     return ResumeOut.model_validate(resume)
@@ -230,21 +269,26 @@ def rank_resumes(
         Resume.job_id == job_id, Resume.status == "done"
     ).all()
 
-    results = []
-    for resume in resumes:
-        try:
-            score_value = score_resume(job.description, resume.raw_text or "")
-        except ModelInferenceError as exc:
-            raise HTTPException(
-                503,
-                "Scoring service is temporarily unavailable. Try again later.",
-            ) from exc
-        results.append(RankedCandidate(
+    try:
+        scores = score_resumes_batch(
+            job.description,
+            [resume.raw_text or "" for resume in resumes],
+        )
+    except ModelInferenceError as exc:
+        raise HTTPException(
+            503,
+            "Scoring service is temporarily unavailable. Try again later.",
+        ) from exc
+
+    results = [
+        RankedCandidate(
             resume_id=resume.id,
             filename=resume.filename,
             candidate_name=_candidate_name(resume.parsed_data),
             overall_score=score_value,
-        ))
+        )
+        for resume, score_value in zip(resumes, scores, strict=True)
+    ]
 
     results.sort(key=lambda r: r.overall_score, reverse=True)
 

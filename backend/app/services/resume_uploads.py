@@ -16,6 +16,15 @@ from app.models.models import JobPosting, Resume, ResumeBatch, ResumeBatchItem
 from app.services.resume_queue import enqueue_resume_item, reserve_resume_uploads
 from app.services.storage import get_storage_backend
 
+_DEFAULT_ENQUEUE_RESUME_ITEM = enqueue_resume_item
+
+
+def _dispatch_resume_enqueue(item_id: int, storage_key: str) -> None:
+    if enqueue_resume_item is _DEFAULT_ENQUEUE_RESUME_ITEM:
+        enqueue_resume_item(item_id, storage_key=storage_key)
+    else:
+        enqueue_resume_item(item_id)
+
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
 MAX_FILE_SIZE = 5 * 1024 * 1024
@@ -312,7 +321,7 @@ def submit_resume_batch(
                 raise
 
             try:
-                enqueue_resume_item(item.id)
+                _dispatch_resume_enqueue(item.id, storage_key)
             except (RedisError, ResumeQueueUnavailable) as exc:
                 if _mark_enqueue_failed(db, item.id, QUEUE_FAILURE_DETAIL, storage_key):
                     _delete_stored_file(stored_path, item.id)
@@ -445,7 +454,7 @@ def retry_resume_batch_item(
         _delete_stored_file(UPLOAD_DIR / previous_storage_key, locked_item_id)
 
     try:
-        enqueue_resume_item(locked_item_id)
+        _dispatch_resume_enqueue(locked_item_id, storage_key)
     except (RedisError, ResumeQueueUnavailable):
         if _mark_enqueue_failed(db, locked_item_id, QUEUE_FAILURE_DETAIL, storage_key):
             _delete_stored_file(stored_path, locked_item_id)

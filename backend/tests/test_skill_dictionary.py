@@ -266,3 +266,232 @@ def test_it_support_data_and_qa_aliases_normalize_without_prose_false_positives(
     assert extract_skills("Experience\nCleaned shop windows and opened windows every morning.") == []
 
 
+def test_spaced_headings_language_skill_boundary_wrapped_items_and_lorem_filtering():
+    cv_text = (
+        "S K I L L S :\n"
+        "• Mobile & Frontend: Flutter, React Native, Tailwind\n"
+        "CSS, React Js, HTML5\n"
+        "• Backend: Firebase (Auth, Firestore,\n"
+        "Storage), MySQL\n"
+        "• Creative Strategy\n"
+        "Development\n"
+        "Technical Skill\n"
+        "Data Analysis\n"
+        "Soft Skill\n"
+        "Teamwork\n"
+        "Computer Skill\n"
+        "MS Office\n"
+        "Language Skill\n"
+        "Khmer (Native), English\n"
+        "E D U C A T I O N :\n"
+        "Bachelor of IT\n"
+        "Soft skills\n"
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.\n"
+        "Leadership\n"
+    )
+    extracted = extract_skills(cv_text)
+    for expected in (
+        "Flutter",
+        "React Native",
+        "Tailwind CSS",
+        "React",
+        "HTML",
+        "Firebase",
+        "Auth",
+        "Firestore",
+        "Storage",
+        "MySQL",
+        "Creative Strategy Development",
+        "Data Analysis",
+        "Teamwork",
+        "Microsoft Office",
+        "Leadership",
+    ):
+        assert expected in extracted
+    assert canonical_skill("React Js") == "React"
+    for unexpected in ("Khmer", "Bachelor of IT", "Lorem ipsum"):
+        assert unexpected not in extracted
+
+
+def test_canva_bullet_glyphs_and_dual_tab_skill_headings():
+    text = (
+        "Education\n"
+        "Master | Borcelle University\n"
+        "Soft skills\tHard skills\n"
+        "● Brand Strategy\n"
+        "■ Campaign Analytics\n"
+        "▸ SEO Copywriting\n"
+        "\uf0b7 Market Research\n"
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n"
+        "Languages\tReferences\n"
+        "English (Fluent)\n"
+    )
+    extracted = extract_skills(text)
+    for expected in (
+        "Brand Strategy",
+        "Campaign Analytics",
+        "SEO Copywriting",
+        "Market Research",
+    ):
+        assert expected in extracted
+    assert "English" not in extracted
+    assert not any("lorem" in s.lower() for s in extracted)
+
+
+def test_inline_tab_skills_and_interior_and_skills():
+    jonas_text = (
+        "EDUCATION\tBSc Architecture\n"
+        "SKILLS\tArchitectural Design\tBIM Coordination\n"
+        "Revit\tBuilding Regulations\n"
+        "Graphic and Web Design\tImport and Export Documentation\n"
+        "CERTIFICATIONS\tRevit Certified Professional, 2023\n"
+        "Clinical Experience\n"
+        "Nurse | Sep 2025 - Present\n"
+    )
+    extracted = extract_skills(jonas_text)
+    for expected in (
+        "Architectural Design",
+        "BIM Coordination",
+        "Revit",
+        "Building Regulations",
+        "Graphic and Web Design",
+        "Import and Export Documentation",
+    ):
+        assert expected in extracted
+    assert "Revit Certified Professional" not in extracted
+
+
+def test_expanded_infrastructure_and_modern_stack_aliases():
+    text = (
+        "Experience\n"
+        "Built GraphQL and SQLAlchemy services backed by Redis, MongoDB, SQLite, and Apache Kafka. "
+        "Automated Playwright and Selenium checks in GitHub Actions CI/CD pipelines deployed with Terraform "
+        "to Google Cloud Platform and Microsoft Azure on Ubuntu Linux containers. "
+        "Frontend bundled with Vite and TailwindCSS."
+    )
+    extracted = extract_skills(text)
+    for expected in (
+        "GraphQL",
+        "SQLAlchemy",
+        "Redis",
+        "MongoDB",
+        "SQLite",
+        "Kafka",
+        "Playwright",
+        "Selenium",
+        "GitHub Actions",
+        "CI/CD",
+        "Terraform",
+        "GCP",
+        "Azure",
+        "Linux",
+        "Vite",
+        "Tailwind CSS",
+    ):
+        assert expected in extracted
+
+    # Bare GitHub must still NOT match Git or GitHub Actions.
+    assert extract_skills("Experience\nManaged GitHub repositories for team projects.") == []
+
+
+def test_section_boundaries_guest_experience_certifications_training_and_projects_education():
+    text = (
+        "SKILLS\n"
+        "Operations management\n"
+        "Guest experience\n"
+        "Budget control\n"
+        "Revenue management\n"
+        "CERTIFICATIONS AND TRAINING\n"
+        "DipIFR\n"
+        "Xero Certified Advisor\n"
+        "PROJECTS AND EDUCATION\n"
+        "Store expansion DCF\n"
+        "BSc Finance\n"
+    )
+    assert extract_skills(text) == [
+        "Operations management",
+        "Guest experience",
+        "Budget control",
+        "Revenue management",
+    ]
+
+
+def test_wrapped_skill_lines_soft_skill_prose_proficiency_parens_and_oxford_and():
+    text = (
+        "Technical Skills\n"
+        "Programming and Frameworks: Python, FastAPI, REST API design, CRUD\n"
+        "operations\n"
+        "Testing and Debugging: Unit testing, error tracing, test-\n"
+        "driven habits\n"
+        "Data: Python, SQL, HTML, and CustomTool\n"
+        "Spreadsheets: Microsoft Excel (advanced)\n"
+        "Soft Skills\n"
+        "Problem solving: Diagnoses frontend, backend, and deployment issues methodically.\n"
+        "Experimentation: Designs controlled experiments, documents assumptions, and collaborates with product managers and QA specialists.\n"
+        "Languages\n"
+        "French B1\n"
+        "Education\n"
+        "BSc Computer Science\n"
+    )
+    extracted = extract_skills(text)
+    for expected in (
+        "Python",
+        "FastAPI",
+        "REST API design",
+        "CRUD operations",
+        "Automated Testing",
+        "error tracing",
+        "test-driven habits",
+        "SQL",
+        "HTML",
+        "CustomTool",
+        "Excel",
+        "Problem Solving",
+        "Experimentation",
+    ):
+        assert expected in extracted
+    for unexpected in (
+        "advanced",
+        "French B1",
+        "Diagnoses frontend",
+        "backend",
+        "deployment",
+        "Designs controlled experiments",
+        "documents assumptions",
+        "product managers",
+        "QA specialists",
+    ):
+        assert unexpected not in extracted
+
+    # Plain 1-per-line lowercase skill lists must still stay separate
+    assert extract_skills("Skills\npython\ndocker\nredis\n") == ["Python", "Docker", "Redis"]
+
+    # Firebase (Auth, Firestore, Storage) must still keep sub-skills
+    fb = extract_skills("Skills\nFirebase (Auth, Firestore, Storage)\n")
+    for expected in ("Firebase", "Auth", "Firestore", "Storage"):
+        assert expected in fb
+
+
+def test_prose_false_positive_guards_for_illustrator_networking_and_customer_support():
+    false_positives = (
+        "Summary\n"
+        "Designer and illustrator working on books and posters.\n"
+        "Experience\n"
+        "Social media manager | Networking Company, S.L. | 2019 - 2021\n"
+        "Attended networking events and built predictive modeling workflows for customer support teams.\n"
+    )
+    assert extract_skills(false_positives) == []
+
+    genuine = (
+        "Experience\n"
+        "Created vector graphics in Adobe Illustrator.\n"
+        "Configured Computer Networking, Handled Networking, Ticketing, and Customer Support requests.\n"
+    )
+    extracted = extract_skills(genuine)
+    for expected in ("Adobe Illustrator", "Networking", "Ticketing", "Customer Support"):
+        assert expected in extracted
+
+
+
+
+

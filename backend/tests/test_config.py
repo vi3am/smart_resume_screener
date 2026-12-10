@@ -244,3 +244,38 @@ def test_unhandled_exception_handler_returns_safe_500_envelope():
     assert res.headers.get("X-Request-ID") == "req-err-99"
     assert res.headers.get("X-Content-Type-Options") == "nosniff"
     assert res.json() == {"detail": "Internal server error", "request_id": "req-err-99"}
+
+
+def test_embedding_device_defaults_to_cpu_and_validates_allowed_values():
+    default_settings = Settings(
+        _env_file=None,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+    )
+    assert default_settings.EMBEDDING_DEVICE == "cpu"
+
+    for raw, expected in [
+        ("cpu", "cpu"),
+        (" CPU ", "cpu"),
+        ("cuda", "cuda"),
+        ("cuda:0", "cuda:0"),
+        ("CUDA:1", "cuda:1"),
+        ("mps", "mps"),
+        ("auto", "auto"),
+    ]:
+        parsed = Settings(
+            _env_file=None,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            EMBEDDING_DEVICE=raw,
+        )
+        assert parsed.EMBEDDING_DEVICE == expected
+
+    for invalid in ["", "   ", "gpu", "tpu", "cuda:-1", "cuda:abc", "mps:0"]:
+        with pytest.raises(ValidationError, match="EMBEDDING_DEVICE"):
+            Settings(
+                _env_file=None,
+                JWT_SECRET_KEY=VALID_TEST_SECRET,
+                DATABASE_URL="postgresql://localhost/resume_screener_test",
+                EMBEDDING_DEVICE=invalid,
+            )

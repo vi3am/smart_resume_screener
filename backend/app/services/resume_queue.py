@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+import hashlib
 import logging
 import threading
 import time
@@ -67,6 +69,14 @@ def get_resume_queue(connection: Redis | None = None) -> Queue:
     )
 
 
+def get_scoring_queue(connection: Redis | None = None) -> Queue:
+    return Queue(
+        settings.SCORING_QUEUE_NAME,
+        connection=connection or get_redis_connection(),
+        default_timeout=settings.SCORING_JOB_TIMEOUT_SECONDS,
+    )
+
+
 def reserve_resume_uploads(organization_id: int, file_count: int) -> bool:
     """Reserve rolling one-minute upload capacity atomically across API workers."""
     if file_count <= 0:
@@ -105,6 +115,22 @@ def reserve_resume_uploads(organization_id: int, file_count: int) -> bool:
 ACTIVE_RQ_STATUSES = frozenset({"queued", "started", "deferred", "scheduled"})
 WORKER_REGISTRY_KEY = "resume-workers:active"
 LEGACY_SINGLETON_KEY = "resume-worker-singleton"
+SCORING_ACTIVE_TASK_PREFIX = "scoring-active-task:"
+SCORING_ENQUEUE_LOCK_PREFIX = "scoring-enqueue-lock:"
+
+
+def _normalize_rq_status(raw_status) -> str:
+    if isinstance(raw_status, bytes):
+        raw_status = raw_status.decode("utf-8", errors="ignore")
+    return str(getattr(raw_status, "value", raw_status) or "").lower()
+
+
+def resume_item_job_id(item_id: int, storage_key: str | None = None) -> str:
+    """Return an attempt-scoped RQ job ID when storage_key is supplied."""
+    if not storage_key:
+        return f"resume-item-{item_id}"
+    digest = hashlib.sha256(storage_key.encode("utf-8")).hexdigest()[:12]
+    return f"resume-item-{item_id}-{digest}"
 
 
 def register_worker_heartbeat(connection: Redis, worker_id: str, ttl_seconds: float) -> int:
@@ -146,76 +172,175 @@ def get_worker_fleet_status(connection: Redis) -> dict[str, bool | int | None]:
     }
 
 
-def enqueue_scoring_run(job_id: int) -> str:
-    """Enqueue an async hybrid_v2 scoring run on RQ, deduplicating active runs per job."""
+class ScoringWeightsConflictError(Exception):
+    """Raised when an active async scoring run already exists with different weights."""
+
+
+def _normalize_scoring_weights(weights: dict[str, float] | None, defaults: dict[str, float]) -> dict[str, float]:
+    raw = defaults if weights is None else weights
+    return {k: round(float(raw.get(k, defaults[k])), 6) for k in defaults}
+
+
+def enqueue_scoring_run(
+    job_id: int,
+    weights: dict[str, float] | None = None,
+) -> str:
+    """Enqueue an async hybrid_v2 scoring run on RQ with unique per-run task IDs."""
+    from app.services.scoring import DEFAULT_WEIGHTS
     from app.services.scoring_runs import process_scoring_run
 
-    queue = get_resume_queue()
-    rq_job_id = f"scoring-job-{job_id}"
-    existing = queue.fetch_job(rq_job_id)
-    if existing is not None:
-        if existing.get_status() in ACTIVE_RQ_STATUSES:
-            return rq_job_id
-        existing.delete()
-    queue.enqueue(
-        process_scoring_run,
-        job_id,
-        job_id=rq_job_id,
-        job_timeout=settings.SCORING_JOB_TIMEOUT_SECONDS,
-        result_ttl=3600,
-        failure_ttl=3600,
-        meta={"job_id": job_id},
-        description=f"Score resumes for job {job_id}",
+    normalized_weights = _normalize_scoring_weights(weights, DEFAULT_WEIGHTS)
+    queue = get_scoring_queue()
+    conn = getattr(queue, "connection", None)
+    lock_ctx = (
+        conn.lock(f"{SCORING_ENQUEUE_LOCK_PREFIX}{job_id}", timeout=5, blocking_timeout=3)
+        if conn is not None and hasattr(conn, "lock")
+        else nullcontext()
     )
-    return rq_job_id
+    active_key = f"{SCORING_ACTIVE_TASK_PREFIX}{job_id}"
+    with lock_ctx:
+        active_task_id: str | None = None
+        if conn is not None and hasattr(conn, "get"):
+            raw_active = conn.get(active_key)
+            if isinstance(raw_active, bytes):
+                active_task_id = raw_active.decode("utf-8", errors="ignore") or None
+            elif raw_active:
+                active_task_id = str(raw_active)
+
+        if active_task_id:
+            existing = queue.fetch_job(active_task_id)
+            if existing is not None and _normalize_rq_status(existing.get_status()) in ACTIVE_RQ_STATUSES:
+                existing_weights = _normalize_scoring_weights(
+                    (existing.meta or {}).get("weights"),
+                    DEFAULT_WEIGHTS,
+                )
+                if existing_weights != normalized_weights:
+                    raise ScoringWeightsConflictError(
+                        "A scoring run with different weights is already in progress for this job."
+                    )
+                return active_task_id
+
+        rq_job_id = f"scoring-job-{job_id}-{uuid.uuid4().hex[:12]}"
+        queue.enqueue(
+            process_scoring_run,
+            job_id,
+            weights,
+            job_id=rq_job_id,
+            job_timeout=settings.SCORING_JOB_TIMEOUT_SECONDS,
+            result_ttl=3600,
+            failure_ttl=3600,
+            meta={"job_id": job_id, "weights": normalized_weights},
+            description=f"Score resumes for job {job_id}",
+        )
+        if conn is not None and hasattr(conn, "set"):
+            pointer_ttl = max(60, int(settings.SCORING_JOB_TIMEOUT_SECONDS) + 60)
+            conn.set(active_key, rq_job_id, ex=pointer_ttl)
+        return rq_job_id
 
 
 def fetch_scoring_task(task_id: str) -> Job | None:
     """Fetch an enqueued scoring task from RQ by task_id."""
-    return get_resume_queue().fetch_job(task_id)
+    return get_scoring_queue().fetch_job(task_id)
 
 
-def enqueue_resume_item(item_id: int) -> None:
-    queue = get_resume_queue()
-    job_id = f"resume-item-{item_id}"
+def _enqueue_resume_job(queue: Queue, item_id: int, storage_key: str | None = None) -> bool:
+    job_id = resume_item_job_id(item_id, storage_key)
     existing = queue.fetch_job(job_id)
     if existing is not None:
-        if existing.get_status() in ACTIVE_RQ_STATUSES:
-            return
+        if _normalize_rq_status(existing.get_status()) in ACTIVE_RQ_STATUSES:
+            return False
         existing.delete()
-    queue.enqueue(
-        process_resume,
-        item_id,
-        job_id=job_id,
-        job_timeout=settings.RESUME_PROCESSING_TIMEOUT_SECONDS,
-        on_failure=resume_job_failed,
-        description=f"Process resume batch item {item_id}",
-    )
+    enqueue_kwargs: dict = {
+        "job_id": job_id,
+        "job_timeout": settings.RESUME_PROCESSING_TIMEOUT_SECONDS,
+        "on_failure": resume_job_failed,
+        "description": f"Process resume batch item {item_id}",
+    }
+    if storage_key is not None:
+        enqueue_kwargs["expected_storage_key"] = storage_key
+        enqueue_kwargs["meta"] = {"item_id": item_id, "storage_key": storage_key}
+    queue.enqueue(process_resume, item_id, **enqueue_kwargs)
+    return True
+
+
+def enqueue_resume_item(item_id: int, *, storage_key: str | None = None) -> None:
+    queue = get_resume_queue()
+    _enqueue_resume_job(queue, item_id, storage_key=storage_key)
 
 
 def resume_job_failed(job: Job, connection, exc_type, exc_value, traceback) -> None:
     item_id = int(job.args[0])
+    expected_storage_key = (getattr(job, "meta", None) or {}).get("storage_key")
     reason = "Resume processing exceeded its time limit or the worker stopped unexpectedly."
     logger.error(
         "Resume queue job failed for batch_item_id=%s exception=%s",
         item_id,
         getattr(exc_type, "__name__", "unknown"),
     )
-    mark_item_failed(item_id, reason)
+    if expected_storage_key is not None:
+        mark_item_failed(item_id, reason, expected_storage_key=expected_storage_key)
+    else:
+        mark_item_failed(item_id, reason)
 
 
 def resume_job_killed(job: Job, retpid: int, ret_val: int, rusage) -> None:
-    item_id = int(job.args[0])
+    job_id = getattr(job, "id", None)
+    func_name = getattr(job, "func_name", None)
+    if (
+        (job_id is not None and not str(job_id).startswith("resume-item-"))
+        or (func_name is not None and "process_resume" not in str(func_name))
+    ):
+        logger.error(
+            "Non-resume queue workhorse exited unexpectedly job_id=%s func_name=%s pid=%s exit_code=%s",
+            job_id,
+            func_name,
+            retpid,
+            ret_val,
+        )
+        return
+    args = getattr(job, "args", None)
+    if not args:
+        logger.error(
+            "Resume queue workhorse exited without args job_id=%s pid=%s exit_code=%s",
+            job_id,
+            retpid,
+            ret_val,
+        )
+        return
+    item_id = int(args[0])
+    expected_storage_key = (getattr(job, "meta", None) or {}).get("storage_key")
     logger.error(
         "Resume queue workhorse exited unexpectedly for batch_item_id=%s pid=%s exit_code=%s",
         item_id,
         retpid,
         ret_val,
     )
-    mark_item_failed(
-        item_id,
-        "Resume processing was interrupted. Upload the file again.",
-    )
+    reason = "Resume processing was interrupted. Upload the file again."
+    if expected_storage_key is not None:
+        mark_item_failed(item_id, reason, expected_storage_key=expected_storage_key)
+    else:
+        mark_item_failed(item_id, reason)
+
+
+def _unpack_item_row(row) -> tuple[int, str | None]:
+    if isinstance(row, tuple):
+        return int(row[0]), (row[1] if len(row) > 1 else None)
+    if hasattr(row, "id"):
+        return int(row.id), getattr(row, "storage_key", None)
+    return int(row[0]), getattr(row, "storage_key", None)
+
+
+def _is_active_resume_job(
+    item_id: int,
+    storage_key: str | None,
+    active_started_job_ids: set[str],
+) -> bool:
+    if f"resume-item-{item_id}" in active_started_job_ids:
+        return True
+    if storage_key is not None:
+        return resume_item_job_id(item_id, storage_key) in active_started_job_ids
+    prefix = f"resume-item-{item_id}-"
+    return any(job_id.startswith(prefix) for job_id in active_started_job_ids)
 
 
 def enqueue_pending_resume_items(connection: Redis | None = None) -> int:
@@ -224,34 +349,21 @@ def enqueue_pending_resume_items(connection: Redis | None = None) -> int:
 
     db = SessionLocal()
     try:
-        pending_ids = [
-            item_id
-            for (item_id,) in db.query(ResumeBatchItem.id)
+        pending_rows = (
+            db.query(ResumeBatchItem)
             .filter(ResumeBatchItem.status == "queued")
             .order_by(ResumeBatchItem.id)
             .all()
-        ]
+        )
     finally:
         db.close()
 
     queue = get_resume_queue() if connection is None else get_resume_queue(connection)
     enqueued = 0
-    for item_id in pending_ids:
-        job_id = f"resume-item-{item_id}"
-        existing = queue.fetch_job(job_id)
-        if existing is not None and existing.get_status() in ACTIVE_RQ_STATUSES:
-            continue
-        if existing is not None:
-            existing.delete()
-        queue.enqueue(
-            process_resume,
-            item_id,
-            job_id=job_id,
-            job_timeout=settings.RESUME_PROCESSING_TIMEOUT_SECONDS,
-            on_failure=resume_job_failed,
-            description=f"Process resume batch item {item_id}",
-        )
-        enqueued += 1
+    for row in pending_rows:
+        item_id, storage_key = _unpack_item_row(row)
+        if _enqueue_resume_job(queue, item_id, storage_key=storage_key):
+            enqueued += 1
     return enqueued
 
 
@@ -261,17 +373,16 @@ def fail_interrupted_resume_items(connection: Redis | None = None) -> int:
 
     db = SessionLocal()
     try:
-        item_ids = [
-            item_id
-            for (item_id,) in db.query(ResumeBatchItem.id)
+        rows = (
+            db.query(ResumeBatchItem)
             .filter(ResumeBatchItem.status == "processing")
             .order_by(ResumeBatchItem.id)
             .all()
-        ]
+        )
     finally:
         db.close()
 
-    if not item_ids:
+    if not rows:
         return 0
 
     active_started_job_ids: set[str] = set()
@@ -285,17 +396,20 @@ def fail_interrupted_resume_items(connection: Redis | None = None) -> int:
                 active_started_job_ids = set(registry.get_job_ids())
         except Exception:
             logger.warning(
-                "Could not inspect RQ started_job_registry during startup recovery",
+                "Could not inspect RQ started_job_registry during startup recovery; skipping failure sweep",
                 exc_info=True,
             )
+            return 0
 
     failed_count = 0
-    for item_id in item_ids:
-        if f"resume-item-{item_id}" in active_started_job_ids:
+    for row in rows:
+        item_id, storage_key = _unpack_item_row(row)
+        if _is_active_resume_job(item_id, storage_key, active_started_job_ids):
             continue
-        mark_item_failed(
-            item_id,
-            "Resume processing was interrupted. Upload the file again.",
-        )
+        reason = "Resume processing was interrupted. Upload the file again."
+        if storage_key is not None:
+            mark_item_failed(item_id, reason, expected_storage_key=storage_key)
+        else:
+            mark_item_failed(item_id, reason)
         failed_count += 1
     return failed_count

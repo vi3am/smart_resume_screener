@@ -4,15 +4,21 @@ from pathlib import Path
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
+try:
+    from rq.timeouts import BaseTimeoutException
+except ImportError:  # pragma: no cover - defensive fallback if rq is unavailable
+    class BaseTimeoutException(Exception):
+        pass
 
 from app.database import SessionLocal
-from app.models.models import Resume, ResumeBatchItem
+from app.models.models import Resume, ResumeBatch, ResumeBatchItem
 from app.services.scan_check import ScannedPdfError, UnreadableResumeError
 from app.services.storage import get_storage_backend
 
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
 GENERIC_FAILURE = "Resume processing failed. Upload a valid, readable PDF or DOCX file."
+TIMEOUT_FAILURE = "Resume processing exceeded its time limit. Try uploading a simpler or smaller PDF/DOCX."
 
 
 def _stored_path(storage_key: str | None) -> Path | None:
@@ -46,11 +52,16 @@ def remove_upload_files(entries: list[tuple[Path, int]]) -> None:
         _remove_file(path, item_id)
 
 
-def mark_item_failed(item_id: int, reason: str) -> None:
+def mark_item_failed(
+    item_id: int,
+    reason: str,
+    *,
+    expected_storage_key: str | None = None,
+) -> None:
     db = SessionLocal()
     path: Path | None = None
     try:
-        # Serialize failure callbacks and preserve terminal item states.
+        # Serialize failure callbacks and preserve terminal or newer-attempt item states.
         item = (
             db.query(ResumeBatchItem)
             .filter(ResumeBatchItem.id == item_id)
@@ -58,6 +69,9 @@ def mark_item_failed(item_id: int, reason: str) -> None:
             .first()
         )
         if item is None or item.status in {"done", "failed"}:
+            return
+        if expected_storage_key is not None and item.storage_key != expected_storage_key:
+            db.rollback()
             return
         resume = None
         if item.resume_id is not None:
@@ -78,6 +92,23 @@ def mark_item_failed(item_id: int, reason: str) -> None:
         _remove_file(path, item_id)
 
 
+def _fence_batch_items(items: list[ResumeBatchItem]) -> list[tuple[Path, int]]:
+    paths_to_remove: list[tuple[Path, int]] = []
+    for item in items:
+        was_queued = item.status == "queued"
+        path = _stored_path(item.storage_key)
+        item.status = "failed"
+        item.failure_reason = (
+            "Resume was deleted before processing."
+            if was_queued
+            else "Resume was deleted while processing."
+        )
+        item.storage_key = None
+        if was_queued and path is not None:
+            paths_to_remove.append((path, item.id))
+    return paths_to_remove
+
+
 def cancel_queued_resume(db: Session, resume: Resume) -> list[tuple[Path, int]]:
     """Fence queued and in-flight batch items for a resume being deleted.
 
@@ -95,20 +126,21 @@ def cancel_queued_resume(db: Session, resume: Resume) -> list[tuple[Path, int]]:
         .with_for_update()
         .all()
     )
-    paths_to_remove: list[tuple[Path, int]] = []
-    for item in items:
-        was_queued = item.status == "queued"
-        path = _stored_path(item.storage_key)
-        item.status = "failed"
-        item.failure_reason = (
-            "Resume was deleted before processing."
-            if was_queued
-            else "Resume was deleted while processing."
-        )
-        item.storage_key = None
-        if was_queued and path is not None:
-            paths_to_remove.append((path, item.id))
-    return paths_to_remove
+    return _fence_batch_items(items)
+
+
+def cancel_queued_resumes_for_job(db: Session, job_id: int) -> list[tuple[Path, int]]:
+    """Lock all job batch items and fence queued or in-flight ones during bulk deletion."""
+    job_batch_ids = db.query(ResumeBatch.id).filter(ResumeBatch.job_id == job_id)
+    items = (
+        db.query(ResumeBatchItem)
+        .filter(ResumeBatchItem.batch_id.in_(job_batch_ids))
+        .order_by(ResumeBatchItem.id)
+        .with_for_update()
+        .all()
+    )
+    active_items = [item for item in items if item.status in {"queued", "processing"}]
+    return _fence_batch_items(active_items)
 
 
 def _lock_claimed_item(
@@ -140,20 +172,23 @@ def _lock_claimed_item(
     return item, resume
 
 
-def process_resume(item_id: int) -> None:
+def process_resume(item_id: int, expected_storage_key: str | None = None) -> None:
     db = SessionLocal()
     path: Path | None = None
     cleanup_path: Path | None = None
     claimed_storage_key: str | None = None
     try:
-        # Atomically claim one queued item. A duplicate delivery can only
-        # transition the row from queued once, even if two workers race.
+        # Atomically claim one queued item (optionally fenced to a specific attempt).
+        # A duplicate delivery or stale attempt can only claim a matching row once.
+        claim_filters = [
+            ResumeBatchItem.id == item_id,
+            ResumeBatchItem.status == "queued",
+        ]
+        if expected_storage_key is not None:
+            claim_filters.append(ResumeBatchItem.storage_key == expected_storage_key)
         claim = db.execute(
             update(ResumeBatchItem)
-            .where(
-                ResumeBatchItem.id == item_id,
-                ResumeBatchItem.status == "queued",
-            )
+            .where(*claim_filters)
             .values(status="processing")
             .returning(ResumeBatchItem.storage_key)
         ).one_or_none()
@@ -176,11 +211,14 @@ def process_resume(item_id: int) -> None:
             )
             return
 
+        # Commit the processing transition before external storage I/O so
+        # transport/storage exceptions cannot roll the claimed item back to "queued".
+        resume.status = "processing"
+        db.commit()
+
         storage = get_storage_backend(UPLOAD_DIR)
         try:
             with storage.open_local_path(claimed_storage_key) as local_path:
-                resume.status = "processing"
-                db.commit()
                 cleanup_path = path
 
                 from app.services.parser import extract_text, parse_resume
@@ -188,13 +226,17 @@ def process_resume(item_id: int) -> None:
                 raw_text = extract_text(str(local_path)).replace("\x00", "")
                 parsed = parse_resume(raw_text)
         except FileNotFoundError:
-            cleanup_path = path
-            _set_failed(
-                db,
-                item,
-                "Queued resume file is unavailable. Upload the file again.",
-                resume=resume,
-            )
+            db.rollback()
+            db.expire_all()
+            item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
+            if item is not None:
+                cleanup_path = path
+                _set_failed(
+                    db,
+                    item,
+                    "Queued resume file is unavailable. Upload the file again.",
+                    resume=resume,
+                )
             return
 
         # Fence final completion against concurrent deletion, timeout, or retry.
@@ -214,19 +256,31 @@ def process_resume(item_id: int) -> None:
         db.commit()
     except ScannedPdfError as exc:
         db.rollback()
+        db.expire_all()
         item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is not None:
             cleanup_path = path
             _set_failed(db, item, str(exc), resume=resume)
     except UnreadableResumeError as exc:
         db.rollback()
+        db.expire_all()
         item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is not None:
             cleanup_path = path
             _set_failed(db, item, str(exc), resume=resume)
+    except BaseTimeoutException:
+        db.rollback()
+        logger.error("Resume processing timed out for batch_item_id=%s", item_id)
+        db.expire_all()
+        item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
+        if item is not None:
+            cleanup_path = path
+            _set_failed(db, item, TIMEOUT_FAILURE, resume=resume)
+        raise
     except Exception:
         db.rollback()
         logger.exception("Resume processing failed for batch_item_id=%s", item_id)
+        db.expire_all()
         item, resume = _lock_claimed_item(db, item_id, claimed_storage_key)
         if item is not None:
             cleanup_path = path

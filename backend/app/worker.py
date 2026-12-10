@@ -18,6 +18,7 @@ from app.services.resume_queue import (
     fail_interrupted_resume_items,
     get_redis_connection,
     get_resume_queue,
+    get_scoring_queue,
     get_worker_redis_connection,
     register_worker_heartbeat,
     resume_job_killed,
@@ -112,7 +113,7 @@ def _run_default_retention_sweep() -> dict[str, int]:
 
     db = SessionLocal()
     try:
-        return run_retention_sweep(db, UPLOAD_DIR)
+        counts = run_retention_sweep(db, UPLOAD_DIR)
     except Exception:
         db.rollback()
         raise
@@ -123,6 +124,14 @@ def _run_default_retention_sweep() -> dict[str, int]:
                 leader_lock.release()
             except (LockNotOwnedError, RedisError):
                 pass
+
+    try:
+        recovered = enqueue_pending_resume_items()
+        if recovered:
+            logger.info("Periodic pending-item sweep re-enqueued %s queued item(s)", recovered)
+    except Exception:
+        logger.warning("Periodic pending-item sweep failed", exc_info=True)
+    return counts
 
 
 def _periodic_retention_loop(
@@ -148,7 +157,8 @@ def main() -> None:
     configure_logging(json_logs=settings.LOG_JSON)
     connection = get_worker_redis_connection()
     connection.ping()
-    lock_ttl = settings.RESUME_PROCESSING_TIMEOUT_SECONDS + 30
+    lock_ttl = max(90, int(settings.RESUME_PROCESSING_TIMEOUT_SECONDS) + 30)
+    heartbeat_interval = min(30.0, max(5.0, lock_ttl / 3.0))
     worker_id = f"resume-worker-{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     register_worker_heartbeat(connection, worker_id, lock_ttl)
 
@@ -158,6 +168,7 @@ def main() -> None:
         args=(connection, worker_id, stop_heartbeat),
         kwargs={
             "ttl_seconds": lock_ttl,
+            "interval_seconds": heartbeat_interval,
             "on_heartbeat_lost": lambda: os.kill(os.getpid(), signal.SIGTERM),
         },
         daemon=True,
@@ -184,7 +195,7 @@ def main() -> None:
             recovered,
         )
         worker = SpawnWorker(
-            [get_resume_queue(connection)],
+            [get_scoring_queue(connection), get_resume_queue(connection)],
             connection=connection,
             name=worker_id,
             work_horse_killed_handler=resume_job_killed,

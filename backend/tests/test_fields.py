@@ -1,7 +1,12 @@
 import pytest
 from datetime import date
 
-from app.services.fields import education_levels, extract_experience_entries, years_of_experience
+from app.services.fields import (
+    education_levels,
+    extract_experience_entries,
+    has_future_only_experience_dates,
+    years_of_experience,
+)
 
 NOW = date(2026, 10, 18)
 
@@ -259,4 +264,196 @@ def test_career_breaks_and_sabbaticals_are_excluded_without_corrupting_adjacent_
     assert "Career Break" not in entries[0].text
     assert "Junior Support Clerk" in entries[1].text
     assert years_of_experience(text, as_of=NOW) == 3.8
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Education\nBA (Hons) Architecture",
+        "Education\nB.A. (Hons) History",
+        "Education\nBA Hons Design",
+        "Education\nBS (Honors) Physics",
+        "Education\nBArch, Architecture",
+        "Education\nB.Arch. Architecture",
+        "Education\nBFA Graphic Design",
+        "Education\nB.F.A. Fine Arts",
+    ],
+)
+def test_education_recognizes_honours_and_architecture_bachelor_degrees(text):
+    assert education_levels(text) == ("bachelor", None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Education\nMA (Hons) Economics",
+        "Education\nMS (Hons) Mathematics",
+        "Education\nMArch Architecture",
+        "Education\nM.Arch. Urban Design",
+        "Education\nM.F.A. Design",
+        "Education\nLL.M. Corporate Law",
+    ],
+)
+def test_education_recognizes_honours_and_specialized_master_degrees(text):
+    assert education_levels(text) == ("master", None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Education\nDPhil Computer Science",
+        "Education\nD.Phil. Physics",
+        "Education\nEdD Educational Leadership",
+        "Education\nEd.D. Higher Education",
+    ],
+)
+def test_education_recognizes_dphil_and_edd_doctorates(text):
+    assert education_levels(text) == ("phd", None)
+
+
+def test_march_mfa_llm_and_projects_heading_do_not_trigger_false_education():
+    assert education_levels(
+        "Experience\nMARCH 2023 - Present\nBuilt MFA authentication and LLM agents."
+    ) == (None, None)
+    assert education_levels(
+        "Education\n"
+        "BA (Hons) Architecture\n"
+        "University of Manchester | 2014 – 2018\n"
+        "PROJECTS AND ACHIEVEMENTS\n"
+        "Ongoing community hub (Present)"
+    ) == ("bachelor", None)
+
+
+def test_same_year_hyphenated_spaced_and_stacked_experience_dates():
+    assert yrs("Work Experience\nIntern\nJul – Nov 2025\nBuilt APIs") == 0.3
+    assert yrs("Work Experience\nIntern\nJan – Jun 2022\nWorked on UI") == 0.4
+    assert yrs("Work Experience\nCoordinator\nApr - Dec 2021\nRan operations") == 0.7
+
+    stacked_text = (
+        "E X P E R I E N C E :\n"
+        "J u l y - 2 0 2 5 English Trainer\n"
+        "- Australian Center For Education\n"
+        "Pr e s e n t - Facilitated English workshops.\n"
+        "J a n 2 0 2 4\n"
+        "-\n"
+        "J u l y 2 0 2 4 Teacher Assistant\n"
+        "E D U C A T I O N :\n"
+        "Bachelor Degree of English (B.Ed)\n"
+        "Institute of Foreign Languages\n"
+        "Royal University of Phnom Penh\n"
+        "2 0 2 3 - Pr e s e n t\n"
+        "L A N G U A G E :\n"
+        "English, Khmer\n"
+    )
+    entries = extract_experience_entries(stacked_text, as_of=NOW)
+    assert len(entries) == 2
+    assert "English Trainer" in entries[0].text
+    assert years_of_experience(stacked_text, as_of=NOW) == 1.8
+    assert education_levels(stacked_text) == (None, "bachelor")
+    assert has_future_only_experience_dates("Experience\n2040 - 2043", as_of=NOW) is True
+    assert has_future_only_experience_dates(stacked_text, as_of=NOW) is False
+
+
+def test_bare_ba_and_bs_with_field_work_inside_explicit_education_only():
+    assert education_levels("Education\nBachelor of Marketing\nBA Sales and Commerce") == (
+        "bachelor",
+        None,
+    )
+    assert education_levels("Education\nBA Sales and Commerce") == ("bachelor", None)
+    assert education_levels("Education\nBS Computer Science") == ("bachelor", None)
+    assert education_levels("Experience\nLed BA Sales and BS Strategy initiatives.") == (
+        None,
+        None,
+    )
+
+
+def test_greta_style_dual_tab_skill_heading_and_explicit_master_bachelor():
+    text = (
+        "Education\n"
+        "Master | BORCELLE UNIVERSITY\n"
+        "2013 - 2016\n"
+        "Bachelor | BORCELLE UNIVERSITY\n"
+        "2010 - 2013\n"
+        "Soft skills\tHard skills\n"
+        "Bachelor of Laws (In Progress)\n"
+        "Work experience\n"
+        "Marketing Manager | 2020 - 2021\n"
+    )
+    assert education_levels(text) == ("master", None)
+    assert yrs(text) == 1.0
+    assert education_levels("Experience\nMaster | 2018 - 2020") == (None, None)
+
+
+def test_domain_prefixed_experience_headings_wrapped_present_and_combined_edu_headings():
+    assert yrs(
+        "Clinical Experience\n"
+        "Registered Nurse | St Colman | Sep 2025 - Present\n"
+        "Education\n"
+        "BSc (Hons) Nursing\n"
+    ) == 1.1
+    assert yrs(
+        "Teaching Experience\n"
+        "Teaching Intern | Riverside | Sep 2025 - Jun 2026\n"
+        "Volunteer Tutor | Mekong | Jan 2025 - Jun 2025\n"
+    ) == 1.2
+    assert yrs(
+        "OPERATIONAL EXPERIENCE\n"
+        "Supply Chain Officer\n"
+        "Gulfstone Building Materials LLC | Dubai | Jan 2025 –\n"
+        "Present\n"
+        "- Process 200+ purchase orders.\n"
+        "Procurement Assistant | Mar 2024 - Dec 2024\n"
+    ) == 2.5
+    # Non-work or prose 'experience' headings must stay excluded
+    assert yrs("Volunteer Experience\nMentor | Jan 2020 - Jan 2022") == 0.0
+    assert yrs("Summary\n5 years of experience\n2020 - 2024") == 0.0
+    assert education_levels(
+        "EXPERIENCE\tSenior Architect | Mar 2024 - Present\n"
+        "EDUCATION AND CERTIFICATIONS\n"
+        "BEng Civil Engineering\n"
+        "AutoCAD Certified User, 2025\n"
+        "Projects and Placements\n"
+        "Ongoing ward audit (Present)\n"
+    ) == ("bachelor", None)
+    assert yrs("EXPERIENCE\tSenior Architect | Jan 2024 - Present") == 2.8
+
+
+def test_wrapped_end_year_ranges_ma_ms_mcom_and_guest_experience_heading_guard():
+    assert yrs(
+        "Work Experience\n"
+        "Backend Development Intern | Bluehaven Digital | May 2025–Aug\n"
+        "2025\n"
+        "- Built FastAPI endpoints.\n"
+    ) == 0.2
+    assert yrs(
+        "Work Experience\n"
+        "PHP Developer | Harborline | October 2019 – March\n"
+        "2022\n"
+        "Junior Frontend Developer | Cedarline | July 2023–February\n"
+        "2024\n"
+    ) == 3.0
+
+    assert education_levels("EDUCATION\nMA Human Resource Management\nAshford University, 2013") == (
+        "master",
+        None,
+    )
+    assert education_levels("EDUCATION\nMS Computer Science\nState University, 2020") == (
+        "master",
+        None,
+    )
+    assert education_levels("EDUCATION\nMCom Finance\nCity University, 2019") == ("master", None)
+    assert education_levels("EDUCATION\nMS Word certificate, 2023") == (None, None)
+
+    assert education_levels("PROJECTS AND EDUCATION\nBSc Finance, 2022") == ("bachelor", None)
+    assert yrs(
+        "EXPERIENCE\n"
+        "Operations Manager | 2020 - 2022\n"
+        "SKILLS\n"
+        "Guest experience\n"
+        "Customer experience\n"
+        "2010 - 2015\n"
+    ) == 2.0
+
+
+
 

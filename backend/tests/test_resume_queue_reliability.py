@@ -6,8 +6,8 @@ from redis.exceptions import LockNotOwnedError
 
 from app import worker
 from app.config import settings
-from app.services import resume_queue
-from app.services.resume_processing import process_resume
+from app.services import resume_processing, resume_queue
+from app.services.resume_processing import TIMEOUT_FAILURE, mark_item_failed, process_resume
 
 
 class FakeSession:
@@ -132,6 +132,26 @@ def test_failure_callbacks_mark_only_batch_item_id(monkeypatch):
 
     assert [item_id for item_id, _ in calls] == [42, 42]
     assert all("resume text" not in reason.lower() for _, reason in calls)
+
+
+def test_killed_callback_ignores_non_resume_jobs(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        resume_queue,
+        "mark_item_failed",
+        lambda item_id, reason: calls.append((item_id, reason)),
+    )
+    scoring_job = SimpleNamespace(
+        id="scoring-job-42",
+        func_name="app.services.scoring_runs.process_scoring_run",
+        args=(42,),
+    )
+    resume_queue.resume_job_killed(scoring_job, 999, 1, None)
+    assert calls == []
+
+    # Minimal SimpleNamespace without id/func_name remains compatible
+    resume_queue.resume_job_killed(SimpleNamespace(args=(42,)), 999, 1, None)
+    assert [item_id for item_id, _ in calls] == [42]
 
 
 def test_redis_connection_reuses_shared_pool_and_resets_on_url_change(monkeypatch):
@@ -356,3 +376,308 @@ def test_default_retention_sweep_skips_when_sibling_holds_leader_lock(monkeypatc
     counts = worker._run_default_retention_sweep()
     assert counts == {"resumes": 0, "batches": 0, "refresh_tokens": 0, "otp_challenges": 0, "files": 0}
 
+
+def test_interrupted_recovery_returns_zero_when_started_registry_errors(monkeypatch):
+    session = FakeSession([61, 62])
+    failures = []
+
+    class BrokenStartedRegistry:
+        def cleanup(self):
+            raise RedisConnectionError("redis temporarily unreachable")
+
+        def get_job_ids(self):
+            return []
+
+    fake_queue = SimpleNamespace(started_job_registry=BrokenStartedRegistry())
+    monkeypatch.setattr("app.database.SessionLocal", lambda: session)
+    monkeypatch.setattr(resume_queue, "get_resume_queue", lambda _conn=None: fake_queue)
+    monkeypatch.setattr(
+        resume_queue,
+        "mark_item_failed",
+        lambda item_id, reason: failures.append((item_id, reason)),
+    )
+
+    interrupted = resume_queue.fail_interrupted_resume_items(connection=object())
+    assert interrupted == 0
+    assert failures == []
+
+
+def test_worker_prioritizes_scoring_queue_and_clamps_heartbeat_interval(monkeypatch):
+    captured = {}
+
+    class FakeHeartbeatThread:
+        def __init__(self, target=None, args=(), kwargs=None, daemon=None):
+            captured["heartbeat_kwargs"] = dict(kwargs or {})
+
+        def start(self):
+            pass
+
+        def join(self, timeout=None):
+            pass
+
+    class FakeSpawnWorker:
+        def __init__(self, queues, connection=None, name=None, work_horse_killed_handler=None):
+            captured["queues"] = queues
+            captured["name"] = name
+
+        def work(self, with_scheduler=False):
+            captured["with_scheduler"] = with_scheduler
+
+    fake_conn = SimpleNamespace(ping=lambda: True)
+    monkeypatch.setattr(worker, "get_worker_redis_connection", lambda: fake_conn)
+    monkeypatch.setattr(worker, "register_worker_heartbeat", lambda *_a, **_kw: 1)
+    monkeypatch.setattr(worker, "unregister_worker_heartbeat", lambda *_a, **_kw: None)
+    monkeypatch.setattr(worker, "fail_interrupted_resume_items", lambda **_kw: 0)
+    monkeypatch.setattr(worker, "enqueue_pending_resume_items", lambda **_kw: 0)
+    monkeypatch.setattr(worker, "get_scoring_queue", lambda _conn=None: "scoring-q")
+    monkeypatch.setattr(worker, "get_resume_queue", lambda _conn=None: "resume-q")
+    monkeypatch.setattr(worker, "SpawnWorker", FakeSpawnWorker)
+    monkeypatch.setattr(worker.threading, "Thread", FakeHeartbeatThread)
+    monkeypatch.setattr(settings, "RESUME_PROCESSING_TIMEOUT_SECONDS", 10)
+    monkeypatch.setattr(settings, "RETENTION_SWEEP_INTERVAL_SECONDS", 0)
+
+    worker.main()
+
+    assert captured["queues"] == ["scoring-q", "resume-q"]
+    assert captured["heartbeat_kwargs"]["ttl_seconds"] == 90
+    assert captured["heartbeat_kwargs"]["interval_seconds"] == 30.0
+    assert captured["with_scheduler"] is False
+
+
+def test_process_resume_timeout_persists_timeout_reason_and_reraises(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    import pytest
+    from rq.timeouts import JobTimeoutException
+
+    storage_key = "10_aaaa1111bbbb2222cccc3333dddd4444.pdf"
+    fake_file = tmp_path / storage_key
+    fake_file.write_bytes(b"%PDF-1.4\n")
+
+    item = SimpleNamespace(
+        id=81,
+        resume_id=181,
+        status="queued",
+        storage_key=storage_key,
+        failure_reason=None,
+    )
+    resume = SimpleNamespace(
+        id=181,
+        status="queued",
+        failure_reason=None,
+        raw_text=None,
+        parsed_data=None,
+    )
+
+    class StubQuery:
+        def __init__(self, target):
+            self.target = target
+
+        def filter(self, *_args):
+            return self
+
+        def with_for_update(self):
+            return self
+
+        def first(self):
+            return item if self.target == "item" else resume
+
+    class StubSession:
+        def __init__(self):
+            self.expired = 0
+            self.rollbacks = 0
+            self.commits = 0
+            self.closed = False
+
+        def execute(self, _stmt):
+            item.status = "processing"
+            return SimpleNamespace(one_or_none=lambda: SimpleNamespace(storage_key=storage_key))
+
+        def query(self, model):
+            from app.models.models import Resume, ResumeBatchItem
+
+            if model is ResumeBatchItem:
+                return StubQuery("item")
+            if model is Resume:
+                return StubQuery("resume")
+            raise AssertionError(model)
+
+        def expire_all(self):
+            self.expired += 1
+
+        def rollback(self):
+            self.rollbacks += 1
+
+        def commit(self):
+            self.commits += 1
+
+        def close(self):
+            self.closed = True
+
+    session = StubSession()
+    deleted_paths = []
+
+    class StubStorage:
+        @contextmanager
+        def open_local_path(self, key):
+            assert key == storage_key
+            yield fake_file
+
+        def delete(self, p):
+            deleted_paths.append(p)
+
+    monkeypatch.setattr(resume_processing, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(resume_processing, "SessionLocal", lambda: session)
+    monkeypatch.setattr(resume_processing, "get_storage_backend", lambda _d: StubStorage())
+    monkeypatch.setattr(
+        "app.services.parser.extract_text",
+        lambda _p: (_ for _ in ()).throw(JobTimeoutException("Task exceeded maximum timeout value (120s)")),
+    )
+
+    with pytest.raises(JobTimeoutException):
+        process_resume(81, expected_storage_key=storage_key)
+
+    assert item.status == "failed"
+    assert item.failure_reason == TIMEOUT_FAILURE
+    assert item.storage_key is None
+    assert resume.status == "failed"
+    assert resume.failure_reason == TIMEOUT_FAILURE
+    assert session.expired >= 1
+    assert session.closed is True
+    assert deleted_paths == [tmp_path / storage_key]
+
+
+def test_retry_attempt_ids_and_stale_callback_fencing(monkeypatch):
+    # 1. Retry while Attempt 1 is still in RQ "started" uses a distinct attempt-scoped ID
+    k1 = "91_11111111111111111111111111111111.pdf"
+    k2 = "91_22222222222222222222222222222222.pdf"
+    job1_id = resume_queue.resume_item_job_id(91, k1)
+    job2_id = resume_queue.resume_item_job_id(91, k2)
+    assert job1_id != job2_id
+
+    queue = FakeQueue({job1_id: FakeQueueJob("started")})
+    monkeypatch.setattr(resume_queue, "get_resume_queue", lambda _conn=None: queue)
+    resume_queue.enqueue_resume_item(91, storage_key=k2)
+
+    assert len(queue.enqueued) == 1
+    fn, args, kwargs = queue.enqueued[0]
+    assert fn is process_resume
+    assert args == (91,)
+    assert kwargs["job_id"] == job2_id
+    assert kwargs["expected_storage_key"] == k2
+    assert kwargs["meta"] == {"item_id": 91, "storage_key": k2}
+
+    # 2. Delayed Attempt 1 failure callback must NOT clobber queued Attempt 2
+    item = SimpleNamespace(id=91, resume_id=191, status="queued", storage_key=k2, failure_reason=None)
+    resume = SimpleNamespace(id=191, status="queued", failure_reason=None)
+
+    class StubQuery:
+        def filter(self, *_args):
+            return self
+
+        def with_for_update(self):
+            return self
+
+        def first(self):
+            return item
+
+    class StubSession:
+        def __init__(self):
+            self.rolled_back = False
+            self.committed = False
+            self.closed = False
+
+        def query(self, _model):
+            return StubQuery()
+
+        def rollback(self):
+            self.rolled_back = True
+
+        def commit(self):
+            self.committed = True
+
+        def close(self):
+            self.closed = True
+
+    sess = StubSession()
+    removed = []
+    monkeypatch.setattr(resume_processing, "SessionLocal", lambda: sess)
+    monkeypatch.setattr(resume_processing, "_remove_file", lambda p, _id: removed.append(p))
+
+    mark_item_failed(91, "Timeout on attempt 1", expected_storage_key=k1)
+    assert item.status == "queued"
+    assert item.storage_key == k2
+    assert resume.status == "queued"
+    assert sess.rolled_back is True
+    assert sess.committed is False
+    assert removed == [] or removed == [None]
+
+    # 3. fail_interrupted_resume_items preserves sibling worker running attempt-scoped job ID
+    k_active = "71_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf"
+    k_dead = "72_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf"
+
+    class TupleSession(FakeSession):
+        def query(self, *_cols):
+            return SimpleNamespace(
+                filter=lambda *_a: SimpleNamespace(
+                    order_by=lambda *_b: SimpleNamespace(all=lambda: list(self.ids))
+                )
+            )
+
+    rows_session = TupleSession([(71, k_active), (72, k_dead)])
+    failures = []
+
+    class FakeStartedRegistry:
+        def cleanup(self):
+            pass
+
+        def get_job_ids(self):
+            return [resume_queue.resume_item_job_id(71, k_active)]
+
+    monkeypatch.setattr("app.database.SessionLocal", lambda: rows_session)
+    monkeypatch.setattr(
+        resume_queue,
+        "get_resume_queue",
+        lambda _conn=None: SimpleNamespace(started_job_registry=FakeStartedRegistry()),
+    )
+    monkeypatch.setattr(
+        resume_queue,
+        "mark_item_failed",
+        lambda item_id, reason, **kw: failures.append((item_id, reason, kw)),
+    )
+    marked = resume_queue.fail_interrupted_resume_items(connection=object())
+    assert marked == 1
+    assert failures == [
+        (
+            72,
+            "Resume processing was interrupted. Upload the file again.",
+            {"expected_storage_key": k_dead},
+        )
+    ]
+
+    # 4. _run_default_retention_sweep also calls enqueue_pending_resume_items best-effort
+    sweeps = []
+    monkeypatch.setattr(
+        worker,
+        "get_redis_connection",
+        lambda: SimpleNamespace(lock=lambda *_a, **_kw: SimpleNamespace(acquire=lambda blocking=False: False)),
+    )
+    # Contended lock exits before sweep; verify non-contended path calls pending recovery
+    monkeypatch.setattr(
+        worker,
+        "get_redis_connection",
+        lambda: SimpleNamespace(
+            lock=lambda *_a, **_kw: SimpleNamespace(
+                acquire=lambda blocking=False: True,
+                release=lambda: None,
+            )
+        ),
+    )
+    monkeypatch.setattr(worker, "SessionLocal", lambda: StubSession())
+    monkeypatch.setattr(
+        worker,
+        "run_retention_sweep",
+        lambda _db, _dir: {"resumes": 0, "batches": 0, "refresh_tokens": 0, "otp_challenges": 0, "files": 0},
+    )
+    monkeypatch.setattr(worker, "enqueue_pending_resume_items", lambda: sweeps.append("recovered") or 1)
+    worker._run_default_retention_sweep()
+    assert sweeps == ["recovered"]
