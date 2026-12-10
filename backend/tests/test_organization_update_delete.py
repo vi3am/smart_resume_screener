@@ -5,7 +5,7 @@ import uuid
 
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect
 
 from app.config import settings
 from app.core.security import hash_password
@@ -29,7 +29,6 @@ from app.ops_admin import auth as ops_auth
 from app.services.resume_uploads import UPLOAD_DIR
 from main import app
 from tests.org_helpers import (
-    DEFAULT_TEST_PASSWORD,
     add_member,
     create_platform_admin,
     isolated_migration_schema,

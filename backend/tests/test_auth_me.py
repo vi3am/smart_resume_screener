@@ -1,5 +1,3 @@
-import uuid
-
 from fastapi.testclient import TestClient
 
 from app.core.security import create_access_token, hash_password
@@ -81,6 +79,7 @@ def test_auth_me_returns_authenticated_profile_and_single_organization():
                 "id": expected_org_id,
                 "name": expected_org_name,
                 "role": "owner",
+                "status": "active",
             }
         ],
     }
@@ -169,9 +168,9 @@ def test_auth_me_returns_multiple_organizations_with_distinct_roles():
 
     orgs_by_id = {org["id"]: org for org in body["organizations"]}
     assert len(body["organizations"]) == 4
-    assert orgs_by_id[org_a_id] == {"id": org_a_id, "name": "ABC Technology", "role": "recruiter"}
-    assert orgs_by_id[org_b_id] == {"id": org_b_id, "name": "XYZ Company", "role": "viewer"}
-    assert orgs_by_id[org_c_id] == {"id": org_c_id, "name": "Admin Corp", "role": "admin"}
+    assert orgs_by_id[org_a_id] == {"id": org_a_id, "name": "ABC Technology", "role": "recruiter", "status": "active"}
+    assert orgs_by_id[org_b_id] == {"id": org_b_id, "name": "XYZ Company", "role": "viewer", "status": "active"}
+    assert orgs_by_id[org_c_id] == {"id": org_c_id, "name": "Admin Corp", "role": "admin", "status": "active"}
 
     roles = {org["role"] for org in body["organizations"]}
     assert roles == {"owner", "admin", "recruiter", "viewer"}

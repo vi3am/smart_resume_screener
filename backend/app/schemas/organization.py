@@ -40,6 +40,7 @@ class OrganizationOut(BaseModel):
     id: int
     name: str
     role: OrganizationRole
+    status: OrganizationStatus = "active"
     created_at: datetime
 
 
@@ -131,6 +132,7 @@ class InviteOut(BaseModel):
     role: InviteRole
     token: str
     expires_at: datetime
+    email_sent: bool = False
 
 
 class PendingInviteOut(BaseModel):

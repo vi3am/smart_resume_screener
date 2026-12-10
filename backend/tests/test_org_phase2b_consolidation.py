@@ -17,7 +17,7 @@ from threading import Event
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import event, func
+from sqlalchemy import event
 
 from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal, engine

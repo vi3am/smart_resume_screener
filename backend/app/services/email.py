@@ -45,35 +45,14 @@ _PURPOSE_COPY = {
 }
 
 
-def send_otp_email(to_email: str, code: str, purpose: str, expires_minutes: int) -> None:
-    """Deliver a 6-digit OTP verification code using the configured email provider."""
-    subject, intro = _PURPOSE_COPY.get(
-        purpose,
-        (
-            "Your Smart Resume Screener verification code",
-            "Use this verification code to continue:",
-        ),
-    )
-    body = (
-        f"{intro}\n\n"
-        f"{code}\n\n"
-        f"This code expires in {expires_minutes} minute(s). "
-        "If you did not request this code, you can safely ignore this email."
-    )
-
+def _deliver_email(*, to_email: str, subject: str, body: str, dev_log_line: str) -> None:
     provider = (settings.EMAIL_PROVIDER or "console").strip().lower()
     if provider == "console":
         if settings.allow_console_otp:
-            logger.warning(
-                "[DEV EMAIL OTP] to=%s purpose=%s code=%s expires_min=%s",
-                to_email,
-                purpose,
-                code,
-                expires_minutes,
-            )
+            logger.warning(dev_log_line)
             return
         raise RuntimeError(
-            "EMAIL_PROVIDER='console' cannot deliver OTP emails when DEBUG=False "
+            "EMAIL_PROVIDER='console' cannot deliver emails when DEBUG=False "
             "unless ALLOW_CONSOLE_OTP=True; configure 'smtp' or 'resend'"
         )
 
@@ -114,3 +93,69 @@ def send_otp_email(to_email: str, code: str, purpose: str, expires_minutes: int)
         return
 
     raise RuntimeError(f"Unsupported EMAIL_PROVIDER: {provider}")
+
+
+def send_otp_email(to_email: str, code: str, purpose: str, expires_minutes: int) -> None:
+    """Deliver a 6-digit OTP verification code using the configured email provider."""
+    subject, intro = _PURPOSE_COPY.get(
+        purpose,
+        (
+            "Your Smart Resume Screener verification code",
+            "Use this verification code to continue:",
+        ),
+    )
+    body = (
+        f"{intro}\n\n"
+        f"{code}\n\n"
+        f"This code expires in {expires_minutes} minute(s). "
+        "If you did not request this code, you can safely ignore this email."
+    )
+    _deliver_email(
+        to_email=to_email,
+        subject=subject,
+        body=body,
+        dev_log_line=(
+            f"[DEV EMAIL OTP] to={to_email} purpose={purpose} "
+            f"code={code} expires_min={expires_minutes}"
+        ),
+    )
+
+
+def send_invitation_email(
+    *,
+    to_email: str,
+    organization_name: str,
+    role: str,
+    invite_url: str,
+    inviter_name: str | None = None,
+    expires_days: int = 7,
+) -> bool:
+    """Best-effort organization invitation email delivery; returns True if sent."""
+    inviter_label = inviter_name.strip() if isinstance(inviter_name, str) and inviter_name.strip() else "A teammate"
+    subject = f"You're invited to join {organization_name} on Smart Resume Screener"
+    body = (
+        f"{inviter_label} invited you to join {organization_name} as a {role}.\n\n"
+        f"Accept your invitation using the link below:\n"
+        f"{invite_url}\n\n"
+        f"This invitation expires in {expires_days} day(s). "
+        "If you did not expect this invitation, you can safely ignore this email."
+    )
+    try:
+        _deliver_email(
+            to_email=to_email,
+            subject=subject,
+            body=body,
+            dev_log_line=(
+                f"[DEV EMAIL INVITE] to={to_email} org={organization_name} "
+                f"role={role} url={invite_url}"
+            ),
+        )
+        return True
+    except Exception as exc:
+        logger.warning(
+            "Invitation email delivery failed for to=%s org=%s error=%s",
+            to_email,
+            organization_name,
+            type(exc).__name__,
+        )
+        return False

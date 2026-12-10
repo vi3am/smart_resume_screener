@@ -13,17 +13,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
-from pathlib import Path
 from threading import Barrier, Event
 import uuid
 
 from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event, func, inspect, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import event, func, inspect, text
 
-from app.config import settings
 from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal, engine
 from app.models.models import (
@@ -666,12 +662,12 @@ def test_aud02_concurrent_accept_vs_revoke_and_admin_revoke_remain_atomic():
 
         reached, release = Event(), Event()
 
-        def do_det_accept() -> int:
+        def do_det_accept(raw_token=raw_det_token, token_jwt=det_jwt) -> int:
             with TestClient(app) as local_client:
                 return local_client.post(
                     "/organizations/invitations/accept",
-                    json={"token": raw_det_token},
-                    headers={"Authorization": f"Bearer {det_jwt}"},
+                    json={"token": raw_token},
+                    headers={"Authorization": f"Bearer {token_jwt}"},
                 ).status_code
 
         with pause_once_after_unlocked_query("FROM organization_invitations", reached, release):
@@ -722,25 +718,29 @@ def test_aud02_concurrent_accept_vs_revoke_and_admin_revoke_remain_atomic():
         bar_uid, bar_jwt = register_account(email_bar)
         barrier = Barrier(2)
 
-        def run_accept() -> int:
+        def run_accept(sync_barrier=barrier, raw_token=raw_bar_token, token_jwt=bar_jwt) -> int:
             with TestClient(app) as local_client:
-                barrier.wait(timeout=10)
+                sync_barrier.wait(timeout=10)
                 return local_client.post(
                     "/organizations/invitations/accept",
-                    json={"token": raw_bar_token},
-                    headers={"Authorization": f"Bearer {bar_jwt}"},
+                    json={"token": raw_token},
+                    headers={"Authorization": f"Bearer {token_jwt}"},
                 ).status_code
 
-        def run_revoke() -> int:
+        def run_revoke(
+            sync_barrier=barrier,
+            use_admin=use_admin_endpoint,
+            invitation_id=inv_bar_id,
+        ) -> int:
             with TestClient(app) as local_client:
-                barrier.wait(timeout=10)
-                if use_admin_endpoint:
+                sync_barrier.wait(timeout=10)
+                if use_admin:
                     return local_client.delete(
-                        f"/organizations/{org_id}/admin/invitations/{inv_bar_id}",
+                        f"/organizations/{org_id}/admin/invitations/{invitation_id}",
                         headers=pa_headers,
                     ).status_code
                 return local_client.delete(
-                    f"/organizations/{org_id}/invitations/{inv_bar_id}",
+                    f"/organizations/{org_id}/invitations/{invitation_id}",
                     headers=owner_headers,
                 ).status_code
 

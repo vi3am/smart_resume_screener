@@ -1,18 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Barrier
 import uuid
 
 from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import event, func, inspect
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
-from app.config import settings
-from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal, engine
 from app.models.models import Organization, OrganizationMembership, User
 from main import app

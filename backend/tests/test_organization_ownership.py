@@ -1,26 +1,20 @@
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Barrier
-import uuid
 
 from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import func, inspect
-from sqlalchemy.engine import make_url
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
-from app.config import settings
 from app.core.security import create_access_token, hash_password
-from app.database import SessionLocal, engine
+from app.database import SessionLocal
 from app.models.models import Organization, OrganizationMembership, User
 from main import app
 from tests.org_helpers import (
     DEFAULT_TEST_PASSWORD,
     add_member,
     owner_ids_in_org,
-    provision_owner_organization,
     register_account,
     register_org_owner,
     unique_email,
@@ -100,7 +94,7 @@ def test_owner_transfers_ownership_to_admin_and_recruiter_atomically():
 
     # New owner (former recruiter) can access organization endpoints and /auth/me reflects owner
     me = client.get("/auth/me", headers={"Authorization": recruiter_headers["Authorization"]}).json()
-    assert {"id": org_id, "name": "Transfer Org", "role": "owner"} in me["organizations"]
+    assert {"id": org_id, "name": "Transfer Org", "role": "owner", "status": "active"} in me["organizations"]
 
     # Former original owner (now admin) can leave cleanly
     leave_resp = client.delete(f"/organizations/{org_id}/leave", headers=owner_headers)
@@ -248,7 +242,7 @@ def test_non_owner_departure_owner_protection_and_cross_org_isolation():
     # Recruiter's membership in other_org_id was completely unaffected
     recruiter_me = client.get("/auth/me", headers={"Authorization": f"Bearer {recruiter_token}"}).json()
     assert recruiter_me["organizations"] == [
-        {"id": other_org_id, "name": "Untouched Org", "role": "viewer"}
+        {"id": other_org_id, "name": "Untouched Org", "role": "viewer", "status": "active"}
     ]
 
     # Owner remains the sole member/owner of org_id

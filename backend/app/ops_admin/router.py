@@ -296,6 +296,7 @@ def toggle_user_active(
     target.is_active = not bool(target.is_active)
     revoked_count = 0
     if not target.is_active:
+        target.token_version = int(target.token_version or 0) + 1
         revoked_count = int(
             db.query(RefreshToken)
             .filter(RefreshToken.user_id == target.id, RefreshToken.revoked_at.is_(None))
@@ -326,6 +327,7 @@ def revoke_user_sessions(
     if target is None:
         return _redirect_with_flash("/users", "error", f"User #{user_id} not found.")
 
+    target.token_version = int(target.token_version or 0) + 1
     revoked_count = int(
         db.query(RefreshToken)
         .filter(RefreshToken.user_id == target.id, RefreshToken.revoked_at.is_(None))

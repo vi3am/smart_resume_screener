@@ -43,6 +43,7 @@ class JobOut(BaseModel):
     is_archived: bool = False
     recruiter_id: int
     created_at: datetime
+    updated_at: datetime | None = None
 
 
 class JobArchiveUpdate(BaseModel):

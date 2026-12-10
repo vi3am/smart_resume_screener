@@ -1,5 +1,6 @@
 from app.models.models import (
     AuthOtpChallenge,
+    CandidateDecision,
     JobPosting,
     MatchScore,
     Organization,
@@ -33,5 +34,6 @@ __all__ = [
     "MatchScore",
     "ScoringRun",
     "ScoringResult",
+    "CandidateDecision",
     "RefreshToken",
 ]

@@ -75,6 +75,15 @@ def _prune_namespace(buckets: dict[str, deque[float]], cutoff: float) -> None:
             buckets.pop(bucket_key, None)
 
 
+def _ensure_bucket_capacity(buckets: dict[str, deque[float]], key: str, cutoff: float) -> None:
+    """Prune stale buckets and enforce hard max capacity if under high cardinality load."""
+    if len(buckets) >= _MAX_FALLBACK_KEYS_PER_NAMESPACE and key not in buckets:
+        _prune_namespace(buckets, cutoff)
+    while key not in buckets and len(buckets) >= _MAX_FALLBACK_KEYS_PER_NAMESPACE:
+        oldest_key = next(iter(buckets))
+        buckets.pop(oldest_key, None)
+
+
 def _redis_allowed_now() -> bool:
     return time.monotonic() >= _redis_unavailable_until
 
@@ -161,8 +170,7 @@ def record_rate_limit_event(
     cutoff = now - safe_window
     with _fallback_lock:
         buckets = _fallback_buckets.setdefault(namespace, {})
-        if len(buckets) > _MAX_FALLBACK_KEYS_PER_NAMESPACE:
-            _prune_namespace(buckets, cutoff)
+        _ensure_bucket_capacity(buckets, key, cutoff)
         entries = buckets.setdefault(key, deque())
         _prune_deque(entries, cutoff)
         entries.append(now)
@@ -201,8 +209,7 @@ def consume_rate_limit(
     cutoff = now - safe_window
     with _fallback_lock:
         buckets = _fallback_buckets.setdefault(namespace, {})
-        if len(buckets) > _MAX_FALLBACK_KEYS_PER_NAMESPACE:
-            _prune_namespace(buckets, cutoff)
+        _ensure_bucket_capacity(buckets, key, cutoff)
         entries = buckets.setdefault(key, deque())
         _prune_deque(entries, cutoff)
         if len(entries) >= max_requests:
@@ -218,11 +225,12 @@ def clear_rate_limit_key(namespace: str, key: str) -> None:
         if buckets:
             buckets.pop(key, None)
 
-    try:
-        conn = resume_queue.get_redis_connection()
-        conn.delete(_redis_key(namespace, key))
-    except (RedisError, OSError):
-        pass
+    if _redis_allowed_now():
+        try:
+            conn = resume_queue.get_redis_connection()
+            conn.delete(_redis_key(namespace, key))
+        except (RedisError, OSError) as exc:
+            _mark_redis_unavailable(exc)
 
 
 def clear_rate_limit_namespace(namespace: str) -> None:

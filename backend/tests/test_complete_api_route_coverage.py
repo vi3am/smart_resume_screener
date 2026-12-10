@@ -542,7 +542,7 @@ def test_resume_upload_limits_validation_roles_isolation_and_deprecated_rankings
     openapi_rankings = app.openapi()["paths"]["/jobs/{job_id}/resumes/rankings"]["get"]
     assert openapi_rankings.get("deprecated") is True
 
-    monkeypatch.setattr(resumes_router, "score_resume", lambda _jd, _txt: 82.5)
+    monkeypatch.setattr(resumes_router, "score_resumes_batch", lambda _jd, texts: [82.5 for _ in texts])
     rank_ok = client.get(f"/jobs/{job_id}/resumes/rankings", headers=viewer_headers)
     assert rank_ok.status_code == 200
     assert rank_ok.json()[0]["resume_id"] == resume_id
@@ -556,10 +556,10 @@ def test_resume_upload_limits_validation_roles_isolation_and_deprecated_rankings
 
     from app.services.matcher import ModelInferenceError
 
-    def raise_model_error(_jd, _txt):
+    def raise_model_error(_jd, _texts):
         raise ModelInferenceError("model offline")
 
-    monkeypatch.setattr(resumes_router, "score_resume", raise_model_error)
+    monkeypatch.setattr(resumes_router, "score_resumes_batch", raise_model_error)
     assert client.get(f"/jobs/{job_id}/resumes/rankings", headers=viewer_headers).status_code == 503
 
     # Suspend org -> 409 on rankings, then reactivate

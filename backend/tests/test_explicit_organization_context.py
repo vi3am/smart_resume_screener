@@ -2,7 +2,6 @@ from datetime import datetime, timedelta, timezone
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import func
 
 from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal

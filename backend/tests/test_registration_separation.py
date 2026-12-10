@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-import uuid
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func
@@ -297,7 +296,7 @@ def test_invitation_flow_for_newly_registered_and_existing_zero_org_users():
 
     me_after = client.get("/auth/me", headers=auth_headers(reg_token)).json()
     assert me_after["organizations"] == [
-        {"id": org_id, "name": "Hiring Team Org", "role": "recruiter"}
+        {"id": org_id, "name": "Hiring Team Org", "role": "recruiter", "status": "active"}
     ]
     assert client.get("/jobs/", headers=auth_headers(reg_token, org_id)).status_code == 200
 
@@ -360,7 +359,7 @@ def test_invitation_flow_for_newly_registered_and_existing_zero_org_users():
     assert later_accept.json() == {"organization_id": org_id, "role": "viewer"}
     assert client.get("/auth/me", headers=auth_headers(existing_zero_token)).json()[
         "organizations"
-    ] == [{"id": org_id, "name": "Hiring Team Org", "role": "viewer"}]
+    ] == [{"id": org_id, "name": "Hiring Team Org", "role": "viewer", "status": "active"}]
 
 
 # ---------------------------------------------------------------------------
@@ -424,6 +423,6 @@ def test_new_registrations_preserve_existing_users_organizations_and_memberships
     ).json()["access_token"]
     me = client.get("/auth/me", headers=auth_headers(login_token)).json()
     assert me["organizations"] == [
-        {"id": existing_org_id, "name": "Preserved Workspace", "role": "owner"}
+        {"id": existing_org_id, "name": "Preserved Workspace", "role": "owner", "status": "active"}
     ]
     assert client.get("/jobs/", headers=auth_headers(login_token, existing_org_id)).status_code == 200

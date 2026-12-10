@@ -167,7 +167,7 @@ def test_resume_routes_upload_reparse_and_ranking(monkeypatch):
     monkeypatch.setattr(resume_uploads, "reserve_resume_uploads", lambda *_: True)
     monkeypatch.setattr(parser, "extract_text", lambda _: "Alice Example has 4 years of Python and SQL experience")
     monkeypatch.setattr(parser, "parse_resume", lambda _: {"name": "Alice Example", "years_experience": 4})
-    monkeypatch.setattr(resume_routes, "score_resume", lambda *_args, **_kwargs: 0.92)
+    monkeypatch.setattr(resume_routes, "score_resumes_batch", lambda _jd, texts: [0.92 for _ in texts])
 
     upload = client.post(
         f"/jobs/{job['id']}/resumes/",

@@ -1,19 +1,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from threading import Barrier
 import uuid
 
 from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import func, inspect
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
-from app.config import settings
-from app.database import SessionLocal, engine
+from app.database import SessionLocal
 from app.models.models import (
     OrganizationInvitation,
     OrganizationMembership,
@@ -480,7 +476,7 @@ def test_concurrent_invitation_acceptance_allows_exactly_one_success_and_members
     assert statuses == [200, 400]
     me = client.get("/auth/me", headers={"Authorization": f"Bearer {invitee_token}"}).json()
     assert me["organizations"] == [
-        {"id": org_id, "name": "Concurrent Accept Org", "role": "recruiter"}
+        {"id": org_id, "name": "Concurrent Accept Org", "role": "recruiter", "status": "active"}
     ]
     db = SessionLocal()
     try:

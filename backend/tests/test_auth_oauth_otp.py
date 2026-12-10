@@ -13,7 +13,7 @@ from sqlalchemy import func, text
 from app.config import settings
 from app.core.security import normalize_email
 from app.database import SessionLocal
-from app.models.models import AuthOtpChallenge, User, UserOAuthAccount
+from app.models.models import AuthOtpChallenge, User
 from app.services import email as email_service
 from app.services import google_oauth as google_oauth_service
 from app.services import otp as otp_service
@@ -30,9 +30,13 @@ _TEST_JWKS = {"keys": [_TEST_RSA_KEY.as_dict(private=False)]}
 
 @pytest.fixture(autouse=True)
 def _reset_otp_ip_rate_limits():
+    from app.routers.auth import clear_login_rate_limits
+
     otp_service.clear_otp_ip_rate_limits()
+    clear_login_rate_limits()
     yield
     otp_service.clear_otp_ip_rate_limits()
+    clear_login_rate_limits()
 
 
 @pytest.fixture
@@ -959,3 +963,64 @@ def test_d8b4e1f62a90_downgrade_handles_passwordless_users_in_isolated_schema(mo
             assert stored_pw == "!passwordless-downgraded"
 
         command.upgrade(alembic_cfg, "head")
+
+
+def test_google_only_user_with_2fa_cannot_bypass_via_passwordless_otp(
+    google_mock, captured_otps
+):
+    uid = uuid.uuid4().hex
+    g_email = f"gonly_2fa_{uid}@example.com"
+    g_sub = f"gonly-sub-{uid}"
+
+    # Create a Google-only user (hashed_password is None) and enable 2FA.
+    g_resp = client.post(
+        "/auth/google",
+        json={"code": google_mock(sub=g_sub, email=g_email, email_verified=True)},
+    )
+    assert g_resp.status_code == 200
+    g_headers = {"Authorization": f"Bearer {g_resp.json()['access_token']}"}
+
+    en_req = client.post("/auth/2fa/enable/request", headers=g_headers)
+    assert en_req.status_code == 200
+    en_ver = client.post(
+        "/auth/2fa/enable/verify",
+        json={"challenge_token": en_req.json()["challenge_token"], "code": captured_otps[-1]["code"]},
+        headers=g_headers,
+    )
+    assert en_ver.status_code == 200
+    assert en_ver.json()["two_factor_enabled"] is True
+
+    # Passwordless OTP login request must suppress delivery for Google+2FA accounts.
+    before_otp_count = len(captured_otps)
+    otp_req = client.post("/auth/otp/request", json={"email": g_email, "purpose": "login"})
+    assert otp_req.status_code == 200
+    assert len(captured_otps) == before_otp_count
+
+    # Even if an unused passwordless-login OTP existed prior to 2FA enablement, verify is rejected (403).
+    from app.models.models import User
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == g_email).one()
+        assert user.hashed_password is None
+        db.query(AuthOtpChallenge).filter(AuthOtpChallenge.email == g_email).delete(
+            synchronize_session=False
+        )
+        db.commit()
+        otp_service.issue_otp_challenge(
+            db,
+            email=g_email,
+            purpose=otp_service.PURPOSE_PASSWORDLESS_LOGIN,
+            user_id=user.id,
+        )
+        valid_code = captured_otps[-1]["code"]
+    finally:
+        db.close()
+
+    verify_res = client.post(
+        "/auth/otp/verify",
+        json={"email": g_email, "code": valid_code, "purpose": "login"},
+    )
+    assert verify_res.status_code == 403
+    assert "two-factor" in verify_res.json()["detail"].lower()
+

@@ -45,6 +45,7 @@ from app.schemas.organization import (
     OwnershipTransferRequest,
     PendingInviteOut,
 )
+from app.services.email import send_invitation_email
 from app.services.organization_lifecycle import (
     delete_organization_as_owner,
     delete_organization_as_platform_admin,
@@ -135,6 +136,7 @@ def list_organizations(
             id=organization.id,
             name=organization.name,
             role=role,
+            status=organization.status,
             created_at=organization.created_at,
         )
         for organization, role in rows
@@ -202,6 +204,7 @@ def create_organization(
         id=organization.id,
         name=organization.name,
         role=membership.role,
+        status=organization.status,
         created_at=organization.created_at,
     )
 
@@ -268,7 +271,7 @@ def create_invitation(
     _require_path_organization(organization_id, access)
     caller_user_id = access.user.id
 
-    _lock_organization_for_membership_change(db, organization_id, caller_user_id)
+    organization = _lock_organization_for_membership_change(db, organization_id, caller_user_id)
 
     caller_membership = (
         db.query(OrganizationMembership)
@@ -321,18 +324,35 @@ def create_invitation(
         invited_by=caller_user_id,
         expires_at=now + timedelta(days=settings.INVITE_DAYS),
     )
+    invite_id = invitation.id
+    invite_email = invitation.email
+    invite_role = invitation.role
+    invite_expires_at = invitation.expires_at
+    org_name = organization.name
+    inviter_name = access.user.full_name or access.user.email
     db.add(invitation)
     try:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "An active invitation already exists for this email") from exc
+
+    invite_url = f"{settings.frontend_base_url}/invitations/accept?token={raw_token}"
+    email_sent = send_invitation_email(
+        to_email=invite_email,
+        organization_name=org_name,
+        role=invite_role,
+        invite_url=invite_url,
+        inviter_name=inviter_name,
+        expires_days=settings.INVITE_DAYS,
+    )
     return InviteOut(
-        id=invitation.id,
-        email=invitation.email,
-        role=invitation.role,
+        id=invite_id,
+        email=invite_email,
+        role=invite_role,
         token=raw_token,
-        expires_at=invitation.expires_at,
+        expires_at=invite_expires_at,
+        email_sent=email_sent,
     )
 
 

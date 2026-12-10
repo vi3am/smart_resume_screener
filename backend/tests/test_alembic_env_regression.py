@@ -100,11 +100,11 @@ def test_parse_resume_rejects_detail_section_label_as_candidate_name():
 
 def test_parse_resume_rejects_layout_markers_in_name_candidates():
     text = (
-        "SONG CHANBUNLINA +\n"
+        "ALEX RIVERA +\n"
         "Customer Service & Content Creation Assistant\n"
-        "Phnom Penh, Cambodia | 0933313777 | bunchanlinasong@gmail.com\n"
+        "123 Main Street | 5550101234 | alex.rivera@example.com\n"
         "PROFESSIONAL PROFILE\n"
-        "Motivated Economics student at the Royal University of"
+        "Motivated Economics student at Example University"
     )
 
     parsed = parse_resume(text)

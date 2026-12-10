@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
-from app.models.models import JobPosting, Resume, ResumeBatch, ResumeBatchItem
+from app.models.models import CandidateDecision, JobPosting, Resume, ResumeBatch, ResumeBatchItem
 from app.schemas.job import (
     JobArchiveUpdate,
     JobCreate,
@@ -19,6 +19,8 @@ from app.core.organization_access import (
     get_job_in_organization,
     require_organization_roles,
 )
+from app.services.resume_processing import cancel_queued_resumes_for_job, remove_upload_files
+from app.services.resume_retention import delete_job_batches, delete_resumes_data
 
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -112,9 +114,43 @@ def set_job_archived(
 @router.delete("/{job_id}")
 def delete_job(
     job_id: int,
+    delete_resumes: bool = Query(default=False),
     db: Session = Depends(get_db),
     access: OrganizationAccess = Depends(require_organization_roles(*JOB_DELETE_ROLES)),
 ):
+    if delete_resumes:
+        get_job_in_organization(db, job_id, access)
+        # Lock ResumeBatchItem -> Resume -> JobPosting to preserve the global lock order.
+        paths_to_remove = cancel_queued_resumes_for_job(db, job_id)
+        resumes = (
+            db.query(Resume)
+            .filter(Resume.job_id == job_id)
+            .order_by(Resume.id.asc())
+            .with_for_update()
+            .all()
+        )
+        deleted_resumes = delete_resumes_data(db, resumes)
+        delete_job_batches(db, job_id)
+        db.query(CandidateDecision).filter(
+            CandidateDecision.job_id == job_id
+        ).delete(synchronize_session=False)
+        job = (
+            db.query(JobPosting)
+            .filter(
+                JobPosting.id == job_id,
+                JobPosting.organization_id == access.organization_id,
+            )
+            .with_for_update()
+            .first()
+        )
+        if job is None:
+            db.rollback()
+            raise HTTPException(404, "Job not found")
+        db.delete(job)
+        db.commit()
+        remove_upload_files(paths_to_remove)
+        return {"deleted": True, "deleted_resumes": deleted_resumes}
+
     job = (
         db.query(JobPosting)
         .filter(
@@ -149,6 +185,9 @@ def delete_job(
             "Cannot delete job while resume processing is still in progress. Wait for processing to finish.",
         )
 
+    db.query(CandidateDecision).filter(
+        CandidateDecision.job_id == job_id
+    ).delete(synchronize_session=False)
     db.delete(job)
     db.commit()
     return {"deleted": True}

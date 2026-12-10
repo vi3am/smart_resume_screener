@@ -19,6 +19,10 @@ EXPECTED_NEW_INDEXES = {
     ("resume_batch_items", "ix_resume_batch_items_active_status"),
     ("scoring_runs", "ix_scoring_runs_job_id_id"),
     ("scoring_results", "ix_scoring_results_run_rank"),
+    ("refresh_tokens", "ix_refresh_tokens_expires_at"),
+    ("refresh_tokens", "ix_refresh_tokens_revoked_at"),
+    ("resume_batches", "ix_resume_batches_created_at"),
+    ("candidate_decisions", "ix_candidate_decisions_resume_id"),
 }
 
 DROPPED_REDUNDANT_INDEXES = {
@@ -30,6 +34,8 @@ DROPPED_REDUNDANT_INDEXES = {
     ("resume_batches", "ix_resume_batches_job_id"),
     ("scoring_runs", "ix_scoring_runs_job_id"),
     ("scoring_results", "ix_scoring_results_scoring_run_id"),
+    ("candidate_decisions", "ix_candidate_decisions_id"),
+    ("candidate_decisions", "ix_candidate_decisions_job_id"),
 }
 
 
@@ -64,10 +70,24 @@ def test_expected_indexes_exist_and_redundant_indexes_are_removed():
     assert ("resumes", "uq_resumes_job_filename_active") in existing
     assert ("organization_memberships", "uq_org_membership_org_user") in existing
     assert ("scoring_results", "uq_scoring_results_run_resume") in existing
+    assert ("candidate_decisions", "uq_candidate_decision_job_resume") in existing
 
 
 def test_foreign_key_and_check_constraints_remain_intact():
     inspector = inspect(engine)
+
+    user_cols = {col["name"] for col in inspector.get_columns("users")}
+    assert "token_version" in user_cols
+
+    decision_fks = {
+        (tuple(fk["constrained_columns"]), fk["referred_table"], fk.get("options", {}).get("ondelete"))
+        for fk in inspector.get_foreign_keys("candidate_decisions")
+    }
+    assert (("job_id",), "job_postings", "CASCADE") in decision_fks
+    assert (("resume_id",), "resumes", "CASCADE") in decision_fks
+    assert (("updated_by",), "users", "SET NULL") in decision_fks
+    decision_checks = {ck["name"] for ck in inspector.get_check_constraints("candidate_decisions")}
+    assert "ck_candidate_decision_stage" in decision_checks
 
     job_fks = {
         (tuple(fk["constrained_columns"]), fk["referred_table"])
@@ -225,7 +245,7 @@ def test_new_indexes_have_expected_postgresql_definitions():
             f"got indnatts={actual['indnatts']} ({actual['indexdef']})"
         )
 
-        actual_keys = tuple(zip(actual["key_columns"], actual["key_directions"]))
+        actual_keys = tuple(zip(actual["key_columns"], actual["key_directions"], strict=True))
         assert actual_keys == expected_keys, (
             f"{index_name}: expected key order/directions {expected_keys}, "
             f"got {actual_keys} ({actual['indexdef']})"

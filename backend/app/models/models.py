@@ -1,4 +1,3 @@
-from datetime import datetime
 from sqlalchemy import Boolean, Column, Integer, String, DateTime, Text, ForeignKey, Float, Index, func
 from sqlalchemy import CheckConstraint, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -19,6 +18,7 @@ class User(Base):
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
     two_factor_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -86,6 +86,11 @@ class RefreshToken(Base):
     revoked_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", back_populates="refresh_tokens")
+
+    __table_args__ = (
+        Index("ix_refresh_tokens_expires_at", "expires_at"),
+        Index("ix_refresh_tokens_revoked_at", "revoked_at"),
+    )
 
 
 class Organization(Base):
@@ -350,6 +355,7 @@ class ResumeBatch(Base):
 
     __table_args__ = (
         Index("ix_resume_batches_job_created", job_id, created_at.desc(), id.desc()),
+        Index("ix_resume_batches_created_at", "created_at"),
     )
 
 
@@ -428,4 +434,25 @@ class ScoringResult(Base):
     __table_args__ = (
         UniqueConstraint("scoring_run_id", "resume_id", name="uq_scoring_results_run_resume"),
         Index("ix_scoring_results_run_rank", scoring_run_id, overall_score.desc(), resume_id),
+    )
+
+
+class CandidateDecision(Base):
+    __tablename__ = "candidate_decisions"
+
+    id = Column(Integer, primary_key=True)
+    job_id = Column(Integer, ForeignKey("job_postings.id", ondelete="CASCADE"), nullable=False)
+    resume_id = Column(Integer, ForeignKey("resumes.id", ondelete="CASCADE"), nullable=False, index=True)
+    stage = Column(String(32), nullable=False, default="unreviewed", server_default="unreviewed")
+    notes = Column(Text, nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("job_id", "resume_id", name="uq_candidate_decision_job_resume"),
+        CheckConstraint(
+            "stage IN ('unreviewed', 'shortlisted', 'interview', 'rejected', 'hired')",
+            name="ck_candidate_decision_stage",
+        ),
     )

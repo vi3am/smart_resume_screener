@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.models import (
+    CandidateDecision,
     JobPosting,
     MatchScore,
     Organization,
@@ -480,6 +481,10 @@ def _delete_organization_records_in_tx(db: Session, organization: Organization) 
                 MatchScore.resume_id.in_(resume_ids)
             ).delete(synchronize_session=False)
 
+        db.query(CandidateDecision).filter(
+            CandidateDecision.job_id.in_(job_ids)
+        ).delete(synchronize_session=False)
+
         if batch_ids:
             db.query(ResumeBatchItem).filter(
                 ResumeBatchItem.batch_id.in_(batch_ids)
@@ -530,6 +535,7 @@ def update_organization_as_owner(
         id=organization.id,
         name=organization.name,
         role="owner",
+        status=organization.status,
         created_at=organization.created_at,
     )
 

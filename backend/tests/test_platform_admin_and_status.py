@@ -1,19 +1,14 @@
 from datetime import timedelta
-from pathlib import Path
-import uuid
 
 from alembic import command
-from alembic.config import Config
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import func, inspect
-from sqlalchemy.engine import make_url
 
-from app.config import settings
 from app.core.deps import require_platform_admin
 from app.core.security import create_access_token, hash_password
 from app.database import SessionLocal, engine
-from app.models.models import Organization, OrganizationMembership, RefreshToken, User
+from app.models.models import OrganizationMembership, RefreshToken, User
 from main import app
 from tests.org_helpers import unique_email
 

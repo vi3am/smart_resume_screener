@@ -18,7 +18,6 @@ Covers:
 from fastapi.testclient import TestClient
 import httpx
 import pytest
-from sqlalchemy import func
 
 from app.database import SessionLocal
 from app.models.models import (
@@ -138,6 +137,7 @@ def test_scenario_1_zero_org_registration_to_request_approval_and_job_creation()
             "id": approved_org_id,
             "name": requested_org_name,
             "role": "owner",
+            "status": "active",
         }
     ]
 

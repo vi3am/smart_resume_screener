@@ -189,7 +189,7 @@ def test_admin_can_manage_members_but_cannot_grant_admin_role():
         f"/organizations/{organization_id}/members/{second_admin_member['id']}",
         headers=owner,
     ).status_code == 200
-    assert client.get(f"/jobs/", headers=admin).status_code == 200
+    assert client.get("/jobs/", headers=admin).status_code == 200
     admin_job = create_job(admin, title="Admin-created role")
     assert client.delete(f"/jobs/{admin_job['id']}", headers=admin).status_code == 200
 

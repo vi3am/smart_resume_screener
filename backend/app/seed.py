@@ -15,6 +15,7 @@ from app.database import SessionLocal
 from app.config import settings
 from app.models.models import (
     AuthOtpChallenge,
+    CandidateDecision,
     User,
     UserOAuthAccount,
     Organization,
@@ -52,6 +53,7 @@ def reset_data(db: Session) -> None:
     # organization_requests and organization_ownership_recoveries) before parents.
     db.query(ScoringResult).delete()
     db.query(ScoringRun).delete()
+    db.query(CandidateDecision).delete()
     db.query(MatchScore).delete()
     db.query(ResumeBatchItem).delete()
     db.query(ResumeBatch).delete()

@@ -14,7 +14,7 @@ from app.core.logging_config import (
     resolve_request_id,
 )
 from app.ops_admin.router import router as ops_admin_router
-from app.routers import auth, jobs, organization_requests, organizations, resumes, scoring, resume_batch
+from app.routers import auth, decisions, jobs, organization_requests, organizations, resumes, scoring, resume_batch
 from app.database import get_db
 
 logger = logging.getLogger(__name__)
@@ -97,6 +97,7 @@ app.include_router(organizations.router)
 app.include_router(organization_requests.router)
 app.include_router(jobs.router)
 app.include_router(resumes.router)
+app.include_router(decisions.router)
 app.include_router(scoring.router)
 app.include_router(resume_batch.router)
 app.include_router(ops_admin_router)

@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.core.security import normalize_email
-from app.schemas.organization import OrganizationRole
+from app.schemas.organization import OrganizationRole, OrganizationStatus
 
 _OTP_CODE_RE = re.compile(r"^\d{6}$")
 
@@ -87,6 +87,7 @@ class AuthOrganizationOut(BaseModel):
     id: int
     name: str
     role: OrganizationRole
+    status: OrganizationStatus = "active"
 
 
 class AuthMeOut(BaseModel):

@@ -79,3 +79,33 @@ def test_rate_limit_falls_back_to_memory_when_redis_unavailable(monkeypatch):
 
     rate_limit.clear_rate_limit_namespace("fallback-ns")
     assert rate_limit.consume_rate_limit("fallback-ns", "ip1", window_seconds=60, max_requests=2) is True
+
+
+def test_rate_limit_hard_caps_fallback_capacity_and_circuit_breaks_clear(monkeypatch):
+    monkeypatch.setattr(rate_limit, "_MAX_FALLBACK_KEYS_PER_NAMESPACE", 3)
+    rate_limit.clear_rate_limit_namespace("cap-ns")
+
+    calls = 0
+
+    def broken_redis():
+        nonlocal calls
+        calls += 1
+        raise RedisConnectionError("redis down")
+
+    monkeypatch.setattr(resume_queue, "get_redis_connection", broken_redis)
+
+    # First call hits Redis, fails, and opens the backoff window.
+    for key in ("k1", "k2", "k3", "k4", "k5"):
+        assert rate_limit.consume_rate_limit("cap-ns", key, window_seconds=60, max_requests=5) is True
+
+    assert calls == 1
+    with rate_limit._fallback_lock:
+        assert len(rate_limit._fallback_buckets["cap-ns"]) == 3
+        assert "k1" not in rate_limit._fallback_buckets["cap-ns"]
+        assert list(rate_limit._fallback_buckets["cap-ns"].keys()) == ["k3", "k4", "k5"]
+
+    # clear_rate_limit_key honors active Redis backoff without re-probing Redis.
+    rate_limit.clear_rate_limit_key("cap-ns", "k3")
+    assert calls == 1
+    rate_limit.clear_rate_limit_namespace("cap-ns")
+

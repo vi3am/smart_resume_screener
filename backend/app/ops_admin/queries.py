@@ -25,6 +25,7 @@ from app.models.models import (
 from app.services.resume_queue import (
     get_redis_connection,
     get_resume_queue,
+    get_scoring_queue,
     get_worker_fleet_status,
 )
 
@@ -38,15 +39,18 @@ def _redis_status() -> dict:
         conn = get_redis_connection()
         conn.ping()
         fleet = get_worker_fleet_status(conn)
-        queue = get_resume_queue(conn)
+        resume_q = get_resume_queue(conn)
+        scoring_q = get_scoring_queue(conn)
         return {
             "status": "connected",
             "worker_lock_active": bool(fleet["active"]),
             "worker_lock_ttl": fleet["ttl"],
             "active_workers": int(fleet["active_workers"]),
-            "queued_jobs": int(queue.count),
-            "started_jobs": int(queue.started_job_registry.count),
-            "failed_jobs": int(queue.failed_job_registry.count),
+            "queued_jobs": int(resume_q.count) + int(scoring_q.count),
+            "started_jobs": int(resume_q.started_job_registry.count)
+            + int(scoring_q.started_job_registry.count),
+            "failed_jobs": int(resume_q.failed_job_registry.count)
+            + int(scoring_q.failed_job_registry.count),
         }
     except Exception:
         return {

@@ -119,7 +119,6 @@ def test_refresh_rotation_reuse_detection_and_logout_revocation():
     assert family_revoked.status_code == 401
 
     fresh_login_response = client.post("/auth/login", json={"email": email, "password": "Auth-Test-Password-123!"})
-    fresh_login = fresh_login_response.json()
     fresh_refresh = fresh_login_response.cookies.get("refresh_token")
     logout = client.post(
         "/auth/logout",
@@ -148,7 +147,7 @@ def test_unauthorized_and_cross_recruiter_requests_are_denied():
 
     owner_email = f"owner_{uuid.uuid4().hex}@example.com"
     other_email = f"other_{uuid.uuid4().hex}@example.com"
-    owner_tokens = register(owner_email).json()
+    register(owner_email)
     other_tokens = register(other_email).json()
     from tests.org_helpers import provision_owner_organization
 

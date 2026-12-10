@@ -13,6 +13,7 @@ from app.core.deps import get_current_user, is_ops_actor_email
 from app.core.rate_limit import (
     clear_rate_limit_key,
     clear_rate_limit_namespace,
+    consume_rate_limit,
     is_rate_limited,
     record_rate_limit_event,
 )
@@ -29,6 +30,7 @@ from app.core.security import (
 from app.database import get_db
 from app.models.models import (
     AuthOtpChallenge,
+    CandidateDecision,
     Organization,
     OrganizationMembership,
     OrganizationRequest,
@@ -89,6 +91,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 _LOGIN_PAIR_NAMESPACE = "auth-login-pair"
 _LOGIN_IP_NAMESPACE = "auth-login-ip"
+_GOOGLE_AUTH_IP_NAMESPACE = "auth-google-ip"
 
 
 def _check_login_rate_limit(client_ip: str | None, email: str) -> None:
@@ -139,6 +142,7 @@ def _clear_login_failures_for_pair(client_ip: str | None, email: str) -> None:
 def clear_login_rate_limits() -> None:
     clear_rate_limit_namespace(_LOGIN_PAIR_NAMESPACE)
     clear_rate_limit_namespace(_LOGIN_IP_NAMESPACE)
+    clear_rate_limit_namespace(_GOOGLE_AUTH_IP_NAMESPACE)
 
 
 def _client_ip(request: Request) -> str | None:
@@ -162,7 +166,9 @@ def _issue_token_pair(db: Session, user: User, family_id: str | None = None) -> 
         expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
     ))
     return {
-        "access_token": create_access_token({"sub": user.email}),
+        "access_token": create_access_token(
+            {"sub": user.email, "tv": int(user.token_version or 0)}
+        ),
         "refresh_token": raw_refresh_token,
     }
 
@@ -480,6 +486,18 @@ def login_resend_otp(
     return _build_challenge_response(challenge.id, PURPOSE_LOGIN_2FA, user.email)
 
 
+def _user_has_primary_factor(db: Session, user: User) -> bool:
+    """Return True if the account has a password or a linked OAuth provider."""
+    if user.hashed_password:
+        return True
+    return (
+        db.query(UserOAuthAccount.id)
+        .filter(UserOAuthAccount.user_id == user.id)
+        .first()
+        is not None
+    )
+
+
 @router.post("/otp/request", response_model=OtpRequestResponse)
 def request_passwordless_otp(
     payload: OtpRequest,
@@ -503,12 +521,12 @@ def request_passwordless_otp(
                 cooldown_seconds=settings.OTP_RESEND_COOLDOWN_SECONDS,
             )
         user = db.query(User).filter(func.lower(User.email) == email).first()
-        requires_password_2fa = bool(
+        requires_primary_2fa = bool(
             user is not None
-            and user.hashed_password
+            and _user_has_primary_factor(db, user)
             and (user.two_factor_enabled or settings.AUTH_REQUIRE_2FA_DEFAULT)
         )
-        eligible = bool(user is not None and user.is_active and not requires_password_2fa)
+        eligible = bool(user is not None and user.is_active and not requires_primary_2fa)
         issue_otp_challenge(
             db,
             email=email,
@@ -560,11 +578,13 @@ def verify_passwordless_otp(
         if user is None or not user.is_active:
             db.commit()
             raise HTTPException(401, "Invalid credentials")
-        if user.hashed_password and (user.two_factor_enabled or settings.AUTH_REQUIRE_2FA_DEFAULT):
+        if _user_has_primary_factor(db, user) and (
+            user.two_factor_enabled or settings.AUTH_REQUIRE_2FA_DEFAULT
+        ):
             db.commit()
             raise HTTPException(
                 403,
-                "Password sign-in with two-factor verification is required for this account",
+                "Two-factor verification with your primary sign-in method is required for this account",
             )
         if user.email_verified_at is None:
             user.email_verified_at = now
@@ -608,6 +628,18 @@ def google_auth(
     response: Response,
     db: Session = Depends(get_db),
 ):
+    ip_key = _client_ip(request) or "unknown"
+    if not consume_rate_limit(
+        _GOOGLE_AUTH_IP_NAMESPACE,
+        ip_key,
+        window_seconds=settings.AUTH_LOGIN_WINDOW_SECONDS,
+        max_requests=settings.AUTH_LOGIN_IP_MAX_ATTEMPTS,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many sign-in attempts. Try again later.",
+            headers={"Retry-After": str(max(1, int(settings.AUTH_LOGIN_WINDOW_SECONDS)))},
+        )
     if payload.code:
         if not settings.google_oauth_enabled:
             raise HTTPException(503, "Google sign-in is not configured")
@@ -665,6 +697,7 @@ def google_auth(
             if user.email_verified_at is None:
                 user.hashed_password = None
                 user.two_factor_enabled = False
+                user.token_version = int(user.token_version or 0) + 1
                 if full_name:
                     user.full_name = full_name
                 db.query(RefreshToken).filter(
@@ -811,6 +844,7 @@ def request_disable_two_factor(
 @router.post("/2fa/disable", response_model=AuthSecurityOut)
 def disable_two_factor(
     payload: DisableTwoFactorRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -820,8 +854,13 @@ def disable_two_factor(
     if current_user.hashed_password:
         if not payload.password:
             raise HTTPException(400, "Password is required to disable two-factor authentication")
+        client_ip = _client_ip(request)
+        normalized_email = normalize_email(current_user.email)
+        _check_login_rate_limit(client_ip, normalized_email)
         if not verify_password(payload.password, current_user.hashed_password):
+            _record_login_failure(client_ip, normalized_email)
             raise HTTPException(401, "Invalid password")
+        _clear_login_failures_for_pair(client_ip, normalized_email)
     else:
         if not payload.challenge_token or not payload.code:
             raise HTTPException(400, "Verification code is required to disable two-factor authentication")
@@ -915,7 +954,12 @@ def logout(
 
 def _build_auth_me(db: Session, user: User) -> AuthMeOut:
     rows = (
-        db.query(Organization.id, Organization.name, OrganizationMembership.role)
+        db.query(
+            Organization.id,
+            Organization.name,
+            OrganizationMembership.role,
+            Organization.status,
+        )
         .join(
             OrganizationMembership,
             OrganizationMembership.organization_id == Organization.id,
@@ -931,8 +975,8 @@ def _build_auth_me(db: Session, user: User) -> AuthMeOut:
         is_active=user.is_active,
         is_platform_admin=user.is_platform_admin,
         organizations=[
-            AuthOrganizationOut(id=org_id, name=org_name, role=role)
-            for org_id, org_name, role in rows
+            AuthOrganizationOut(id=org_id, name=org_name, role=role, status=org_status)
+            for org_id, org_name, role, org_status in rows
         ],
     )
 
@@ -988,13 +1032,19 @@ def change_password(
             400,
             "This account does not have a password set. Use Forgot Password to set one.",
         )
+    client_ip = _client_ip(request)
+    normalized_email = normalize_email(user.email)
+    _check_login_rate_limit(client_ip, normalized_email)
     if not verify_password(payload.current_password, user.hashed_password):
+        _record_login_failure(client_ip, normalized_email)
         raise HTTPException(401, "Invalid current password")
+    _clear_login_failures_for_pair(client_ip, normalized_email)
     if payload.new_password == payload.current_password:
         raise HTTPException(400, "New password must be different from your current password")
 
     now = datetime.now(timezone.utc)
     user.hashed_password = hash_password(payload.new_password)
+    user.token_version = int(user.token_version or 0) + 1
 
     current_family_id: str | None = None
     raw_refresh_token = request.cookies.get("refresh_token")
@@ -1144,6 +1194,7 @@ def reset_password(
 
     now = datetime.now(timezone.utc)
     user.hashed_password = hash_password(payload.new_password)
+    user.token_version = int(user.token_version or 0) + 1
     if user.email_verified_at is None:
         user.email_verified_at = now
     db.query(RefreshToken).filter(
@@ -1180,6 +1231,7 @@ def request_delete_account_otp(
 @router.delete("/me", response_model=DeleteAccountOut)
 def delete_my_account(
     payload: DeleteAccountRequest,
+    request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1217,8 +1269,12 @@ def delete_my_account(
     if user.hashed_password:
         if not payload.password:
             raise HTTPException(400, "Password is required to delete your account")
+        client_ip = _client_ip(request)
+        _check_login_rate_limit(client_ip, original_email)
         if not verify_password(payload.password, user.hashed_password):
+            _record_login_failure(client_ip, original_email)
             raise HTTPException(401, "Invalid password")
+        _clear_login_failures_for_pair(client_ip, original_email)
     else:
         if not payload.challenge_token or not payload.code:
             raise HTTPException(400, "Verification code is required to delete your account")
@@ -1253,6 +1309,9 @@ def delete_my_account(
     db.query(OrganizationMembership).filter(
         OrganizationMembership.user_id == user.id
     ).delete(synchronize_session=False)
+    db.query(CandidateDecision).filter(
+        CandidateDecision.updated_by == user.id
+    ).update({CandidateDecision.updated_by: None}, synchronize_session=False)
     db.query(OrganizationRequest).filter(
         OrganizationRequest.requested_by == user.id,
         OrganizationRequest.status == "pending",
@@ -1271,6 +1330,7 @@ def delete_my_account(
     user.two_factor_enabled = False
     user.is_active = False
     user.is_platform_admin = False
+    user.token_version = int(user.token_version or 0) + 1
     user.deleted_at = now
     db.commit()
 

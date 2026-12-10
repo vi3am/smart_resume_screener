@@ -1,7 +1,6 @@
 import uuid
 
 from fastapi.testclient import TestClient
-import pytest
 from sqlalchemy import event, func
 from sqlalchemy.exc import IntegrityError
 
