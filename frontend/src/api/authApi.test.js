@@ -151,10 +151,18 @@ test("profile update, password reset/change, and deleteAccount configure skipOrg
   };
 
   await updateUserProfile({ full_name: "Alice" }, { client: mockClient });
+  let refreshCount = 0;
   await changePassword(
     { current_password: "OldPassword1!", new_password: "NewPassword1!" },
-    { client: mockClient, ensureFreshToken },
+    {
+      client: mockClient,
+      ensureFreshToken,
+      refresh: async () => {
+        refreshCount += 1;
+      },
+    },
   );
+  assert.equal(refreshCount, 1);
   await requestPasswordReset({ email: "user@example.com" }, { client: mockClient });
   await verifyPasswordResetOtp({ email: "user@example.com", code: "123456" }, { client: mockClient });
   await confirmPasswordReset(

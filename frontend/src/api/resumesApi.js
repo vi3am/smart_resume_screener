@@ -22,10 +22,37 @@ function normalizePositiveId(value, label) {
   return normalized;
 }
 
+const MAX_PAGINATION_PAGES = 50;
+
+function readTotalCountHeader(response) {
+  const raw = response?.headers?.["x-total-count"] ?? response?.headers?.["X-Total-Count"];
+  if (raw === null || raw === undefined || raw === "") return null;
+  const parsed = Number.parseInt(String(raw), 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export async function listResumes(jobId, client = apiClient) {
   const id = normalizePositiveId(jobId, "job ID");
-  const { data } = await client.get(`/jobs/${id}/resumes/`);
-  return Array.isArray(data) ? data : [];
+  const firstResponse = await client.get(`/jobs/${id}/resumes/`);
+  const firstPage = Array.isArray(firstResponse?.data) ? firstResponse.data : [];
+  const totalCount = readTotalCountHeader(firstResponse);
+  if (totalCount === null || totalCount <= firstPage.length || firstPage.length === 0) {
+    return firstPage;
+  }
+
+  const allItems = [...firstPage];
+  const pageSize = firstPage.length;
+  for (let page = 1; page < MAX_PAGINATION_PAGES && allItems.length < totalCount; page += 1) {
+    const nextResponse = await client.get(`/jobs/${id}/resumes/`, {
+      params: { offset: allItems.length, limit: pageSize },
+    });
+    const nextPage = Array.isArray(nextResponse?.data) ? nextResponse.data : [];
+    if (nextPage.length === 0) {
+      break;
+    }
+    allItems.push(...nextPage);
+  }
+  return allItems;
 }
 
 export async function uploadResume(jobId, file, options = {}, client = apiClient) {
@@ -85,6 +112,12 @@ export async function reparseResume(jobId, resumeId, client = apiClient) {
   const jId = normalizePositiveId(jobId, "job ID");
   const rId = normalizePositiveId(resumeId, "resume ID");
   const { data } = await client.post(`/jobs/${jId}/resumes/${rId}/reparse`, {});
+  return data;
+}
+
+export async function deleteAllResumes(jobId, client = apiClient) {
+  const id = normalizePositiveId(jobId, "job ID");
+  const { data } = await client.delete(`/jobs/${id}/resumes/`);
   return data;
 }
 

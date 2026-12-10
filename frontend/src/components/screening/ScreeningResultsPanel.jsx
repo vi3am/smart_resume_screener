@@ -12,6 +12,8 @@ import {
   LuTriangleAlert,
   LuX,
 } from "react-icons/lu";
+import { extractApiError } from "../../api/errorMessage.js";
+import { upsertCandidateDecision } from "../../api/decisionsApi.js";
 import {
   EDUCATION_LEVEL_OPTIONS,
   formatExperienceRequirement,
@@ -22,15 +24,20 @@ import {
   formatResumeEducation,
   formatResumeExperience,
 } from "../../utils/resumeDomain.js";
+import { canWriteJobs } from "../../utils/rolePermissions.js";
 import { downloadShortlistCsv } from "../../utils/screeningCsv.js";
 import {
+  CANDIDATE_STAGE_OPTIONS,
+  CANONICAL_WEIGHT_COMPONENTS,
   DEFAULT_SCREENING_FILTERS,
   SORT_OPTIONS,
   collectAvailableMatchedSkills,
   filterAndSortScoredResults,
   formatScoreValue,
   formatWeightPercent,
+  getScoreTier,
   getSelectedResults,
+  toRawNumericScore,
 } from "../../utils/screeningDomain.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
@@ -91,9 +98,180 @@ function ComponentScoreBar({ label, score, weight }) {
   );
 }
 
-function CandidateBreakdown({ result, weights }) {
+function getStageOption(stage) {
+  return (
+    CANDIDATE_STAGE_OPTIONS.find((opt) => opt.value === stage)
+    ?? CANDIDATE_STAGE_OPTIONS[0]
+  );
+}
+
+function CandidateStageControl({
+  jobId,
+  resumeId,
+  candidateLabel,
+  decision,
+  canEdit,
+  onDecisionUpdated,
+}) {
+  const [saving, setSaving] = useState(false);
+  const currentStage = decision?.stage || "unreviewed";
+  const stageMeta = getStageOption(currentStage);
+
+  if (!canEdit) {
+    return <Badge variant={stageMeta.badgeVariant}>{stageMeta.label}</Badge>;
+  }
+
+  async function handleStageChange(event) {
+    const nextStage = event.target.value;
+    if (nextStage === currentStage || saving) return;
+    setSaving(true);
+    try {
+      const saved = await upsertCandidateDecision(jobId, resumeId, {
+        stage: nextStage,
+        notes: decision?.notes ?? null,
+      });
+      onDecisionUpdated?.(saved);
+      const nextMeta = getStageOption(nextStage);
+      toast.success(`Updated stage to ${nextMeta.label}.`);
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to update candidate stage.");
+      toast.error(parsed.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <select
+      aria-label={`Hiring stage for ${candidateLabel}`}
+      value={currentStage}
+      disabled={saving}
+      onChange={handleStageChange}
+      className="h-7 rounded-full border border-[#e2e2dc] bg-white px-2.5 text-[11px] font-medium text-[#111111] hover:border-[#bdbdb5] focus:border-[#111111] focus:outline-none disabled:opacity-60"
+    >
+      {CANDIDATE_STAGE_OPTIONS.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function CandidateNotesPanel({
+  jobId,
+  resumeId,
+  decision,
+  canEdit,
+  onDecisionUpdated,
+}) {
+  const [notesDraft, setNotesDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const currentStage = decision?.stage || "unreviewed";
+  const savedNotes = decision?.notes || "";
+  const displayedNotes = notesDraft ?? savedNotes;
+  const dirty = notesDraft !== null && notesDraft !== savedNotes;
+
+  async function handleSaveNotes() {
+    if (!canEdit || saving) return;
+    setSaving(true);
+    setErrorMsg("");
+    try {
+      const saved = await upsertCandidateDecision(jobId, resumeId, {
+        stage: currentStage,
+        notes: displayedNotes,
+      });
+      setNotesDraft(null);
+      onDecisionUpdated?.(saved);
+      toast.success("Recruiter notes saved.");
+    } catch (error) {
+      const parsed = extractApiError(error, "Unable to save recruiter notes.");
+      setErrorMsg(parsed.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="pt-3 border-t border-[#ededeb] space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h5 className="text-xs font-semibold text-[#111111]">Recruiter notes</h5>
+        {decision?.updated_by_name && (
+          <span className="text-[11px] text-ink-muted">
+            Last updated by {decision.updated_by_name}
+          </span>
+        )}
+      </div>
+
+      {errorMsg && (
+        <p className="text-xs text-danger-text">{errorMsg}</p>
+      )}
+
+      {canEdit ? (
+        <div className="space-y-2">
+          <textarea
+            rows={2}
+            maxLength={2000}
+            value={displayedNotes}
+            disabled={saving}
+            placeholder="Add interview feedback, screening notes, or follow-ups..."
+            onChange={(event) => {
+              setNotesDraft(event.target.value);
+              setErrorMsg("");
+            }}
+            className="w-full rounded-lg border border-[#e2e2dc] bg-[#fafaf8] focus:bg-white px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-[#111111] focus:outline-none"
+          />
+          <div className="flex justify-end gap-2">
+            {dirty && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={saving}
+                onClick={() => {
+                  setNotesDraft(null);
+                  setErrorMsg("");
+                }}
+              >
+                Cancel
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!dirty || saving}
+              loading={saving}
+              loadingLabel="Saving..."
+              onClick={handleSaveNotes}
+            >
+              Save notes
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-ink-secondary whitespace-pre-wrap break-words">
+          {savedNotes || "No recruiter notes recorded yet."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CandidateBreakdown({
+  jobId,
+  result,
+  weights,
+  decision,
+  canEditDecisions,
+  onDecisionUpdated,
+}) {
   const matched = Array.isArray(result.matched_skills) ? result.matched_skills : [];
   const missing = Array.isArray(result.missing_skills) ? result.missing_skills : [];
+  const parseWarnings = Array.isArray(result.parse_warnings)
+    ? result.parse_warnings.filter((w) => typeof w === "string" && w.trim())
+    : [];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 p-4 sm:p-5 bg-[#fafaf8] border-t border-[#e6e6e1]">
@@ -121,6 +299,22 @@ function CandidateBreakdown({ result, weights }) {
             weight={weights?.semantic}
           />
         </div>
+        {parseWarnings.length > 0 && (
+          <div className="rounded-xl border border-warning-border bg-warning-bg px-3 py-2.5 text-xs text-warning-text space-y-1">
+            <p className="inline-flex items-center gap-1.5 font-semibold">
+              <LuTriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Extraction warnings ({parseWarnings.length})
+            </p>
+            <ul className="list-disc pl-5 space-y-0.5 text-[11.5px]">
+              {parseWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+            <p className="text-[11px] opacity-90">
+              Review extracted details manually; warnings indicate parsing limitations, not candidate suitability.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="rounded-[14px] border border-[#e6e6e1] bg-white p-4 space-y-4">
@@ -200,6 +394,14 @@ function CandidateBreakdown({ result, weights }) {
             </dd>
           </div>
         </dl>
+
+        <CandidateNotesPanel
+          jobId={jobId}
+          resumeId={result.resume_id}
+          decision={decision}
+          canEdit={canEditDecisions}
+          onDecisionUpdated={onDecisionUpdated}
+        />
       </div>
     </div>
   );
@@ -210,7 +412,14 @@ export default function ScreeningResultsPanel({
   jobTitle,
   run,
   isStale = false,
+  isViewingHistorical = false,
+  runHistory = [],
+  selectedRunId = null,
+  onSelectRunId,
   reviewedByResumeId,
+  decisionsByResumeId = null,
+  orgContext = null,
+  onDecisionUpdated,
   selectedIds,
   onToggleSelect,
   onSelectMany,
@@ -220,6 +429,7 @@ export default function ScreeningResultsPanel({
   const [filters, setFilters] = useState(DEFAULT_SCREENING_FILTERS);
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [exportError, setExportError] = useState("");
+  const canEditDecisions = canWriteJobs(orgContext);
 
   const results = useMemo(
     () => (Array.isArray(run?.results) ? run.results : []),
@@ -231,9 +441,29 @@ export default function ScreeningResultsPanel({
     [results],
   );
 
+  const stageCounts = useMemo(() => {
+    const counts = {
+      all: results.length,
+      unreviewed: 0,
+      shortlisted: 0,
+      interview: 0,
+      hired: 0,
+      rejected: 0,
+    };
+    for (const row of results) {
+      const stage = decisionsByResumeId?.get(row.resume_id)?.stage || "unreviewed";
+      if (stage in counts) counts[stage] += 1;
+    }
+    return counts;
+  }, [results, decisionsByResumeId]);
+
   const visibleResults = useMemo(
-    () => filterAndSortScoredResults(results, filters, { reviewedByResumeId }),
-    [results, filters, reviewedByResumeId],
+    () =>
+      filterAndSortScoredResults(results, filters, {
+        reviewedByResumeId,
+        decisionsByResumeId,
+      }),
+    [results, filters, reviewedByResumeId, decisionsByResumeId],
   );
 
   const selectedResults = useMemo(
@@ -246,6 +476,7 @@ export default function ScreeningResultsPanel({
     || Boolean(String(filters.minScore).trim())
     || filters.educationLevel !== "all"
     || filters.skillsReview !== "all"
+    || filters.stage !== "all"
     || Boolean(filters.matchedSkill)
     || filters.sortBy !== "rank";
 
@@ -279,7 +510,11 @@ export default function ScreeningResultsPanel({
       return;
     }
 
-    const exported = downloadShortlistCsv(selectedResults, { jobId, jobTitle });
+    const exported = downloadShortlistCsv(selectedResults, {
+      jobId,
+      jobTitle,
+      decisionsByResumeId,
+    });
     if (exported) {
       toast.success(
         `Exported ${selectedResults.length} shortlisted ${selectedResults.length === 1 ? "candidate" : "candidates"} to CSV.`,
@@ -299,6 +534,11 @@ export default function ScreeningResultsPanel({
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold text-[#111111]">Ranked candidate evaluation</h3>
+              {isViewingHistorical && (
+                <Badge variant="info">
+                  Historical
+                </Badge>
+              )}
               {isStale && (
                 <Badge variant="warning" icon={LuTriangleAlert}>
                   Outdated
@@ -309,11 +549,29 @@ export default function ScreeningResultsPanel({
               <span className="font-mono text-ink-secondary">Run #{run.id}</span> ·{" "}
               <span className="font-mono text-ink-secondary">{run.method}</span> · Generated{" "}
               {formatJobDate(run.created_at)} · {results.length} scored{" "}
-              {results.length === 1 ? "resume" : "resumes"}
+              {results.length === 1 ? "resume" : "resumes"} ·{" "}
+              {CANONICAL_WEIGHT_COMPONENTS.map((comp) => `${comp.shortLabel} ${formatWeightPercent(run.weights?.[comp.key])}`).join(" · ")}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {Array.isArray(runHistory) && runHistory.length > 0 && onSelectRunId && (
+              <Select
+                aria-label="Select scoring run history"
+                value={String(selectedRunId ?? run.id)}
+                onChange={(event) => onSelectRunId(event.target.value)}
+                className="min-h-9 min-w-[200px] rounded-full! border-[#e2e2dc]! bg-[#fafaf8]! text-xs!"
+              >
+                {runHistory.map((item, idx) => (
+                  <option key={item.id} value={String(item.id)}>
+                    Run #{item.id}
+                    {idx === 0 ? " (Latest)" : ""}
+                    {item.is_stale && idx === 0 ? " · Outdated" : ""}
+                    {` · ${formatJobDate(item.created_at)}`}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Button
               type="button"
               variant={selectedResults.length > 0 ? "primary" : "secondary"}
@@ -330,6 +588,21 @@ export default function ScreeningResultsPanel({
             </Button>
           </div>
         </div>
+
+        {isViewingHistorical && onSelectRunId && (
+          <div className="px-5 py-2.5 border-b border-info-border bg-info-bg/50 flex flex-wrap items-center justify-between gap-2 text-xs text-info-text">
+            <span>
+              Viewing historical scoring run #{run.id}. Switch back to inspect the latest run.
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelectRunId(null)}
+              className="font-semibold underline underline-offset-2"
+            >
+              Return to latest run
+            </button>
+          </div>
+        )}
 
         {/* Session Shortlist Info Bar */}
         <div
@@ -388,6 +661,33 @@ export default function ScreeningResultsPanel({
 
         {/* Filter & Sort Controls */}
         <div className="px-5 py-3.5 border-b border-line space-y-3" aria-label="Filter and sort scored candidates">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by hiring stage">
+            {[
+              { value: "all", label: `All stages (${stageCounts.all})` },
+              ...CANDIDATE_STAGE_OPTIONS.map((opt) => ({
+                value: opt.value,
+                label: `${opt.label} (${stageCounts[opt.value] ?? 0})`,
+              })),
+            ].map((pill) => {
+              const active = filters.stage === pill.value;
+              return (
+                <button
+                  key={pill.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateFilter("stage", pill.value)}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums ${
+                    active
+                      ? "border-[#111111] bg-[#111111] text-white"
+                      : "border-[#e2e2dc] bg-white text-ink-secondary hover:bg-[#fafaf8]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
             <div className="sm:col-span-2">
               <label htmlFor="screening-search" className="block text-[11px] font-semibold text-ink-muted mb-1">
@@ -604,6 +904,17 @@ export default function ScreeningResultsPanel({
                 </button>
               )}
 
+              {filters.stage !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => updateFilter("stage", "all")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
+                >
+                  <span>Stage: {getStageOption(filters.stage).label}</span>
+                  <LuX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
               {filters.sortBy !== "rank" && (
                 <button
                   type="button"
@@ -690,6 +1001,7 @@ export default function ScreeningResultsPanel({
                     const isSelected = selectedIds.has(result.resume_id);
                     const isExpanded = expandedIds.has(result.resume_id);
                     const isReviewed = Boolean(reviewedByResumeId?.get(result.resume_id));
+                    const decision = decisionsByResumeId?.get(result.resume_id) ?? null;
                     const displayName = result.candidate_name || result.filename;
                     const breakdownId = `score-breakdown-${result.resume_id}`;
                     const matchedSkills = Array.isArray(result.matched_skills)
@@ -699,13 +1011,15 @@ export default function ScreeningResultsPanel({
                       ? result.missing_skills
                       : [];
 
-                    const numericScore = Number.isFinite(Number(result.overall_score))
-                      ? Math.min(100, Math.max(0, Number(result.overall_score)))
-                      : 0;
+                    const parseWarnings = Array.isArray(result.parse_warnings)
+                      ? result.parse_warnings.filter((w) => typeof w === "string" && w.trim())
+                      : [];
+                    const numericScore = toRawNumericScore(result.overall_score) ?? 0;
+                    const scoreTier = getScoreTier(result.overall_score);
                     const scoreBarColor =
-                      numericScore >= 75
+                      scoreTier === "high"
                         ? "bg-[#059669]"
-                        : numericScore >= 50
+                        : scoreTier === "medium"
                           ? "bg-[#111111]"
                           : "bg-[#a8a8a2]";
 
@@ -760,6 +1074,13 @@ export default function ScreeningResultsPanel({
                                       Reviewed
                                     </Badge>
                                   )}
+                                  {parseWarnings.length > 0 && (
+                                    <span title={parseWarnings.join(" • ")} className="shrink-0">
+                                      <Badge variant="warning" icon={LuTriangleAlert}>
+                                        {parseWarnings.length === 1 ? "1 warning" : `${parseWarnings.length} warnings`}
+                                      </Badge>
+                                    </span>
+                                  )}
                                 </div>
                                 <p
                                   title={result.filename}
@@ -768,6 +1089,19 @@ export default function ScreeningResultsPanel({
                                   <LuFileText className="h-3 w-3 shrink-0" aria-hidden="true" />
                                   <span className="truncate">{result.filename}</span>
                                 </p>
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  <CandidateStageControl
+                                    jobId={jobId}
+                                    resumeId={result.resume_id}
+                                    candidateLabel={displayName}
+                                    decision={decision}
+                                    canEdit={canEditDecisions}
+                                    onDecisionUpdated={onDecisionUpdated}
+                                  />
+                                  {decision?.notes && (
+                                    <Badge variant="neutral">Has notes</Badge>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </td>
@@ -877,7 +1211,14 @@ export default function ScreeningResultsPanel({
                         {isExpanded && (
                           <tr id={breakdownId}>
                             <td colSpan={6} className="p-0">
-                              <CandidateBreakdown result={result} weights={run.weights} />
+                              <CandidateBreakdown
+                                jobId={jobId}
+                                result={result}
+                                weights={run.weights}
+                                decision={decision}
+                                canEditDecisions={canEditDecisions}
+                                onDecisionUpdated={onDecisionUpdated}
+                              />
                             </td>
                           </tr>
                         )}
@@ -894,8 +1235,12 @@ export default function ScreeningResultsPanel({
                 const isSelected = selectedIds.has(result.resume_id);
                 const isExpanded = expandedIds.has(result.resume_id);
                 const isReviewed = Boolean(reviewedByResumeId?.get(result.resume_id));
+                const decision = decisionsByResumeId?.get(result.resume_id) ?? null;
                 const displayName = result.candidate_name || result.filename;
                 const breakdownId = `mobile-score-breakdown-${result.resume_id}`;
+                const parseWarnings = Array.isArray(result.parse_warnings)
+                  ? result.parse_warnings.filter((w) => typeof w === "string" && w.trim())
+                  : [];
 
                 return (
                   <li key={result.resume_id} className="p-4 space-y-3">
@@ -922,11 +1267,31 @@ export default function ScreeningResultsPanel({
                                 Reviewed
                               </Badge>
                             )}
+                            {parseWarnings.length > 0 && (
+                              <span title={parseWarnings.join(" • ")}>
+                                <Badge variant="warning" icon={LuTriangleAlert}>
+                                  {parseWarnings.length === 1 ? "1 warning" : `${parseWarnings.length} warnings`}
+                                </Badge>
+                              </span>
+                            )}
                           </div>
                           <p className="text-sm font-semibold text-[#111111] break-words">
                             {result.candidate_name || "Name not extracted"}
                           </p>
                           <p className="text-xs text-ink-muted break-words">{result.filename}</p>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <CandidateStageControl
+                              jobId={jobId}
+                              resumeId={result.resume_id}
+                              candidateLabel={displayName}
+                              decision={decision}
+                              canEdit={canEditDecisions}
+                              onDecisionUpdated={onDecisionUpdated}
+                            />
+                            {decision?.notes && (
+                              <Badge variant="neutral">Has notes</Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -987,7 +1352,14 @@ export default function ScreeningResultsPanel({
 
                     {isExpanded && (
                       <div id={breakdownId} className="rounded-[12px] border border-[#e6e6e1] overflow-hidden">
-                        <CandidateBreakdown result={result} weights={run.weights} />
+                        <CandidateBreakdown
+                          jobId={jobId}
+                          result={result}
+                          weights={run.weights}
+                          decision={decision}
+                          canEditDecisions={canEditDecisions}
+                          onDecisionUpdated={onDecisionUpdated}
+                        />
                       </div>
                     )}
                   </li>

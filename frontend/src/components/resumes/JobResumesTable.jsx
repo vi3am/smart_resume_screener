@@ -1,17 +1,23 @@
+import { useMemo, useState } from "react";
 import {
+  FiAlertTriangle,
   FiCheckCircle,
   FiEye,
   FiFileText,
   FiLoader,
   FiRefreshCw,
+  FiSearch,
   FiTrash2,
+  FiX,
 } from "react-icons/fi";
 import { formatJobDate } from "../../utils/jobDomain.js";
 import {
   getResumeActionPermissions,
   getResumeStatusMeta,
+  hasParseWarnings,
   parseResumeDataSafe,
 } from "../../utils/resumeDomain.js";
+import { canWriteJobs } from "../../utils/rolePermissions.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
@@ -79,6 +85,7 @@ export default function JobResumesTable({
   loading = false,
   refreshing = false,
   deletingResumeId = null,
+  deletingAll = false,
   liveSyncActive = false,
   liveSyncError = "",
   liveSyncPaused = false,
@@ -88,13 +95,22 @@ export default function JobResumesTable({
   onRefresh,
   onInspect,
   onRequestDelete,
+  onRequestDeleteAll,
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const canDeleteAll = canWriteJobs(orgContext);
   const statusCounts = resumes.reduce(
     (acc, item) => {
       if (item?.status in acc) acc[item.status] += 1;
       return acc;
     },
     { queued: 0, processing: 0, done: 0, failed: 0 },
+  );
+  const needsReviewCount = resumes.reduce(
+    (acc, item) =>
+      acc + (hasParseWarnings(item, parseResumeDataSafe(item?.parsed_data)) ? 1 : 0),
+    0,
   );
 
   const inFlightCount = statusCounts.queued + statusCounts.processing;
@@ -104,6 +120,32 @@ export default function JobResumesTable({
     resumes.length > 0 && settledCount > 0
       ? Math.min(100, Math.round((settledCount / resumes.length) * 100))
       : 0;
+
+  const filteredResumes = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return resumes.filter((resume) => {
+      if (statusFilter === "done" && resume.status !== "done") return false;
+      if (statusFilter === "processing" && resume.status !== "processing" && resume.status !== "queued") {
+        return false;
+      }
+      if (statusFilter === "failed" && resume.status !== "failed") return false;
+      if (!query) return true;
+
+      const parsed = parseResumeDataSafe(resume.parsed_data);
+      const haystack = [
+        resume.filename,
+        parsed.name,
+        parsed.email,
+        ...(Array.isArray(parsed.skills) ? parsed.skills : []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [resumes, searchQuery, statusFilter]);
+
+  const hasActiveFilter = Boolean(searchQuery.trim()) || statusFilter !== "all";
 
   return (
     <div className="surface-card overflow-hidden">
@@ -130,6 +172,11 @@ export default function JobResumesTable({
                   Completed: {statusCounts.done}
                 </Badge>
               )}
+              {needsReviewCount > 0 && (
+                <Badge variant="warning" dot className="tabular-nums">
+                  Needs review: {needsReviewCount}
+                </Badge>
+              )}
               {statusCounts.queued > 0 && (
                 <Badge variant="info" dot className="tabular-nums">
                   Queued: {statusCounts.queued}
@@ -149,19 +196,34 @@ export default function JobResumesTable({
           )}
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          loading={refreshing}
-          loadingLabel="Refreshing..."
-          disabled={loading}
-          onClick={onRefresh}
-          className="self-start sm:self-center shrink-0"
-        >
-          <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={refreshing}
+            loadingLabel="Refreshing..."
+            disabled={loading || deletingAll}
+            onClick={onRefresh}
+          >
+            <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </Button>
+          {canDeleteAll && !loading && !error && resumes.length > 0 && onRequestDeleteAll && (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={deletingAll}
+              loadingLabel="Deleting all..."
+              disabled={loading || Boolean(deletingResumeId)}
+              onClick={onRequestDeleteAll}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Delete all
+            </Button>
+          )}
+        </div>
       </div>
 
       <span role="status" aria-live="polite" className="sr-only">
@@ -206,6 +268,61 @@ export default function JobResumesTable({
         )
       )}
 
+      {!loading && !error && resumes.length > 0 && (
+        <div className="px-5 py-3 border-b border-line bg-surface-subtle/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="relative flex-1 max-w-sm">
+            <FiSearch
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search filename, candidate, or skill..."
+              aria-label="Filter uploaded resumes"
+              className="w-full min-h-8.5 rounded-lg border border-line bg-surface pl-8 pr-8 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear resume search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink p-1"
+              >
+                <FiX className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+            {[
+              { value: "all", label: `All (${resumes.length})` },
+              { value: "done", label: `Done (${statusCounts.done})` },
+              { value: "processing", label: `Processing (${inFlightCount})` },
+              { value: "failed", label: `Failed (${statusCounts.failed})` },
+            ].map((pill) => {
+              const active = statusFilter === pill.value;
+              return (
+                <button
+                  key={pill.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(pill.value)}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums ${
+                    active
+                      ? "border-ink bg-ink text-white"
+                      : "border-line bg-surface text-ink-secondary hover:bg-surface-hover"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {error ? (
         <div className="p-5">
           <GlobalNoticeBanner
@@ -243,6 +360,26 @@ export default function JobResumesTable({
           description="Uploaded PDF and DOCX resumes appear here."
           className="border-0 shadow-none rounded-none"
         />
+      ) : filteredResumes.length === 0 && hasActiveFilter ? (
+        <EmptyState
+          icon={FiSearch}
+          title="No resumes match your filters"
+          description="Try a different search query or reset the status filter."
+          action={
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("all");
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+          className="border-0 shadow-none rounded-none"
+        />
       ) : (
         <>
           {/* Desktop table view */}
@@ -259,9 +396,10 @@ export default function JobResumesTable({
                 </tr>
               </thead>
               <tbody>
-                {resumes.map((resume) => {
+                {filteredResumes.map((resume) => {
                   const parsed = parseResumeDataSafe(resume.parsed_data);
                   const statusMeta = getResumeStatusMeta(resume.status);
+                  const needsReview = hasParseWarnings(resume, parsed);
                   const permissions = getResumeActionPermissions(resume, orgContext);
                   const inFlight = resume.status === "queued" || resume.status === "processing";
                   const isDeleting = deletingResumeId === resume.id;
@@ -306,9 +444,16 @@ export default function JobResumesTable({
                             {statusMeta.label}
                           </Badge>
                         ) : (
-                          <Badge variant={statusMeta.variant} dot>
-                            {statusMeta.label}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={statusMeta.variant} dot>
+                              {statusMeta.label}
+                            </Badge>
+                            {needsReview && (
+                              <Badge variant="warning" icon={FiAlertTriangle}>
+                                Needs review
+                              </Badge>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td>
@@ -352,9 +497,10 @@ export default function JobResumesTable({
 
           {/* Mobile stacked card view */}
           <ul className="md:hidden divide-y divide-line">
-            {resumes.map((resume) => {
+            {filteredResumes.map((resume) => {
               const parsed = parseResumeDataSafe(resume.parsed_data);
               const statusMeta = getResumeStatusMeta(resume.status);
+              const needsReview = hasParseWarnings(resume, parsed);
               const permissions = getResumeActionPermissions(resume, orgContext);
               const inFlight = resume.status === "queued" || resume.status === "processing";
               const isDeleting = deletingResumeId === resume.id;
@@ -398,9 +544,16 @@ export default function JobResumesTable({
                         {statusMeta.label}
                       </Badge>
                     ) : (
-                      <Badge variant={statusMeta.variant} className="shrink-0">
-                        {statusMeta.label}
-                      </Badge>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                        <Badge variant={statusMeta.variant}>
+                          {statusMeta.label}
+                        </Badge>
+                        {needsReview && (
+                          <Badge variant="warning" icon={FiAlertTriangle}>
+                            Needs review
+                          </Badge>
+                        )}
+                      </div>
                     )}
                   </div>
 

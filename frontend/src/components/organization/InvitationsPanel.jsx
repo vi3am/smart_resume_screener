@@ -84,6 +84,16 @@ function OneTimeTokenNotice({
         <span>
           Expires {formatOrganizationDateTime(createdInvitation.expires_at)}
         </span>
+        {createdInvitation.email_sent ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-success-bg border border-success-border px-2 py-0.5 text-[11px] font-medium text-success-text">
+            <FiMail className="h-3 w-3" aria-hidden="true" />
+            Invitation email sent
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface border border-line px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+            Email not sent automatically — copy link below
+          </span>
+        )}
       </div>
 
       <div className="rounded-md border border-line bg-surface px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  FiAlertTriangle,
   FiCheckCircle,
   FiFileText,
   FiInfo,
@@ -11,6 +12,7 @@ import {
   FiTrash2,
   FiX,
 } from "react-icons/fi";
+import { upsertCandidateDecision } from "../../api/decisionsApi.js";
 import { extractApiError } from "../../api/errorMessage.js";
 import {
   getResumeText,
@@ -25,10 +27,13 @@ import {
   formatResumeExperience,
   getResumeActionPermissions,
   getResumeStatusMeta,
+  hasParseWarnings,
   parseResumeDataSafe,
   validateResumeSkills,
 } from "../../utils/resumeDomain.js";
+import { canWriteJobs } from "../../utils/rolePermissions.js";
 import { markScoringStale } from "../../utils/scoringState.js";
+import { CANDIDATE_STAGE_OPTIONS } from "../../utils/screeningDomain.js";
 import { handleHorizontalTabKeyDown } from "../../utils/tabKeyboard.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
@@ -55,16 +60,19 @@ const TABS = [
 function ResumeDetailPanel({
   jobId,
   resume,
+  decision = null,
   orgContext,
   titleId,
   closeButtonRef,
   onClose,
+  onDecisionUpdated,
   onResumeUpdated,
   onRequestDelete,
   onBusyChange,
 }) {
   const parsed = parseResumeDataSafe(resume.parsed_data);
   const statusMeta = getResumeStatusMeta(resume.status);
+  const needsReview = hasParseWarnings(resume, parsed);
   const permissions = getResumeActionPermissions(resume, orgContext);
 
   const [activeTab, setActiveTab] = useState("overview");
@@ -97,8 +105,41 @@ function ResumeDetailPanel({
   const [reparseNotice, setReparseNotice] = useState("");
   const reparsingRef = useRef(false);
 
+  // Recruiter stage & notes state
+  const canEditDecision = canWriteJobs(orgContext);
+  const [stageDraft, setStageDraft] = useState(null);
+  const [notesDraft, setNotesDraft] = useState(null);
+  const [savingDecision, setSavingDecision] = useState(false);
+  const [decisionError, setDecisionError] = useState("");
+  const displayedStage = stageDraft ?? decision?.stage ?? "unreviewed";
+  const displayedNotes = notesDraft ?? decision?.notes ?? "";
+  const decisionDirty =
+    (stageDraft !== null && stageDraft !== (decision?.stage ?? "unreviewed"))
+    || (notesDraft !== null && notesDraft !== (decision?.notes ?? ""));
+
+  async function handleSaveDecision() {
+    if (!canEditDecision || savingDecision) return;
+    setSavingDecision(true);
+    setDecisionError("");
+    try {
+      const saved = await upsertCandidateDecision(jobId, resume.id, {
+        stage: displayedStage,
+        notes: displayedNotes,
+      });
+      setStageDraft(null);
+      setNotesDraft(null);
+      onDecisionUpdated?.(saved);
+      toast.success("Candidate stage and notes saved.");
+    } catch (error) {
+      const parsedErr = extractApiError(error, "Unable to save candidate stage and notes.");
+      setDecisionError(parsedErr.message);
+    } finally {
+      setSavingDecision(false);
+    }
+  }
+
   const displayedSkills = skillsDirty ? skillsDraft : parsed.skills;
-  const isBusy = savingSkills || reparsing;
+  const isBusy = savingSkills || reparsing || savingDecision;
 
   useEffect(() => {
     onBusyChange?.(isBusy);
@@ -214,6 +255,11 @@ function ResumeDetailPanel({
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+            {needsReview && (
+              <Badge variant="warning" icon={FiAlertTriangle}>
+                Needs review
+              </Badge>
+            )}
             {parsed.skills_reviewed && (
               <Badge variant="success" icon={FiCheckCircle}>
                 Skills reviewed
@@ -309,6 +355,26 @@ function ResumeDetailPanel({
               />
             )}
 
+            {needsReview && (
+              <GlobalNoticeBanner
+                variant="warning"
+                title="Extraction may be incomplete"
+                message={parsed.parse_warnings.join(" ")}
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setActiveTab(permissions.canEditSkills ? "skills" : "text")
+                    }
+                  >
+                    {permissions.canEditSkills ? "Review skills" : "View extracted text"}
+                  </Button>
+                }
+              />
+            )}
+
             <dl className="divide-y divide-line rounded-lg border border-line text-sm">
               <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
                 <dt className="text-xs font-semibold text-ink-muted">Filename</dt>
@@ -360,6 +426,110 @@ function ResumeDetailPanel({
                 </dd>
               </div>
             </dl>
+
+            <div className="rounded-lg border border-line bg-surface-subtle/50 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-ink-secondary">
+                  Pipeline stage &amp; notes
+                </h3>
+                {decision?.updated_by_name && (
+                  <span className="text-[11px] text-ink-muted">
+                    Updated by {decision.updated_by_name}
+                  </span>
+                )}
+              </div>
+
+              {decisionError && (
+                <GlobalNoticeBanner
+                  variant="error"
+                  message={decisionError}
+                  onDismiss={() => setDecisionError("")}
+                />
+              )}
+
+              {canEditDecision ? (
+                <div className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor={`drawer-stage-${resume.id}`}
+                      className="block text-xs font-medium text-ink-secondary mb-1"
+                    >
+                      Stage
+                    </label>
+                    <select
+                      id={`drawer-stage-${resume.id}`}
+                      value={displayedStage}
+                      disabled={savingDecision}
+                      onChange={(event) => {
+                        setStageDraft(event.target.value);
+                        setDecisionError("");
+                      }}
+                      className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:border-brand focus:outline-none"
+                    >
+                      {CANDIDATE_STAGE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`drawer-notes-${resume.id}`}
+                      className="block text-xs font-medium text-ink-secondary mb-1"
+                    >
+                      Recruiter notes
+                    </label>
+                    <textarea
+                      id={`drawer-notes-${resume.id}`}
+                      rows={3}
+                      maxLength={2000}
+                      value={displayedNotes}
+                      disabled={savingDecision}
+                      placeholder="Add interview feedback or evaluation notes..."
+                      onChange={(event) => {
+                        setNotesDraft(event.target.value);
+                        setDecisionError("");
+                      }}
+                      className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={!decisionDirty || savingDecision}
+                      loading={savingDecision}
+                      loadingLabel="Saving..."
+                      onClick={handleSaveDecision}
+                    >
+                      <FiSave className="h-3.5 w-3.5" aria-hidden="true" />
+                      Save decision
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  <div>
+                    <Badge
+                      variant={
+                        CANDIDATE_STAGE_OPTIONS.find((o) => o.value === displayedStage)
+                          ?.badgeVariant ?? "neutral"
+                      }
+                    >
+                      {CANDIDATE_STAGE_OPTIONS.find((o) => o.value === displayedStage)?.label ??
+                        displayedStage}
+                    </Badge>
+                  </div>
+                  <p className="text-ink-secondary whitespace-pre-wrap break-words">
+                    {displayedNotes || "No recruiter notes recorded yet."}
+                  </p>
+                </div>
+              )}
+            </div>
 
             {(permissions.canReparse || permissions.canDelete) && (
               <div className="rounded-lg border border-line bg-surface-subtle/50 p-4 space-y-3">
@@ -629,8 +799,10 @@ export default function ResumeDetailDrawer({
   open,
   jobId,
   resume,
+  decision = null,
   orgContext,
   onClose,
+  onDecisionUpdated,
   onResumeUpdated,
   onRequestDelete,
 }) {
@@ -722,10 +894,12 @@ export default function ResumeDetailDrawer({
           key={resume.id}
           jobId={jobId}
           resume={resume}
+          decision={decision}
           orgContext={orgContext}
           titleId={titleId}
           closeButtonRef={closeButtonRef}
           onClose={onClose}
+          onDecisionUpdated={onDecisionUpdated}
           onResumeUpdated={onResumeUpdated}
           onRequestDelete={onRequestDelete}
           onBusyChange={handleBusyChange}

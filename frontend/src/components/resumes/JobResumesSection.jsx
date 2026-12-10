@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { listJobBatches } from "../../api/batchesApi.js";
 import { extractApiError } from "../../api/errorMessage.js";
-import { deleteResume, listResumes } from "../../api/resumesApi.js";
+import { deleteAllResumes, deleteResume, listResumes } from "../../api/resumesApi.js";
 import { useJobResumesLiveSync } from "../../hooks/useJobResumesLiveSync.js";
 import {
   detectResumeStatusTransitions,
@@ -10,13 +10,12 @@ import {
   hasInFlightJobWork,
   upsertResumeItem,
 } from "../../utils/resumeLiveSync.js";
-import { sanitizeResumeFilename } from "../../utils/resumeUploadValidation.js";
 import { canWriteJobs } from "../../utils/rolePermissions.js";
 import { markScoringStale } from "../../utils/scoringState.js";
-import BatchDetailPanel from "../batches/BatchDetailPanel.jsx";
-import BatchHistoryPanel from "../batches/BatchHistoryPanel.jsx";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
+import Button from "../ui/Button.jsx";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
+import BatchMonitorDrawer from "./BatchMonitorDrawer.jsx";
 import JobResumesTable from "./JobResumesTable.jsx";
 import ResumeDetailDrawer from "./ResumeDetailDrawer.jsx";
 import ResumeUploadDropzone from "./ResumeUploadDropzone.jsx";
@@ -29,6 +28,8 @@ export default function JobResumesSection({
   orgContext,
   hidden = false,
   selectedResumeId: controlledSelectedResumeId,
+  decisionsByResumeId = null,
+  onDecisionUpdated,
   onSelectResumeId,
   onResumesLoaded,
   onResumeMutated,
@@ -67,6 +68,11 @@ export default function JobResumesSection({
   const [deleteResumeError, setDeleteResumeError] = useState("");
   const deletingRef = useRef(false);
 
+  const [deleteAllDialogOpen, setDeleteAllDialogOpen] = useState(false);
+  const [deletingAllResumes, setDeletingAllResumes] = useState(false);
+  const [deleteAllError, setDeleteAllError] = useState("");
+  const deletingAllRef = useRef(false);
+
   // Batch monitoring state (job-scoped GET /jobs/{jobId}/resumes/batches)
   const [batchesRefreshToken, setBatchesRefreshToken] = useState(0);
   const batchesFetchKey = `${activeOrganizationId ?? "none"}:${jobId}:${batchesRefreshToken}`;
@@ -76,24 +82,28 @@ export default function JobResumesSection({
     items: EMPTY_BATCHES,
     error: "",
   });
-  const [selectedBatchId, setSelectedBatchId] = useState(null);
-  const [sessionFileCache, setSessionFileCache] = useState(() => new Map());
   const [deletedResumeIds, setDeletedResumeIds] = useState(() => new Set());
+  const [deletedBatchIds, setDeletedBatchIds] = useState(() => new Set());
+  const [clearUploadToken, setClearUploadToken] = useState(0);
+  const [batchDrawerOpen, setBatchDrawerOpen] = useState(false);
+  const [activeBatchId, setActiveBatchId] = useState(null);
 
   const isFirstLoad = !resumesState.loadedOnce;
   const isRefreshing = resumesState.loadedOnce && resumesState.key !== fetchKey;
   const resumes = resumesState.items;
   const loadError = resumesState.error;
 
-  const isBatchesFirstLoad = !batchesState.loadedOnce;
-  const isBatchesRefreshing = batchesState.loadedOnce && batchesState.key !== batchesFetchKey;
   const batches = batchesState.items;
-  const batchesError = batchesState.error;
 
   const resumesRef = useRef(resumes);
   useEffect(() => {
     resumesRef.current = resumes;
   }, [resumes]);
+
+  const batchesRef = useRef(batches);
+  useEffect(() => {
+    batchesRef.current = batches;
+  }, [batches]);
 
   const hasInFlight = useMemo(
     () => hasInFlightJobWork({ resumes, batches }),
@@ -237,13 +247,6 @@ export default function JobResumesSection({
     }
   }, [pausedOnError, syncNow, triggerRefresh]);
 
-  const handleManualBatchesRefresh = useCallback(() => {
-    triggerBatchesRefresh();
-    if (pausedOnError) {
-      void syncNow();
-    }
-  }, [pausedOnError, syncNow, triggerBatchesRefresh]);
-
   const handleBatchUpdated = useCallback((updatedBatch) => {
     if (!updatedBatch?.batch_id) return;
     invalidateInFlight();
@@ -263,17 +266,6 @@ export default function JobResumesSection({
   const handleUploaded = useCallback(
     (payload) => {
       invalidateInFlight();
-      const files = Array.isArray(payload?.files) ? payload.files : [];
-      if (files.length > 0) {
-        setSessionFileCache((prev) => {
-          const next = new Map(prev);
-          for (const file of files) {
-            const name = sanitizeResumeFilename(file?.name);
-            if (name) next.set(name, file);
-          }
-          return next;
-        });
-      }
       if (payload?.resume?.id != null) {
         const nextItems = upsertResumeItem(resumesRef.current, payload.resume);
         resumesRef.current = nextItems;
@@ -301,31 +293,6 @@ export default function JobResumesSection({
       triggerRefresh,
       triggerBatchesRefresh,
     ],
-  );
-
-  const handleOpenBatch = useCallback(
-    (batchId) => {
-      setSelectedResumeId(null);
-      setSelectedBatchId(batchId);
-    },
-    [setSelectedResumeId],
-  );
-
-  const handleCompletedWorkChanged = useCallback(() => {
-    invalidateInFlight();
-    onResumeMutated?.();
-    triggerRefresh();
-  }, [invalidateInFlight, onResumeMutated, triggerRefresh]);
-
-  const selectedBatch = useMemo(
-    () => batches.find((item) => item.batch_id === selectedBatchId) ?? null,
-    [batches, selectedBatchId],
-  );
-
-  const selectedBatchLiveSynced = Boolean(
-    isLiveSyncing
-      && selectedBatchId
-      && batches.some((item) => item.batch_id === selectedBatchId),
   );
 
   const selectedResume = useMemo(
@@ -363,6 +330,81 @@ export default function JobResumesSection({
     },
     [setSelectedResumeId],
   );
+
+  const handleRequestDeleteAll = useCallback(() => {
+    setSelectedResumeId(null);
+    setDeleteAllError("");
+    setDeleteAllDialogOpen(true);
+  }, [setSelectedResumeId]);
+
+  async function handleConfirmDeleteAllResumes() {
+    if (!writable || deletingAllRef.current || deletingRef.current || resumesRef.current.length === 0) {
+      return;
+    }
+
+    deletingAllRef.current = true;
+    setDeletingAllResumes(true);
+    setDeleteAllError("");
+
+    const previousResumes = resumesRef.current;
+    const previousBatches = batchesRef.current;
+
+    try {
+      const result = await deleteAllResumes(jobId);
+      invalidateInFlight();
+      markScoringStale(jobId);
+      setDeleteAllDialogOpen(false);
+      setBatchDrawerOpen(false);
+      setActiveBatchId(null);
+      setClearUploadToken((token) => token + 1);
+      setDeletedResumeIds((prev) => {
+        const next = new Set(prev);
+        for (const item of previousResumes) {
+          if (item?.id != null) next.add(item.id);
+        }
+        return next;
+      });
+      setDeletedBatchIds((prev) => {
+        const next = new Set(prev);
+        for (const batch of previousBatches) {
+          if (batch?.batch_id) next.add(batch.batch_id);
+        }
+        return next;
+      });
+      resumesRef.current = [];
+      batchesRef.current = [];
+      setResumesState((prev) => ({
+        loadedOnce: true,
+        key: prev.key ?? fetchKey,
+        items: [],
+        error: "",
+      }));
+      setBatchesState((prev) => ({
+        loadedOnce: true,
+        key: prev.key ?? batchesFetchKey,
+        items: [],
+        error: "",
+      }));
+      onResumesLoaded?.([]);
+      const deletedCount =
+        typeof result?.deleted_count === "number" ? result.deleted_count : previousResumes.length;
+      const summary = `Deleted ${deletedCount} ${deletedCount === 1 ? "resume" : "resumes"} from this job posting.`;
+      setResumeNotice(summary);
+      toast.success(summary);
+      onResumeMutated?.();
+      triggerRefresh();
+      triggerBatchesRefresh();
+    } catch (error) {
+      const parsed = extractApiError(
+        error,
+        "Unable to delete all resumes right now.",
+      );
+      setDeleteAllError(parsed.message);
+    } finally {
+      deletingAllRef.current = false;
+      setDeletingAllResumes(false);
+    }
+  }
 
   async function handleConfirmDeleteResume() {
     if (!resumeToDelete || !writable || deletingRef.current) return;
@@ -418,14 +460,33 @@ export default function JobResumesSection({
         hidden={hidden}
         className={hidden ? "hidden" : "space-y-5"}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="job-resumes-section-heading" className="text-base font-bold text-ink">
-            Resumes
-          </h2>
-          {resumesState.loadedOnce && !loadError && (
-            <span className="text-xs font-medium text-ink-muted tabular-nums">
-              · {resumes.length}
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="job-resumes-section-heading" className="text-base font-bold text-ink">
+              Resumes
+            </h2>
+            {resumesState.loadedOnce && !loadError && (
+              <span className="text-xs font-medium text-ink-muted tabular-nums">
+                · {resumes.length}
+              </span>
+            )}
+          </div>
+          {batches.length > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setActiveBatchId((prev) =>
+                  prev && batches.some((b) => b.batch_id === prev)
+                    ? prev
+                    : (batches[0]?.batch_id || null),
+                );
+                setBatchDrawerOpen(true);
+              }}
+            >
+              Upload batches ({batches.length})
+            </Button>
           )}
         </div>
 
@@ -443,11 +504,15 @@ export default function JobResumesSection({
             existingResumes={resumes}
             batches={batches}
             deletedResumeIds={deletedResumeIds}
+            deletedBatchIds={deletedBatchIds}
+            clearUploadToken={clearUploadToken}
             liveSyncActive={isLiveSyncing}
             onUploaded={handleUploaded}
-            onInspectBatch={handleOpenBatch}
+            onInspectBatch={(batchId) => {
+              setActiveBatchId(batchId);
+              setBatchDrawerOpen(true);
+            }}
             onInspectResume={(resumeId) => {
-              setSelectedBatchId(null);
               setSelectedResumeId(resumeId);
             }}
           />
@@ -458,6 +523,7 @@ export default function JobResumesSection({
           loading={isFirstLoad}
           refreshing={isRefreshing}
           deletingResumeId={deletingResume ? (resumeToDelete?.id ?? null) : null}
+          deletingAll={deletingAllResumes}
           liveSyncActive={isLiveSyncing}
           liveSyncError={syncError}
           liveSyncPaused={pausedOnError}
@@ -466,47 +532,40 @@ export default function JobResumesSection({
           orgContext={orgContext}
           onRefresh={handleManualRefresh}
           onInspect={(resume) => {
-            setSelectedBatchId(null);
             setSelectedResumeId(resume.id);
           }}
           onRequestDelete={handleRequestDelete}
-        />
-
-        <BatchHistoryPanel
-          batches={batches}
-          loading={isBatchesFirstLoad}
-          refreshing={isBatchesRefreshing}
-          liveSyncActive={isLiveSyncing}
-          error={batchesError}
-          onRefresh={handleManualBatchesRefresh}
-          onSelectBatch={handleOpenBatch}
+          onRequestDeleteAll={handleRequestDeleteAll}
         />
       </section>
-
-      <BatchDetailPanel
-        open={Boolean(selectedBatch)}
-        jobId={jobId}
-        batch={selectedBatch}
-        orgContext={orgContext}
-        sessionFileCache={sessionFileCache}
-        liveSyncActive={selectedBatchLiveSynced}
-        onClose={() => setSelectedBatchId(null)}
-        onBatchUpdated={handleBatchUpdated}
-        onCompletedWorkChanged={handleCompletedWorkChanged}
-        onInspectResume={(resumeId) => {
-          setSelectedBatchId(null);
-          setSelectedResumeId(resumeId);
-        }}
-      />
 
       <ResumeDetailDrawer
         open={Boolean(selectedResume)}
         jobId={jobId}
         resume={selectedResume}
+        decision={selectedResume ? (decisionsByResumeId?.get(selectedResume.id) ?? null) : null}
         orgContext={orgContext}
+        onDecisionUpdated={onDecisionUpdated}
         onClose={() => setSelectedResumeId(null)}
         onResumeUpdated={handleResumeUpdated}
         onRequestDelete={handleRequestDelete}
+      />
+
+      <BatchMonitorDrawer
+        open={batchDrawerOpen}
+        jobId={jobId}
+        batchId={activeBatchId}
+        batches={batches}
+        orgContext={orgContext}
+        onSelectBatchId={setActiveBatchId}
+        onBatchUpdated={handleBatchUpdated}
+        onRetrySuccess={() => {
+          onResumeMutated?.();
+          triggerRefresh();
+          triggerBatchesRefresh();
+        }}
+        onRefreshBatches={triggerBatchesRefresh}
+        onClose={() => setBatchDrawerOpen(false)}
       />
 
       <ConfirmDialog
@@ -528,6 +587,25 @@ export default function JobResumesSection({
           if (!deletingResume) {
             setResumeToDelete(null);
             setDeleteResumeError("");
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteAllDialogOpen}
+        title={`Delete all ${resumes.length} ${resumes.length === 1 ? "resume" : "resumes"} permanently?`}
+        description="This permanently removes every resume record, extracted text, parsed skills, and upload batch history for this job posting. This action cannot be undone."
+        confirmLabel="Delete all permanently"
+        confirmLoadingLabel="Deleting all..."
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deletingAllResumes}
+        error={deleteAllError}
+        onConfirm={handleConfirmDeleteAllResumes}
+        onCancel={() => {
+          if (!deletingAllResumes) {
+            setDeleteAllDialogOpen(false);
+            setDeleteAllError("");
           }
         }}
       />

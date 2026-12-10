@@ -26,6 +26,8 @@ export const SHORTLIST_CSV_HEADERS = [
   "Education level",
   "Education in progress",
   "Required education level",
+  "Stage",
+  "Notes",
 ];
 
 export function sanitizeCsvCell(value) {
@@ -36,30 +38,37 @@ export function sanitizeCsvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function buildShortlistCsv(selectedResults) {
+export function buildShortlistCsv(selectedResults, { decisionsByResumeId } = {}) {
   if (!Array.isArray(selectedResults) || selectedResults.length === 0) {
     return "";
   }
 
-  const rows = selectedResults.map((result) => [
-    result.rank,
-    result.resume_id,
-    result.candidate_name ?? "",
-    result.filename ?? "",
-    result.overall_score,
-    result.skills_score,
-    result.experience_score,
-    result.education_score,
-    result.semantic_score,
-    Array.isArray(result.matched_skills) ? result.matched_skills.join("; ") : "",
-    Array.isArray(result.missing_skills) ? result.missing_skills.join("; ") : "",
-    result.experience_years ?? "",
-    result.total_experience_years ?? "",
-    result.required_experience_years ?? "",
-    result.education_level ?? "",
-    result.education_in_progress ?? "",
-    result.required_education_level ?? "",
-  ]);
+  const rows = selectedResults.map((result) => {
+    const decision = decisionsByResumeId instanceof Map
+      ? decisionsByResumeId.get(result.resume_id)
+      : null;
+    return [
+      result.rank,
+      result.resume_id,
+      result.candidate_name ?? "",
+      result.filename ?? "",
+      result.overall_score,
+      result.skills_score,
+      result.experience_score,
+      result.education_score,
+      result.semantic_score,
+      Array.isArray(result.matched_skills) ? result.matched_skills.join("; ") : "",
+      Array.isArray(result.missing_skills) ? result.missing_skills.join("; ") : "",
+      result.experience_years ?? "",
+      result.total_experience_years ?? "",
+      result.required_experience_years ?? "",
+      result.education_level ?? "",
+      result.education_in_progress ?? "",
+      result.required_education_level ?? "",
+      decision?.stage ?? "unreviewed",
+      decision?.notes ?? "",
+    ];
+  });
 
   return [SHORTLIST_CSV_HEADERS, ...rows]
     .map((row) => row.map(sanitizeCsvCell).join(","))
@@ -93,8 +102,11 @@ export function buildShortlistCsvFilename({ jobId, jobTitle = "", date = new Dat
     : `shortlist-${safeId}-${dateStamp}.csv`;
 }
 
-export function downloadShortlistCsv(selectedResults, { jobId, jobTitle } = {}) {
-  const csv = buildShortlistCsv(selectedResults);
+export function downloadShortlistCsv(
+  selectedResults,
+  { jobId, jobTitle, decisionsByResumeId } = {},
+) {
+  const csv = buildShortlistCsv(selectedResults, { decisionsByResumeId });
   if (!csv) return false;
 
   const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });

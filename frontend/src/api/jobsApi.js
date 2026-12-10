@@ -19,9 +19,36 @@ function normalizeJobId(jobId) {
   return normalized;
 }
 
+const MAX_PAGINATION_PAGES = 50;
+
+function readTotalCountHeader(response) {
+  const raw = response?.headers?.["x-total-count"] ?? response?.headers?.["X-Total-Count"];
+  if (raw === null || raw === undefined || raw === "") return null;
+  const parsed = Number.parseInt(String(raw), 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export async function listJobs(client = apiClient) {
-  const { data } = await client.get("/jobs/");
-  return Array.isArray(data) ? data : [];
+  const firstResponse = await client.get("/jobs/");
+  const firstPage = Array.isArray(firstResponse?.data) ? firstResponse.data : [];
+  const totalCount = readTotalCountHeader(firstResponse);
+  if (totalCount === null || totalCount <= firstPage.length || firstPage.length === 0) {
+    return firstPage;
+  }
+
+  const allItems = [...firstPage];
+  const pageSize = firstPage.length;
+  for (let page = 1; page < MAX_PAGINATION_PAGES && allItems.length < totalCount; page += 1) {
+    const nextResponse = await client.get("/jobs/", {
+      params: { offset: allItems.length, limit: pageSize },
+    });
+    const nextPage = Array.isArray(nextResponse?.data) ? nextResponse.data : [];
+    if (nextPage.length === 0) {
+      break;
+    }
+    allItems.push(...nextPage);
+  }
+  return allItems;
 }
 
 export async function createJob(payload, client = apiClient) {
@@ -49,9 +76,21 @@ export async function setJobArchived(jobId, isArchived, client = apiClient) {
   return data;
 }
 
-export async function deleteJob(jobId, client = apiClient) {
+export async function deleteJob(jobId, optionsOrClient, maybeClient) {
   const id = normalizeJobId(jobId);
-  const { data } = await client.delete(`/jobs/${id}`);
+  let options = {};
+  let client = apiClient;
+  if (maybeClient !== undefined) {
+    options = optionsOrClient ?? {};
+    client = maybeClient;
+  } else if (optionsOrClient && typeof optionsOrClient.delete === "function") {
+    client = optionsOrClient;
+  } else if (optionsOrClient && typeof optionsOrClient === "object") {
+    options = optionsOrClient;
+  }
+
+  const query = options.deleteResumes ? "?delete_resumes=true" : "";
+  const { data } = await client.delete(`/jobs/${id}${query}`);
   return data;
 }
 

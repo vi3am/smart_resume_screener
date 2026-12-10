@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveOrganizationHeader } from "./orgContextStore.js";
 import {
+  deleteAllResumes,
   deleteResume,
   getResumeText,
   listResumes,
@@ -53,6 +54,28 @@ test("listResumes falls back to an empty array when payload is not an array", as
     get: async () => ({ data: null }),
   });
   assert.deepEqual(await listResumes(12, client), []);
+});
+
+test("listResumes auto-paginates when X-Total-Count exceeds first page length", async () => {
+  const pages = [
+    [{ id: 1, filename: "a.pdf" }, { id: 2, filename: "b.pdf" }],
+    [{ id: 3, filename: "c.pdf" }],
+  ];
+  const { client, calls } = createMockClient({
+    get: async (_url, config) => {
+      const offset = config?.params?.offset ?? 0;
+      const pageIndex = offset === 0 ? 0 : 1;
+      return {
+        data: pages[pageIndex],
+        headers: { "X-Total-Count": "3" },
+      };
+    },
+  });
+
+  const result = await listResumes(12, client);
+  assert.deepEqual(result.map((r) => r.id), [1, 2, 3]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].config?.params, { offset: 2, limit: 2 });
 });
 
 test("uploadResume sends POST /jobs/{jobId}/resumes/ with FormData field 'file' and no manual Content-Type", async () => {
@@ -146,6 +169,25 @@ test("reparseResume sends POST /jobs/{jobId}/resumes/{resumeId}/reparse", async 
   assert.equal(calls[0].url, "/jobs/12/resumes/9/reparse");
 });
 
+test("deleteAllResumes sends DELETE /jobs/{jobId}/resumes/ and propagates backend errors", async () => {
+  const { client, calls } = createMockClient({
+    delete: async () => ({ data: { deleted: true, deleted_count: 4 } }),
+  });
+  const ok = await deleteAllResumes(12, client);
+  assert.deepEqual(ok, { deleted: true, deleted_count: 4 });
+  assert.equal(calls[0].method, "DELETE");
+  assert.equal(calls[0].url, "/jobs/12/resumes/");
+  assert.equal(resolveOrganizationHeader(calls[0].url, calls[0].config, "5"), "5");
+
+  const backendError = { response: { status: 409, data: { detail: "Organization is suspended" } } };
+  const { client: failingClient } = createMockClient({
+    delete: async () => {
+      throw backendError;
+    },
+  });
+  await assert.rejects(() => deleteAllResumes(12, failingClient), (err) => err === backendError);
+});
+
 test("deleteResume sends DELETE /jobs/{jobId}/resumes/{resumeId} and propagates backend errors", async () => {
   const { client, calls } = createMockClient({
     delete: async () => ({ data: { deleted: true } }),
@@ -172,6 +214,7 @@ test("resume API validates positive jobId, resumeId, and required file arguments
     await assert.rejects(() => listResumes(invalidId, client), /Invalid job ID/i);
     await assert.rejects(() => uploadResume(invalidId, sampleFile, {}, client), /Invalid job ID/i);
     await assert.rejects(() => uploadResumeBatch(invalidId, [sampleFile], {}, client), /Invalid job ID/i);
+    await assert.rejects(() => deleteAllResumes(invalidId, client), /Invalid job ID/i);
     await assert.rejects(() => getResumeText(12, invalidId, client), /Invalid resume ID/i);
     await assert.rejects(() => updateResumeSkills(12, invalidId, [], client), /Invalid resume ID/i);
     await assert.rejects(() => reparseResume(12, invalidId, client), /Invalid resume ID/i);

@@ -101,6 +101,7 @@ export function resolveTrackedUpload(
   resumes = [],
   batches = [],
   deletedResumeIds = null,
+  deletedBatchIds = null,
 ) {
   if (!uploadResult || typeof uploadResult !== "object") {
     return null;
@@ -129,6 +130,9 @@ export function resolveTrackedUpload(
     const fallback = uploadResult.batch ?? null;
     if (!fallback) return null;
     const targetBatchId = fallback.batch_id;
+    if (deletedBatchIds && targetBatchId && deletedBatchIds.has(targetBatchId)) {
+      return null;
+    }
     const liveMatch =
       targetBatchId && Array.isArray(batches)
         ? batches.find((item) => item?.batch_id === targetBatchId)
@@ -145,6 +149,13 @@ export function resolveTrackedUpload(
           ),
         }
       : liveBatch;
+    if (
+      Array.isArray(enrichedBatch.results)
+      && enrichedBatch.results.length > 0
+      && enrichedBatch.results.every((item) => Boolean(item?.deleted))
+    ) {
+      return null;
+    }
     return {
       type: "batch",
       batch: enrichedBatch,

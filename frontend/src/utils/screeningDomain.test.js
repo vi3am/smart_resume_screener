@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CANONICAL_WEIGHT_COMPONENTS,
   DEFAULT_SCREENING_FILTERS,
   SUPPORTED_SCORING_METHOD,
   classifyLatestRunError,
@@ -9,10 +10,14 @@ import {
   formatScoreValue,
   formatWeightPercent,
   getEligibleResumes,
+  getScoreTier,
   getSelectedResults,
+  normalizeDraftWeights,
   pruneShortlistSelection,
+  resolveDisplayedRunFreshness,
   resolveScoringStaleness,
   sortScoredResults,
+  toRawNumericScore,
   toggleShortlistSelection,
 } from "./screeningDomain.js";
 
@@ -173,6 +178,87 @@ test("filterAndSortScoredResults filters by query, score floor, education, match
   assert.deepEqual(reset.map((r) => r.resume_id), [10, 11, 12]);
 });
 
+test("filterAndSortScoredResults treats in-progress degree properly under specific level and not_extracted filters", () => {
+  const withInProgress = [
+    ...fixtureResults,
+    {
+      rank: 4,
+      resume_id: 13,
+      filename: "dave.pdf",
+      candidate_name: "Dave Le",
+      overall_score: 70,
+      skills_score: 70,
+      experience_score: 70,
+      education_score: 70,
+      semantic_score: 70,
+      matched_skills: ["Python"],
+      missing_skills: [],
+      experience_years: 1,
+      required_experience_years: 2,
+      education_level: null,
+      education_in_progress: "bachelor",
+      required_education_level: "bachelor",
+    },
+    {
+      rank: 5,
+      resume_id: 14,
+      filename: "eva.pdf",
+      candidate_name: "Eva Kim",
+      overall_score: 72,
+      skills_score: 70,
+      experience_score: 75,
+      education_score: 80,
+      semantic_score: 70,
+      matched_skills: ["Python"],
+      missing_skills: [],
+      experience_years: 1,
+      required_experience_years: 2,
+      education_level: "associate",
+      education_in_progress: "bachelor",
+      required_education_level: "bachelor",
+    },
+  ];
+
+  const notExtracted = filterAndSortScoredResults(withInProgress, {
+    ...DEFAULT_SCREENING_FILTERS,
+    educationLevel: "not_extracted",
+  });
+  assert.deepEqual(notExtracted.map((r) => r.resume_id), [12]);
+
+  const bachelors = filterAndSortScoredResults(withInProgress, {
+    ...DEFAULT_SCREENING_FILTERS,
+    educationLevel: "bachelor",
+  });
+  assert.deepEqual(bachelors.map((r) => r.resume_id), [11, 13, 14]);
+
+  const associates = filterAndSortScoredResults(withInProgress, {
+    ...DEFAULT_SCREENING_FILTERS,
+    educationLevel: "associate",
+  });
+  assert.deepEqual(associates.map((r) => r.resume_id), [14]);
+});
+
+test("filterAndSortScoredResults filters by candidate decision stage using decisionsByResumeId", () => {
+  const decisionsByResumeId = new Map([
+    [10, { resume_id: 10, stage: "shortlisted", notes: "Strong" }],
+    [11, { resume_id: 11, stage: "interview", notes: null }],
+  ]);
+
+  const shortlisted = filterAndSortScoredResults(
+    fixtureResults,
+    { ...DEFAULT_SCREENING_FILTERS, stage: "shortlisted" },
+    { decisionsByResumeId },
+  );
+  assert.deepEqual(shortlisted.map((r) => r.resume_id), [10]);
+
+  const unreviewed = filterAndSortScoredResults(
+    fixtureResults,
+    { ...DEFAULT_SCREENING_FILTERS, stage: "unreviewed" },
+    { decisionsByResumeId },
+  );
+  assert.deepEqual(unreviewed.map((r) => r.resume_id), [12]);
+});
+
 test("collectAvailableMatchedSkills extracts sorted unique skills from real results", () => {
   assert.deepEqual(collectAvailableMatchedSkills(fixtureResults), [
     "Docker",
@@ -286,11 +372,84 @@ test("resolveScoringStaleness detects server stale notices, local stale flags, a
   assert.match(serverStale.reason, /Run scoring again/i);
 });
 
-test("score and weight formatters handle numbers and missing values cleanly", () => {
-  assert.equal(formatScoreValue(84.56), "84.6");
-  assert.equal(formatScoreValue(100), "100.0");
+test("score and weight formatters preserve precision and match raw score tiers", () => {
+  assert.equal(formatScoreValue(84.56), "84.56");
+  assert.equal(formatScoreValue(74.96), "74.96");
+  assert.equal(formatScoreValue(100), "100.00");
   assert.equal(formatScoreValue(null), "—");
+  assert.equal(toRawNumericScore(74.96), 74.96);
+  assert.equal(getScoreTier(74.96), "medium");
+  assert.equal(getScoreTier(75), "high");
+  assert.equal(getScoreTier(49.99), "low");
+  assert.equal(getScoreTier(50), "medium");
   assert.equal(formatWeightPercent(0.4), "40%");
   assert.equal(formatWeightPercent(0.1), "10%");
   assert.equal(formatWeightPercent(null), "—");
+});
+
+test("normalizeDraftWeights uses largest-remainder rounding summing to exact 100% and preserves 0%", () => {
+  const norm1 = normalizeDraftWeights({
+    skills: 0.1,
+    experience: 0.1,
+    education: 0.4,
+    semantic: 0,
+  });
+  const sumPct1 = Math.round((norm1.skills + norm1.experience + norm1.education + norm1.semantic) * 100);
+  assert.equal(sumPct1, 100);
+  assert.equal(norm1.semantic, 0);
+  assert.deepEqual(norm1, { skills: 0.17, experience: 0.17, education: 0.66, semantic: 0 });
+
+  const norm2 = normalizeDraftWeights({
+    skills: 0.33,
+    experience: 0.33,
+    education: 0.33,
+    semantic: 0,
+  });
+  const sumPct2 = Math.round((norm2.skills + norm2.experience + norm2.education + norm2.semantic) * 100);
+  assert.equal(sumPct2, 100);
+  assert.equal(norm2.semantic, 0);
+
+  const fallback = normalizeDraftWeights({
+    skills: 0,
+    experience: -0.2,
+    education: Number.NaN,
+    semantic: 0,
+  });
+  assert.deepEqual(fallback, { skills: 0.4, experience: 0.2, education: 0.1, semantic: 0.3 });
+});
+
+test("CANONICAL_WEIGHT_COMPONENTS follows backend hybrid_v2 formula order", () => {
+  assert.deepEqual(
+    CANONICAL_WEIGHT_COMPONENTS.map((c) => [c.key, c.defaultPercent]),
+    [
+      ["skills", 40],
+      ["experience", 20],
+      ["education", 10],
+      ["semantic", 30],
+    ],
+  );
+});
+
+test("resolveDisplayedRunFreshness never reports Up to date when viewing historical runs", () => {
+  const latestRun = { id: 10, is_stale: false, results: [{ resume_id: 1 }] };
+  const historicalRun = { id: 8, is_stale: true, stale_reason: "Viewing historical scoring run.", results: [{ resume_id: 1 }] };
+
+  const historical = resolveDisplayedRunFreshness({
+    displayedRun: historicalRun,
+    latestRun,
+    latestStaleness: { isStale: false, reason: "" },
+  });
+  assert.equal(historical.isHistorical, true);
+  assert.equal(historical.status, "historical");
+  assert.equal(historical.showUpToDate, false);
+  assert.equal(historical.isStale, true);
+
+  const currentLatest = resolveDisplayedRunFreshness({
+    displayedRun: latestRun,
+    latestRun,
+    latestStaleness: { isStale: false, reason: "" },
+  });
+  assert.equal(currentLatest.isHistorical, false);
+  assert.equal(currentLatest.status, "current");
+  assert.equal(currentLatest.showUpToDate, true);
 });

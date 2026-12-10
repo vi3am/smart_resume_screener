@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -17,6 +17,7 @@ import {
   LuTrash2,
   LuUpload,
 } from "react-icons/lu";
+import { listJobDecisions } from "../api/decisionsApi.js";
 import { extractApiError } from "../api/errorMessage.js";
 import { deleteJob, getJob, setJobArchived } from "../api/jobsApi.js";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
@@ -82,12 +83,46 @@ export default function JobDetailPage() {
     scopeKey: null,
     id: null,
   });
+  const [decisionsState, setDecisionsState] = useState({
+    scopeKey: null,
+    items: [],
+  });
 
   const jobScopeKey = `${activeOrganizationId ?? "none"}:${jobId ?? "none"}`;
   const sharedResumesLoaded = sharedResumesState.scopeKey === jobScopeKey;
   const sharedResumes = sharedResumesLoaded ? sharedResumesState.items : [];
   const selectedResumeId =
     selectedResumeState.scopeKey === jobScopeKey ? selectedResumeState.id : null;
+
+  const decisionsByResumeId = useMemo(() => {
+    const map = new Map();
+    const list = decisionsState.scopeKey === jobScopeKey ? decisionsState.items : [];
+    for (const item of list) {
+      if (item?.resume_id != null) {
+        map.set(item.resume_id, item);
+      }
+    }
+    return map;
+  }, [decisionsState, jobScopeKey]);
+
+  const handleDecisionUpdated = useCallback(
+    (savedDecision) => {
+      if (!savedDecision || savedDecision.resume_id == null) return;
+      setDecisionsState((prev) => {
+        const existing = prev.scopeKey === jobScopeKey ? prev.items : [];
+        const found = existing.some((d) => d.resume_id === savedDecision.resume_id);
+        return {
+          scopeKey: jobScopeKey,
+          items: found
+            ? existing.map((d) =>
+                d.resume_id === savedDecision.resume_id ? savedDecision : d,
+              )
+            : [savedDecision, ...existing],
+        };
+      });
+    },
+    [jobScopeKey],
+  );
 
   const handleResumesLoaded = useCallback(
     (items) => {
@@ -166,6 +201,27 @@ export default function JobDetailPage() {
     };
   }, [activeOrganizationId, jobId, fetchKey]);
 
+  useEffect(() => {
+    if (!activeOrganizationId || !jobId) return undefined;
+    let cancelled = false;
+
+    listJobDecisions(jobId)
+      .then((items) => {
+        if (cancelled) return;
+        setDecisionsState({ scopeKey: jobScopeKey, items });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDecisionsState((prev) =>
+          prev.scopeKey === jobScopeKey ? prev : { scopeKey: jobScopeKey, items: [] },
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeOrganizationId, jobId, jobScopeKey, reloadToken]);
+
   async function handleToggleArchive() {
     if (!job || !writable || archiving) return;
     setArchiving(true);
@@ -200,7 +256,7 @@ export default function JobDetailPage() {
     setDeleteError("");
 
     try {
-      await deleteJob(job.id);
+      await deleteJob(job.id, { deleteResumes: true });
       setDeleteDialogOpen(false);
       toast.success(`Job "${job.title}" deleted.`);
       navigate("/jobs", {
@@ -324,9 +380,9 @@ export default function JobDetailPage() {
 
   const scoringWeights = [
     { label: "Skills", pct: "40%", dot: "bg-[#111111]" },
-    { label: "Semantic", pct: "30%", dot: "bg-[#4a4a46]" },
-    { label: "Experience", pct: "20%", dot: "bg-[#8a8a84]" },
+    { label: "Experience", pct: "20%", dot: "bg-[#525252]" },
     { label: "Education", pct: "10%", dot: "bg-[#c8c8c2]" },
+    { label: "Semantic", pct: "30%", dot: "bg-[#059669]" },
   ];
 
   return (
@@ -412,7 +468,7 @@ export default function JobDetailPage() {
                     variant="danger"
                     size="sm"
                     className="rounded-full! min-h-[34px] px-3.5 text-xs!"
-                    title="Jobs can be deleted only when 0 resumes are attached and no batches are processing"
+                    title="Permanently delete this job posting and any attached resumes"
                     onClick={() => {
                       setDeleteError("");
                       setDeleteDialogOpen(true);
@@ -652,9 +708,9 @@ export default function JobDetailPage() {
                   aria-hidden="true"
                 >
                   <div className="h-full bg-[#111111]" style={{ width: "40%" }} />
-                  <div className="h-full bg-[#4a4a46]" style={{ width: "30%" }} />
-                  <div className="h-full bg-[#8a8a84]" style={{ width: "20%" }} />
+                  <div className="h-full bg-[#525252]" style={{ width: "20%" }} />
                   <div className="h-full bg-[#c8c8c2]" style={{ width: "10%" }} />
+                  <div className="h-full bg-[#059669]" style={{ width: "30%" }} />
                 </div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#595959]">
                   {scoringWeights.map((weight) => (
@@ -699,6 +755,8 @@ export default function JobDetailPage() {
         orgContext={orgContext}
         hidden={activeWorkspaceTab !== "resumes"}
         selectedResumeId={selectedResumeId}
+        decisionsByResumeId={decisionsByResumeId}
+        onDecisionUpdated={handleDecisionUpdated}
         onSelectResumeId={handleSelectResumeId}
         onResumesLoaded={handleResumesLoaded}
         onResumeMutated={handleResumeMutated}
@@ -718,6 +776,8 @@ export default function JobDetailPage() {
           resumesLoaded={sharedResumesLoaded}
           mutationVersion={resumeMutationVersion}
           orgContext={orgContext}
+          decisionsByResumeId={decisionsByResumeId}
+          onDecisionUpdated={handleDecisionUpdated}
           onInspectResume={handleSelectResumeId}
         />
       </div>
@@ -725,8 +785,12 @@ export default function JobDetailPage() {
       <ConfirmDialog
         open={deleteDialogOpen}
         title={`Delete "${job.title}" permanently?`}
-        description="This action permanently removes the job posting and cannot be undone. Jobs with attached resumes or active resume processing cannot be deleted until those items are cleared."
-        confirmLabel="Delete permanently"
+        description={
+          sharedResumes.length > 0
+            ? `This action permanently removes the job posting and all ${sharedResumes.length} attached ${sharedResumes.length === 1 ? "resume" : "resumes"} (including extracted text, parsed skills, and queued uploads). This action cannot be undone.`
+            : "This action permanently removes the job posting and any attached resumes or queued uploads. This action cannot be undone."
+        }
+        confirmLabel={sharedResumes.length > 0 ? "Delete job & all resumes" : "Delete permanently"}
         confirmLoadingLabel="Deleting..."
         cancelLabel="Cancel"
         variant="danger"

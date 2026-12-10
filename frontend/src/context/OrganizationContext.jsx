@@ -128,10 +128,21 @@ export function OrganizationProvider({ children }) {
     setIsSwitching(false);
   }, [currentUserId]);
 
-  const suspendedOrganizations = useMemo(
-    () => (sessionScopeKey ? suspendedBySession[sessionScopeKey] ?? {} : {}),
-    [sessionScopeKey, suspendedBySession],
-  );
+  const suspendedOrganizations = useMemo(() => {
+    const merged = {};
+    for (const org of organizations) {
+      if (org?.status === "suspended" && org?.id != null) {
+        merged[String(org.id)] = "Organization is suspended";
+      }
+    }
+    const runtimeMap = sessionScopeKey ? suspendedBySession[sessionScopeKey] : null;
+    if (runtimeMap) {
+      for (const [orgId, detail] of Object.entries(runtimeMap)) {
+        merged[orgId] = detail;
+      }
+    }
+    return merged;
+  }, [organizations, sessionScopeKey, suspendedBySession]);
 
   const activeSuspensionReason =
     isAuthenticated && activeOrganizationId

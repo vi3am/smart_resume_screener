@@ -4,7 +4,9 @@ import { resolveOrganizationHeader } from "./orgContextStore.js";
 import {
   createScoringRun,
   getLatestScoringRun,
+  getScoringRun,
   getScoringTaskStatus,
+  listScoringRuns,
 } from "./scoringApi.js";
 
 function createMockClient(handlers = {}) {
@@ -179,4 +181,46 @@ test("createScoringRun propagates async task failures and honors AbortSignal", a
     () => createScoringRun(12, abortClient, { intervalMs: 50, maxAttempts: 5, signal: controller.signal }),
     (err) => err?.name === "AbortError",
   );
+});
+
+test("scoringApi supports custom weights, includeStale, listScoringRuns, and getScoringRun", async () => {
+  const customWeights = { skills: 0.55, experience: 0.2, education: 0.05, semantic: 0.2 };
+  const summary = {
+    id: 7,
+    job_id: 12,
+    method: "hybrid_v2",
+    weights: customWeights,
+    resume_count: 3,
+    created_at: "2026-11-21T10:00:00Z",
+    is_stale: true,
+    stale_reason: "Job requirements changed. Run scoring again.",
+  };
+  const { client, calls } = createMockClient({
+    post: async () => ({ data: { ...sampleRun, weights: customWeights } }),
+    get: async (url) => {
+      if (url === "/jobs/12/scoring-runs/") return { data: [summary] };
+      if (url === "/jobs/12/scoring-runs/7") return { data: { ...sampleRun, is_stale: true } };
+      return { data: { ...sampleRun, is_stale: true, stale_reason: "Job requirements changed. Run scoring again." } };
+    },
+  });
+
+  await createScoringRun(12, client, { weights: customWeights });
+  assert.deepEqual(calls[0].body, { weights: customWeights });
+
+  const latestStale = await getLatestScoringRun(12, client, { includeStale: true });
+  assert.equal(latestStale.is_stale, true);
+  assert.deepEqual(calls[1].config?.params, { include_stale: true });
+
+  const history = await listScoringRuns(12, { limit: 10 }, client);
+  assert.equal(history.length, 1);
+  assert.equal(calls[2].url, "/jobs/12/scoring-runs/");
+  assert.deepEqual(calls[2].config?.params, { limit: 10 });
+
+  const single = await getScoringRun(12, 7, client);
+  assert.equal(single.id, 7);
+  assert.equal(calls[3].url, "/jobs/12/scoring-runs/7");
+
+  const controller = new AbortController();
+  await getScoringRun(12, 7, client, { signal: controller.signal });
+  assert.equal(calls[4].config?.signal, controller.signal);
 });

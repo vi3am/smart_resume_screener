@@ -44,6 +44,8 @@ export default function ResumeUploadDropzone({
   existingResumes = [],
   batches = [],
   deletedResumeIds = null,
+  deletedBatchIds = null,
+  clearUploadToken = 0,
   liveSyncActive = false,
   disabled = false,
   onUploaded,
@@ -55,7 +57,14 @@ export default function ResumeUploadDropzone({
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(null);
   const [uploadError, setUploadError] = useState({ title: "", message: "" });
-  const [uploadResult, setUploadResult] = useState(null);
+  const [uploadResultState, setUploadResultState] = useState({
+    token: clearUploadToken,
+    value: null,
+  });
+  const uploadResult =
+    uploadResultState.token === clearUploadToken ? uploadResultState.value : null;
+  const setUploadResult = (value) =>
+    setUploadResultState({ token: clearUploadToken, value });
 
   const fileInputRef = useRef(null);
   const uploadingRef = useRef(false);
@@ -66,8 +75,15 @@ export default function ResumeUploadDropzone({
   );
 
   const trackedUpload = useMemo(
-    () => resolveTrackedUpload(uploadResult, existingResumes, batches, deletedResumeIds),
-    [uploadResult, existingResumes, batches, deletedResumeIds],
+    () =>
+      resolveTrackedUpload(
+        uploadResult,
+        existingResumes,
+        batches,
+        deletedResumeIds,
+        deletedBatchIds,
+      ),
+    [uploadResult, existingResumes, batches, deletedResumeIds, deletedBatchIds],
   );
 
   function addFiles(incomingFileList) {

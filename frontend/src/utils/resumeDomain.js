@@ -59,11 +59,16 @@ export function parseResumeDataSafe(parsedData) {
       years_experience: null,
       education_level: null,
       education_in_progress: null,
+      parse_warnings: [],
     };
   }
 
   const skills = Array.isArray(obj.skills)
     ? obj.skills.filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim())
+    : [];
+
+  const parseWarnings = Array.isArray(obj.parse_warnings)
+    ? obj.parse_warnings.filter((w) => typeof w === "string" && w.trim()).map((w) => w.trim())
     : [];
 
   const yearsExperience =
@@ -87,7 +92,16 @@ export function parseResumeDataSafe(parsedData) {
       typeof obj.education_in_progress === "string" && obj.education_in_progress.trim()
         ? obj.education_in_progress.trim()
         : null,
+    parse_warnings: parseWarnings,
   };
+}
+
+export function hasParseWarnings(resume, parsed) {
+  return Boolean(
+    resume?.status === "done"
+    && Array.isArray(parsed?.parse_warnings)
+    && parsed.parse_warnings.length > 0,
+  );
 }
 
 export function validateResumeSkills(skills) {

@@ -7,6 +7,7 @@ import {
   formatResumeExperience,
   getResumeActionPermissions,
   getResumeStatusMeta,
+  hasParseWarnings,
   parseResumeDataSafe,
   shouldMarkScoringStaleAfterBatchUpload,
   validateResumeSkills,
@@ -156,4 +157,19 @@ test("experience and education formatters handle floats, nulls, and in-progress 
     formatResumeEducation(null, "bachelor"),
     "Bachelor's degree (in progress)",
   );
+});
+
+test("parseResumeDataSafe and hasParseWarnings handle missing, malformed, and valid warnings", () => {
+  assert.deepEqual(parseResumeDataSafe(null).parse_warnings, []);
+  assert.deepEqual(parseResumeDataSafe({ parse_warnings: "not-a-list" }).parse_warnings, []);
+  assert.deepEqual(
+    parseResumeDataSafe({ parse_warnings: ["", "  ", 42, " Check layout "] }).parse_warnings,
+    ["Check layout"],
+  );
+
+  const warnedParsed = parseResumeDataSafe({ parse_warnings: ["No skills extracted."] });
+  assert.equal(hasParseWarnings({ status: "done" }, warnedParsed), true);
+  assert.equal(hasParseWarnings({ status: "processing" }, warnedParsed), false);
+  assert.equal(hasParseWarnings({ status: "failed" }, warnedParsed), false);
+  assert.equal(hasParseWarnings({ status: "done" }, parseResumeDataSafe({})), false);
 });

@@ -59,6 +59,28 @@ test("listJobs falls back to empty array when response payload is not an array",
   assert.deepEqual(await listJobs(client), []);
 });
 
+test("listJobs auto-paginates when X-Total-Count exceeds first page length", async () => {
+  const pages = [
+    [{ id: 3, title: "Lead" }, { id: 2, title: "Senior" }],
+    [{ id: 1, title: "Junior" }],
+  ];
+  const { client, calls } = createMockClient({
+    get: async (_url, config) => {
+      const offset = config?.params?.offset ?? 0;
+      const pageIndex = offset === 0 ? 0 : 1;
+      return {
+        data: pages[pageIndex],
+        headers: { "x-total-count": "3" },
+      };
+    },
+  });
+
+  const result = await listJobs(client);
+  assert.deepEqual(result.map((j) => j.id), [3, 2, 1]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].config?.params, { offset: 2, limit: 2 });
+});
+
 test("createJob sends POST /jobs/ with full JobCreate payload", async () => {
   const payload = {
     title: "Data Analyst",
@@ -153,6 +175,12 @@ test("deleteJob calls DELETE /jobs/{jobId} and propagates backend 400/409 errors
     () => deleteJob(42, failingClient),
     (err) => err === attachedResumesError,
   );
+
+  const cascade = await deleteJob(42, { deleteResumes: true }, client);
+  assert.deepEqual(cascade, { deleted: true });
+  assert.equal(calls[1].method, "DELETE");
+  assert.equal(calls[1].url, "/jobs/42?delete_resumes=true");
+  assert.equal(resolveOrganizationHeader(calls[1].url, calls[1].config, "7"), "7");
 });
 
 test("job-scoped endpoints reject invalid job IDs before issuing network calls", async () => {

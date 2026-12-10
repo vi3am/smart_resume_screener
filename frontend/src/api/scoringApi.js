@@ -122,9 +122,13 @@ export async function waitForScoringTask(
 export async function createScoringRun(jobId, client = apiClient, options = {}) {
   const id = normalizeJobId(jobId);
   const config = options?.signal ? { signal: options.signal } : undefined;
+  const hasWeights = options?.weights && typeof options.weights === "object";
+  const body = hasWeights ? { weights: options.weights } : undefined;
   const response = config
-    ? await client.post(`/jobs/${id}/scoring-runs/`, undefined, config)
-    : await client.post(`/jobs/${id}/scoring-runs/`);
+    ? await client.post(`/jobs/${id}/scoring-runs/`, body, config)
+    : hasWeights
+      ? await client.post(`/jobs/${id}/scoring-runs/`, body)
+      : await client.post(`/jobs/${id}/scoring-runs/`);
   const data = response?.data;
 
   if (data && Array.isArray(data.results)) {
@@ -136,8 +140,29 @@ export async function createScoringRun(jobId, client = apiClient, options = {}) 
   return data;
 }
 
-export async function getLatestScoringRun(jobId, client = apiClient) {
+export async function getLatestScoringRun(jobId, client = apiClient, options = {}) {
   const id = normalizeJobId(jobId);
-  const { data } = await client.get(`/jobs/${id}/scoring-runs/latest`);
+  const config = options?.includeStale ? { params: { include_stale: true } } : undefined;
+  const { data } = config
+    ? await client.get(`/jobs/${id}/scoring-runs/latest`, config)
+    : await client.get(`/jobs/${id}/scoring-runs/latest`);
+  return data;
+}
+
+export async function listScoringRuns(jobId, { limit = 20 } = {}, client = apiClient) {
+  const id = normalizeJobId(jobId);
+  const { data } = await client.get(`/jobs/${id}/scoring-runs/`, {
+    params: { limit },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getScoringRun(jobId, runId, client = apiClient, options = {}) {
+  const id = normalizeJobId(jobId);
+  const rId = normalizeJobId(runId);
+  const config = options?.signal ? { signal: options.signal } : undefined;
+  const { data } = config
+    ? await client.get(`/jobs/${id}/scoring-runs/${rId}`, config)
+    : await client.get(`/jobs/${id}/scoring-runs/${rId}`);
   return data;
 }

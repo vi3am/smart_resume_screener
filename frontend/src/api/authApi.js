@@ -91,7 +91,11 @@ export async function updateUserProfile({ full_name }, { client = apiClient } = 
 
 export async function changePassword(
   { current_password, new_password },
-  { client = apiClient, ensureFreshToken = ensureValidAccessToken } = {},
+  {
+    client = apiClient,
+    ensureFreshToken = ensureValidAccessToken,
+    refresh = client === apiClient ? refreshAccessToken : null,
+  } = {},
 ) {
   await ensureFreshToken();
   const { data } = await client.post(
@@ -99,6 +103,9 @@ export async function changePassword(
     { current_password, new_password },
     { skipOrgHeader: true, skipAuthRefresh: true },
   );
+  if (typeof refresh === "function") {
+    await refresh().catch(() => {});
+  }
   return data;
 }
 

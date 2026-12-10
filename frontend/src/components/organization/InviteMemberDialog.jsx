@@ -58,7 +58,7 @@ export default function InviteMemberDialog({
     <OrganizationDialogFrame
       open={open}
       title="Invite organization member"
-      description="Create a single-use invitation valid for 7 days. There is no automatic email delivery — you will receive a one-time token to share manually."
+      description="Create a single-use invitation valid for 7 days. An email invite is sent when mail delivery is configured, and a one-time link is returned to share manually."
       icon={FiUserPlus}
       tone="brand"
       busy={submitting}

@@ -165,4 +165,13 @@ test("resolveTrackedUpload clears deleted single uploads and marks deleted batch
   const trackedBatch = resolveTrackedUpload(batchUpload, [], [], new Set([101]));
   assert.equal(trackedBatch.batch.results[0].deleted, true);
   assert.equal(trackedBatch.batch.results[1].deleted, undefined);
+
+  assert.equal(
+    resolveTrackedUpload(batchUpload, [], [], new Set([101, 102])),
+    null,
+  );
+  assert.equal(
+    resolveTrackedUpload(batchUpload, [], [], null, new Set(["batch-100"])),
+    null,
+  );
 });

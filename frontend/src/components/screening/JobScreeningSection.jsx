@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiCpu, FiRefreshCw } from "react-icons/fi";
 import { extractApiError } from "../../api/errorMessage.js";
-import { createScoringRun, getLatestScoringRun } from "../../api/scoringApi.js";
+import {
+  createScoringRun,
+  getLatestScoringRun,
+  getScoringRun,
+  listScoringRuns,
+} from "../../api/scoringApi.js";
 import { parseResumeDataSafe } from "../../utils/resumeDomain.js";
 import { canWriteJobs } from "../../utils/rolePermissions.js";
+import { getStaleRunNotice } from "../../utils/scoringRun.js";
 import { clearScoringStale, isScoringStale } from "../../utils/scoringState.js";
 import {
   HYBRID_V2_DEFAULT_WEIGHTS,
@@ -11,6 +17,7 @@ import {
   classifyLatestRunError,
   getEligibleResumes,
   pruneShortlistSelection,
+  resolveDisplayedRunFreshness,
   resolveScoringStaleness,
   toggleShortlistSelection,
 } from "../../utils/screeningDomain.js";
@@ -43,6 +50,8 @@ export default function JobScreeningSection({
   resumesLoaded = false,
   mutationVersion = 0,
   orgContext,
+  decisionsByResumeId = null,
+  onDecisionUpdated,
   onInspectResume,
 }) {
   const { activeOrganizationId, isActiveOrgSuspended } = orgContext;
@@ -58,16 +67,39 @@ export default function JobScreeningSection({
     serverStaleNotice: "",
     error: "",
   });
+  const [runHistoryState, setRunHistoryState] = useState({
+    scopeKey: null,
+    items: [],
+  });
+  const [selectedHistoryState, setSelectedHistoryState] = useState({
+    scopeKey: null,
+    runId: null,
+    run: null,
+  });
 
+  const [draftWeights, setDraftWeights] = useState(HYBRID_V2_DEFAULT_WEIGHTS);
   const [running, setRunning] = useState(false);
-  const [runError, setRunError] = useState("");
-  const [runSuccessNotice, setRunSuccessNotice] = useState("");
+  const [runErrorState, setRunErrorState] = useState({ scopeKey: null, message: "" });
+  const [runSuccessState, setRunSuccessState] = useState({ scopeKey: null, message: "" });
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [localStaleRevision, setLocalStaleRevision] = useState(0);
+
+  const runError = runErrorState.scopeKey === scopeKey ? runErrorState.message : "";
+  const runSuccessNotice = runSuccessState.scopeKey === scopeKey ? runSuccessState.message : "";
+  const setRunError = useCallback(
+    (message) => setRunErrorState({ scopeKey, message }),
+    [scopeKey],
+  );
+  const setRunSuccessNotice = useCallback(
+    (message) => setRunSuccessState({ scopeKey, message }),
+    [scopeKey],
+  );
 
   const runningRef = useRef(false);
   const mutationVersionRef = useRef(mutationVersion);
   const scoringAbortRef = useRef(null);
+  const historyAbortRef = useRef(null);
+  const historyRequestSeqRef = useRef(0);
 
   useEffect(() => {
     mutationVersionRef.current = mutationVersion;
@@ -77,6 +109,9 @@ export default function JobScreeningSection({
     return () => {
       scoringAbortRef.current?.abort();
       scoringAbortRef.current = null;
+      historyAbortRef.current?.abort();
+      historyAbortRef.current = null;
+      historyRequestSeqRef.current += 1;
       runningRef.current = false;
     };
   }, [scopeKey]);
@@ -87,19 +122,26 @@ export default function JobScreeningSection({
   const run = isSameScope ? latestState.run : null;
   const serverStaleNotice = isSameScope ? latestState.serverStaleNotice : "";
   const loadError = isSameScope ? latestState.error : "";
+  const runHistory = runHistoryState.scopeKey === scopeKey ? runHistoryState.items : [];
+  const selectedHistoryRun =
+    selectedHistoryState.scopeKey === scopeKey ? selectedHistoryState.run : null;
+  const displayedRun = selectedHistoryRun || run;
 
   useEffect(() => {
     if (!activeOrganizationId || !job?.id) return undefined;
     let cancelled = false;
 
-    getLatestScoringRun(job.id)
+    getLatestScoringRun(job.id, undefined, { includeStale: true })
       .then((data) => {
         if (cancelled) return;
+        const staleMsg = data?.is_stale
+          ? (getStaleRunNotice(data.stale_reason) || data.stale_reason || "Job or candidate data changed. Run scoring again to refresh the ranking.")
+          : "";
         setLatestState({
           scopeKey,
           key: fetchKey,
           run: data,
-          serverStaleNotice: "",
+          serverStaleNotice: staleMsg,
           error: "",
         });
         setSelectedIds((prev) => pruneShortlistSelection(prev, data?.results));
@@ -138,6 +180,16 @@ export default function JobScreeningSection({
         });
       });
 
+    listScoringRuns(job.id, { limit: 20 })
+      .then((history) => {
+        if (cancelled) return;
+        setRunHistoryState({ scopeKey, items: history });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRunHistoryState((prev) => (prev.scopeKey === scopeKey ? prev : { scopeKey, items: [] }));
+      });
+
     return () => {
       cancelled = true;
     };
@@ -173,11 +225,24 @@ export default function JobScreeningSection({
     [run, resumesLoaded, eligibleResumes.length, serverStaleNotice, localStaleFlag],
   );
 
+  const displayedFreshness = useMemo(
+    () =>
+      resolveDisplayedRunFreshness({
+        displayedRun,
+        latestRun: run,
+        latestStaleness: staleness,
+      }),
+    [displayedRun, run, staleness],
+  );
+
   const handleRunScreening = useCallback(async () => {
     if (!writable || runningRef.current || eligibleResumes.length === 0) return;
 
     const runStartMutationVersion = mutationVersionRef.current;
     scoringAbortRef.current?.abort();
+    historyAbortRef.current?.abort();
+    historyAbortRef.current = null;
+    historyRequestSeqRef.current += 1;
     const controller = new AbortController();
     scoringAbortRef.current = controller;
     runningRef.current = true;
@@ -187,13 +252,20 @@ export default function JobScreeningSection({
 
     try {
       const createdRun = await createScoringRun(job.id, undefined, {
+        weights: draftWeights,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       const newerMutationOccurred = mutationVersionRef.current !== runStartMutationVersion;
+      const serverReportedStale = Boolean(createdRun?.is_stale);
+      const createdStaleNotice = serverReportedStale
+        ? (getStaleRunNotice(createdRun.stale_reason)
+          || createdRun.stale_reason
+          || "Job requirements or resume data changed while scoring ran. Run screening again to refresh rankings.")
+        : "";
 
       // Never clear stale state if a newer job/resume mutation happened while scoring ran.
-      if (!newerMutationOccurred) {
+      if (!newerMutationOccurred && !serverReportedStale) {
         safeClearStaleFlag(job.id);
         setLocalStaleRevision((rev) => rev + 1);
       }
@@ -202,14 +274,20 @@ export default function JobScreeningSection({
         scopeKey,
         key: fetchKey,
         run: createdRun,
-        serverStaleNotice: "",
+        serverStaleNotice: createdStaleNotice,
         error: "",
       });
+      setSelectedHistoryState({ scopeKey, runId: null, run: null });
+      listScoringRuns(job.id, { limit: 20 })
+        .then((history) => {
+          setRunHistoryState({ scopeKey, items: history });
+        })
+        .catch(() => {});
       setSelectedIds((prev) => pruneShortlistSelection(prev, createdRun?.results));
       const scoredCount = Array.isArray(createdRun?.results) ? createdRun.results.length : 0;
       setRunSuccessNotice(
-        newerMutationOccurred
-          ? `Run #${createdRun.id} scored ${scoredCount} resume(s), but newer resume changes were detected while scoring ran. Re-run screening to include the latest updates.`
+        newerMutationOccurred || serverReportedStale
+          ? `Run #${createdRun.id} scored ${scoredCount} resume(s), but newer job or resume changes were detected while scoring ran. Re-run screening to include the latest updates.`
           : `Run #${createdRun.id} scored ${scoredCount} completed ${scoredCount === 1 ? "resume" : "resumes"} using ${createdRun.method}.`,
       );
     } catch (error) {
@@ -217,6 +295,7 @@ export default function JobScreeningSection({
         controller.signal.aborted
         || error?.name === "AbortError"
         || error?.name === "CanceledError"
+        || error?.code === "ERR_CANCELED"
       ) {
         return;
       }
@@ -232,7 +311,51 @@ export default function JobScreeningSection({
         setRunning(false);
       }
     }
-  }, [writable, eligibleResumes.length, job.id, scopeKey, fetchKey]);
+  }, [writable, eligibleResumes.length, job.id, scopeKey, fetchKey, draftWeights, setRunError, setRunSuccessNotice]);
+
+  const handleSelectHistoryRun = useCallback(
+    async (nextRunId) => {
+      const reqSeq = ++historyRequestSeqRef.current;
+      historyAbortRef.current?.abort();
+      historyAbortRef.current = null;
+
+      if (!nextRunId || Number(nextRunId) === run?.id) {
+        setSelectedHistoryState({ scopeKey, runId: null, run: null });
+        setSelectedIds((prev) => pruneShortlistSelection(prev, run?.results));
+        return;
+      }
+
+      const controller = new AbortController();
+      historyAbortRef.current = controller;
+      try {
+        const fetched = await getScoringRun(job.id, nextRunId, undefined, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || reqSeq !== historyRequestSeqRef.current) {
+          return;
+        }
+        setSelectedHistoryState({ scopeKey, runId: fetched.id, run: fetched });
+        setSelectedIds((prev) => pruneShortlistSelection(prev, fetched?.results));
+      } catch (error) {
+        if (
+          controller.signal.aborted
+          || reqSeq !== historyRequestSeqRef.current
+          || error?.name === "AbortError"
+          || error?.name === "CanceledError"
+          || error?.code === "ERR_CANCELED"
+        ) {
+          return;
+        }
+        const parsed = extractApiError(error, "Unable to load selected scoring run.");
+        setRunError(parsed.message);
+      } finally {
+        if (historyAbortRef.current === controller) {
+          historyAbortRef.current = null;
+        }
+      }
+    },
+    [job.id, run?.id, run?.results, scopeKey, setRunError],
+  );
 
   const handleToggleSelect = useCallback((resumeId) => {
     setSelectedIds((prev) => toggleShortlistSelection(prev, resumeId));
@@ -270,13 +393,16 @@ export default function JobScreeningSection({
         canRunScreening={writable}
         isSuspended={isActiveOrgSuspended}
         hasExistingRun={Boolean(run)}
-        staleness={staleness}
+        isViewingHistorical={displayedFreshness.isHistorical}
+        staleness={displayedFreshness}
         running={running}
         syncing={syncingLatest}
         runError={runError}
         runSuccessNotice={runSuccessNotice}
-        activeMethod={run?.method || SUPPORTED_SCORING_METHOD}
-        activeWeights={run?.weights || HYBRID_V2_DEFAULT_WEIGHTS}
+        activeMethod={displayedRun?.method || SUPPORTED_SCORING_METHOD}
+        activeWeights={displayedRun?.weights || HYBRID_V2_DEFAULT_WEIGHTS}
+        draftWeights={draftWeights}
+        onChangeDraftWeights={setDraftWeights}
         onRunScreening={handleRunScreening}
         onDismissError={() => setRunError("")}
         onDismissSuccess={() => setRunSuccessNotice("")}
@@ -305,13 +431,20 @@ export default function JobScreeningSection({
             </Button>
           }
         />
-      ) : run ? (
+      ) : displayedRun ? (
         <ScreeningResultsPanel
           jobId={job.id}
           jobTitle={job.title}
-          run={run}
-          isStale={staleness.isStale}
+          run={displayedRun}
+          isStale={displayedFreshness.isStale}
+          isViewingHistorical={displayedFreshness.isHistorical}
+          runHistory={runHistory}
+          selectedRunId={displayedRun.id}
+          onSelectRunId={handleSelectHistoryRun}
           reviewedByResumeId={resumesLoaded ? reviewedByResumeId : null}
+          decisionsByResumeId={decisionsByResumeId}
+          orgContext={orgContext}
+          onDecisionUpdated={onDecisionUpdated}
           selectedIds={selectedIds}
           onToggleSelect={handleToggleSelect}
           onSelectMany={handleSelectMany}
