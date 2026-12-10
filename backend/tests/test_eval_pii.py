@@ -2,9 +2,9 @@ from eval.pii import find_pii, redact
 
 
 def test_redacts_email_phone_url_and_handle():
-    text = "Mail a.b@gmail.com, call +855 979 333 482, github.com/someone, @someone"
+    text = "Mail a.b@example.com, call +1 555 010 1234, github.com/someone, github.com /someone/repo, @someone"
     out = redact(text)
-    assert "gmail" not in out and "979" not in out and "someone" not in out
+    assert "example.com" not in out and "555 010 1234" not in out and "someone" not in out
     assert find_pii(out) == []
 
 
@@ -15,6 +15,6 @@ def test_year_ranges_are_not_phone_numbers():
 
 
 def test_name_redaction_keeps_ordinary_words():
-    out = redact("SINA BUT worked here, but left", names=["Sina But"])
-    assert "SINA" not in out
+    out = redact("MAYA BUT worked here, but left", names=["Maya But"])
+    assert "MAYA" not in out
     assert "but left" in out

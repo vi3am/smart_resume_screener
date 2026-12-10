@@ -5,7 +5,7 @@ from collections.abc import Iterable
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 URL_RE = re.compile(
     r"(?i)(?:https?://\S+|www\.\S+"
-    r"|\b(?:github|gitlab|linkedin|facebook|instagram|behance)\.com/\S*|\bt\.me/\S*)"
+    r"|\b(?:github|gitlab|linkedin|facebook|instagram|behance)\.com\s*/\S*|\bt\.me\s*/\S*)"
 )
 HANDLE_RE = re.compile(r"(?<![\w@])@[A-Za-z0-9_.]{3,}")
 # 8-15 digits with single separators only (never a newline)

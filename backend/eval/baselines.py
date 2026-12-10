@@ -106,4 +106,4 @@ def tfidf_scores(
         return {cv_id: 0.0 for cv_id in cv_ids}
 
     sims = (matrix[1:] @ matrix[0].T).toarray().ravel()
-    return {cv_id: round(float(sim), 6) for cv_id, sim in zip(cv_ids, sims)}
+    return {cv_id: round(float(sim), 6) for cv_id, sim in zip(cv_ids, sims, strict=True)}

@@ -54,24 +54,48 @@ def _resolve_declared_review_files(
     return selected_review, selected_status
 
 
+def _match_start_and_end(
+    match: re.Match[str],
+) -> tuple[int, int, int | None]:
+    """Extract start year, start month-index, and optional numeric end month-index."""
+    if match["y_same"]:
+        y1 = int(match["y_same"])
+        return y1, _months(y1, match["m1_same"]), _months(y1, match["m2_same"])
+
+    if match["y1_num"]:
+        y1 = int(match["y1_num"])
+        start = y1 * 12 + int(match["m1_num"])
+    elif match["y1_iso"]:
+        y1 = int(match["y1_iso"])
+        start = y1 * 12 + int(match["m1_iso"])
+    else:
+        y1 = int(match["y1"])
+        start = _months(y1, match["m1"])
+
+    if match["y2_num"]:
+        end: int | None = int(match["y2_num"]) * 12 + int(match["m2_num"])
+    elif match["y2_iso"]:
+        end = int(match["y2_iso"]) * 12 + int(match["m2_iso"])
+    else:
+        end_raw = match["y2"].lower()
+        end = _months(int(end_raw), match["m2"]) if end_raw.isdigit() else None
+    return y1, start, end
+
+
 def check_cv_dates(text: str, as_of: date = AS_OF) -> list[str]:
     """Validate chronological consistency of experience date ranges against as_of."""
     errors: list[str] = []
     now = as_of.year * 12 + as_of.month
     for line in _experience_lines(text.splitlines()):
         for match in _RANGE_RE.finditer(line):
-            y1 = int(match["y1"])
-            start = _months(y1, match["m1"])
-            end_raw = match["y2"].lower()
+            y1, start, end = _match_start_and_end(match)
             if y1 < MIN_YEAR:
                 errors.append(f"experience start year {y1} precedes {MIN_YEAR}: {match.group(0)!r}")
             if start >= now:
                 errors.append(
                     f"experience start date {match.group(0)!r} is in the future relative to {as_of.isoformat()}"
                 )
-            if end_raw.isdigit():
-                y2 = int(end_raw)
-                end = _months(y2, match["m2"])
+            if end is not None:
                 if end <= start:
                     errors.append(f"experience date range end precedes or equals start: {match.group(0)!r}")
                 elif end > now:

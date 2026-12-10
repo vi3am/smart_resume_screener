@@ -8,7 +8,6 @@ from pathlib import Path
 
 from app.core.education import EDUCATION_LEVELS
 from eval.config import AS_OF, DATASET_VERSION
-from eval.fingerprint import dataset_fingerprint
 from eval.pii import find_pii
 
 DATA_DIR = Path(__file__).parent / "data"

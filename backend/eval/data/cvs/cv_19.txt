@@ -1,6 +1,6 @@
 [NAME]
 IT Engineer Intern
-[EMAIL] | [PHONE] | Toul Pongro, Phnom Penh | [URL]
+[EMAIL] | [PHONE] | [ADDRESS] | [URL]
 PROFESSIONAL SUMMARY
 Motivated and passionate software development student with a background in programming, database management, and
 application development. Familiar with Python, Java, SQL, Android development, and backend technologies such as FastAPI.
@@ -44,7 +44,7 @@ Kotlin · XML · MVVM · Clean Architecture · Moshi · TMDB API · Room Databas
 • Used Room Database to cache movie data for offline access.
 AI Facebook Page Assistant
 Python, FastAPI, LangChain, Gemini, Pinecone, Google Sheets, Meta Messenger API
-github.com /vi3am/Facebook-Assistant_ChatBot
+[URL]
 • Built an AI chatbot for Facebook Messenger to answer restaurant FAQs and handle table reservations.
 • Implemented RAG with Pinecone and Gemini for restaurant-specific responses.
 • Integrated Meta Messenger API and Google Sheets for automated customer interactions and reservations.
@@ -67,8 +67,8 @@ Core Programming & OOP — ETEC Center 2021 – 2022
 and GUI apps).
 • Practiced OOP concepts: classes, objects, inheritance, polymorphism, encapsulation, abstraction.
 EDUCATION
-Associate Degree, Software Development — IT STEP Cambodia 2024 – Present
-Baccalaureate Degree — Cheasimsamaki High School 2017 – 2023
+Associate Degree, Software Development — Example Technical Institute 2024 – Present
+Baccalaureate Degree — Example High School 2017 – 2023
 LANGUAGES
 Khmer: Native
 English: Intermediate (B1)

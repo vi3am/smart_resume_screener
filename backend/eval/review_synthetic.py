@@ -261,7 +261,6 @@ def ask_decision_v2(rubric_path: Path) -> tuple[str, str, str] | None:
 
 def _run_legacy_v1(args, data_dir: Path, source: dict) -> int:
     """Preserve single-reviewer Schema 1.0 workflow for existing isolated test fixtures."""
-    postings = source["postings"]
     posting_map = source["posting_map"]
     profiles = source["profiles"]
     version = source["version"]

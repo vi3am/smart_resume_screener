@@ -1048,3 +1048,26 @@ def test_eval_clis_require_explicit_data_dir_and_print_identity(monkeypatch, cap
     assert "as_of=2026-10-20" in out_arch
     assert "5 jobs, 30 distinct resumes, 150 pairs" in out_arch
     assert manifest["parent_archive"]["archived_dataset_fingerprint_sha256"] in out_arch
+
+
+def test_check_cv_dates_handles_same_year_numeric_and_iso_ranges():
+    from datetime import date
+    from eval.synthetic_dataset import check_cv_dates
+
+    as_of = date(2026, 11, 22)
+    valid_cv = (
+        "WORK EXPERIENCE\n"
+        "Freelance Dev (Jan–Feb 2024)\n"
+        "Backend Engineer 03/2024 - 09/2025\n"
+        "Data Analyst 2025-10 - 2026-06\n"
+    )
+    assert check_cv_dates(valid_cv, as_of=as_of) == []
+
+    invalid_cv = (
+        "WORK EXPERIENCE\n"
+        "Reversed Range (Mar–Jan 2024)\n"
+        "Future Range (Jan–Feb 2027)\n"
+    )
+    errors = check_cv_dates(invalid_cv, as_of=as_of)
+    assert any("precedes or equals start" in err for err in errors)
+    assert any("future relative to 2026-11-22" in err for err in errors)

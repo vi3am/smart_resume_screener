@@ -63,7 +63,7 @@ def main() -> int:
     rows = []
     for tenths in itertools.product(range(6), repeat=4):
         if sum(tenths) == 10:
-            w = {k: t / 10 for k, t in zip(KEYS, tenths)}
+            w = {k: t / 10 for k, t in zip(KEYS, tenths, strict=True)}
             rows.append((evaluate(w, comps, ds, dev), w))
     rows.sort(key=lambda r: (-r[0][1], -r[0][0], r[0][2]))
 
