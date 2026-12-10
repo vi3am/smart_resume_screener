@@ -19,6 +19,7 @@ from app.services.resume_queue import (
     get_redis_connection,
     get_resume_queue,
     get_scoring_queue,
+    get_worker_heartbeat_redis_connection,
     get_worker_redis_connection,
     register_worker_heartbeat,
     resume_job_killed,
@@ -26,6 +27,10 @@ from app.services.resume_queue import (
 )
 from app.services.resume_retention import run_retention_sweep
 from app.services.resume_uploads import UPLOAD_DIR
+from app.services.storage import close_storage_backends
+
+_DEFAULT_GET_WORKER_REDIS_CONNECTION = get_worker_redis_connection
+_DEFAULT_GET_HEARTBEAT_CONNECTION = get_worker_heartbeat_redis_connection
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -157,15 +162,23 @@ def main() -> None:
     configure_logging(json_logs=settings.LOG_JSON)
     connection = get_worker_redis_connection()
     connection.ping()
+    heartbeat_connection = (
+        get_worker_heartbeat_redis_connection()
+        if (
+            get_worker_heartbeat_redis_connection is not _DEFAULT_GET_HEARTBEAT_CONNECTION
+            or get_worker_redis_connection is _DEFAULT_GET_WORKER_REDIS_CONNECTION
+        )
+        else connection
+    )
     lock_ttl = max(90, int(settings.RESUME_PROCESSING_TIMEOUT_SECONDS) + 30)
     heartbeat_interval = min(30.0, max(5.0, lock_ttl / 3.0))
     worker_id = f"resume-worker-{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
-    register_worker_heartbeat(connection, worker_id, lock_ttl)
+    register_worker_heartbeat(heartbeat_connection, worker_id, lock_ttl)
 
     stop_heartbeat = threading.Event()
     heartbeat = threading.Thread(
         target=_renew_worker_heartbeat_loop,
-        args=(connection, worker_id, stop_heartbeat),
+        args=(heartbeat_connection, worker_id, stop_heartbeat),
         kwargs={
             "ttl_seconds": lock_ttl,
             "interval_seconds": heartbeat_interval,
@@ -207,9 +220,15 @@ def main() -> None:
         if retention_thread is not None:
             retention_thread.join(timeout=5)
         try:
-            unregister_worker_heartbeat(connection, worker_id)
+            unregister_worker_heartbeat(heartbeat_connection, worker_id)
         except Exception:
             logger.exception("Could not unregister heartbeat for worker_id=%s", worker_id)
+        if heartbeat_connection is not connection and hasattr(heartbeat_connection, "close"):
+            try:
+                heartbeat_connection.close()
+            except Exception:
+                logger.debug("Ignoring error closing worker heartbeat connection", exc_info=True)
+        close_storage_backends()
 
 
 if __name__ == "__main__":

@@ -220,3 +220,96 @@ def test_sigv4_canonical_query_sorts_and_percent_encodes_unreserved_only():
         now_utc=fixed_ts,
     )
     assert headers_from_encoded["authorization"] == headers_from_alt["authorization"]
+
+
+def test_s3_storage_factory_reuses_clients_closes_on_shutdown_and_guards_inflight(monkeypatch):
+    import threading
+    from app.services.storage import close_storage_backends
+
+    validate_error = None
+    try:
+        validate_storage_key("bad\x00key.pdf")
+    except StorageError as exc:
+        validate_error = exc
+    assert validate_error is not None
+
+    monkeypatch.setattr(settings, "STORAGE_BACKEND", "s3")
+    monkeypatch.setattr(settings, "S3_BUCKET_NAME", "bucket-a")
+    monkeypatch.setattr(settings, "S3_ACCESS_KEY_ID", "ak-1")
+    monkeypatch.setattr(settings, "S3_SECRET_ACCESS_KEY", "sk-1")
+    monkeypatch.setattr(settings, "S3_REGION", "us-east-1")
+    monkeypatch.setattr(settings, "S3_ENDPOINT_URL", "https://minio.local:9000")
+    monkeypatch.setattr(settings, "S3_PREFIX", "resumes/")
+    monkeypatch.setattr(settings, "S3_FORCE_PATH_STYLE", True)
+
+    try:
+        b1 = get_storage_backend()
+        b2 = get_storage_backend()
+        assert b1 is b2
+        assert b1._client is b2._client
+
+        monkeypatch.setattr(settings, "S3_BUCKET_NAME", "bucket-b")
+        b3 = get_storage_backend()
+        assert b3 is not b1
+    finally:
+        close_storage_backends()
+
+    assert b1.is_closed is True
+    assert b3.is_closed is True
+
+    # Failed HTTP request keeps client usable on subsequent calls until closed
+    calls = 0
+
+    def flaky_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ConnectTimeout("simulated timeout")
+        return httpx.Response(200)
+
+    reusable = S3CompatibleStorageBackend(
+        bucket="b",
+        access_key_id="ak",
+        secret_access_key="sk",
+        transport=httpx.MockTransport(flaky_handler),
+    )
+    with pytest.raises(StorageError, match="S3 transport error"):
+        reusable.store(io.BytesIO(b"%PDF-1.4"), "1_0123456789abcdef0123456789abcdef.pdf")
+    assert reusable.is_closed is False
+    reusable.store(io.BytesIO(b"%PDF-1.4"), "2_0123456789abcdef0123456789abcdef.pdf")
+    reusable.close()
+    assert reusable.is_closed is True
+
+    # Closing while a request is in flight defers _client.close() until the call finishes
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking_handler(_request: httpx.Request) -> httpx.Response:
+        started.set()
+        assert release.wait(timeout=5)
+        return httpx.Response(204)
+
+    blocking_backend = S3CompatibleStorageBackend(
+        bucket="b",
+        access_key_id="ak",
+        secret_access_key="sk",
+        transport=httpx.MockTransport(blocking_handler),
+    )
+
+    err_holder: list[Exception] = []
+
+    def do_delete():
+        try:
+            blocking_backend.delete("1_0123456789abcdef0123456789abcdef.pdf")
+        except Exception as exc:
+            err_holder.append(exc)
+
+    t = threading.Thread(target=do_delete)
+    t.start()
+    assert started.wait(timeout=5)
+    blocking_backend.close()
+    assert blocking_backend.is_closed is False  # not closed prematurely while in flight
+    release.set()
+    t.join(timeout=5)
+    assert err_holder == []
+    assert blocking_backend.is_closed is True

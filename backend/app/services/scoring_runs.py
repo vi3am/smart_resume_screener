@@ -63,7 +63,7 @@ def _resume_scoring_fields(resume: Resume, as_of: date) -> dict:
         completed = parsed.get("education_level")
         in_progress = parsed.get("education_in_progress")
     else:
-        completed, in_progress = education_levels(raw_text)
+        completed, in_progress = education_levels(raw_text, as_of=as_of)
 
     return {
         "years_experience": years,

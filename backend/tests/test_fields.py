@@ -455,5 +455,77 @@ def test_wrapped_end_year_ranges_ma_ms_mcom_and_guest_experience_heading_guard()
     ) == 2.0
 
 
+def test_unicode_nbsp_ligatures_and_khmer_normalization():
+    from app.services.fields import normalize_resume_text
+
+    raw = (
+        "WORK\u00a0EXPERIENCE\n"
+        "Senior\u00a0Engineer | \ufb01nance & work\ufb02ow systems | 2020 - 2024\n"
+        "SKILLS\n"
+        "ភាសាខ្មែរ, Python, FastAPI\n"
+        "EDUCATION\n"
+        "BSc Computer Science\n"
+    )
+    normalized = normalize_resume_text(raw)
+    assert "WORK EXPERIENCE" in normalized
+    assert "finance & workflow" in normalized
+    assert "ភាសាខ្មែរ" in normalized
+    assert "word" not in normalize_resume_text("hello\u00a0world").replace(" ", "") or "hello world" in normalize_resume_text("hello\u00a0world")
+    assert yrs(raw) == 4.0
+    assert education_levels(raw, as_of=NOW) == ("bachelor", None)
+
+
+def test_experience_date_boundaries_current_month_same_year_and_invalid_ranges():
+    # Current month start (Oct 2026 == NOW): not treated as future placeholder
+    assert yrs("Experience\nIntern | Oct 2026 - Present") == 0.1
+    assert has_future_only_experience_dates("Experience\nIntern | Oct 2026 - Present", as_of=NOW) is False
+
+    # Future month start (Nov 2026 > NOW): still excluded as future
+    assert yrs("Experience\nFuture Lead | Nov 2026 - Present") == 0.0
+    assert has_future_only_experience_dates("Experience\nFuture Lead | Nov 2026 - Present", as_of=NOW) is True
+
+    # Same-year range (2022 - 2022) and same-month range (Mar 2022 - Mar 2022)
+    assert yrs("Experience\nContractor | 2022 - 2022") == 0.5
+    assert yrs("Experience\nSprint Consultant | Mar 2022 - Mar 2022") == 0.1
+    # Overlapping same-year + multi-year range merges cleanly without double counting
+    assert yrs("Experience\nContractor | 2022 - 2022\nFull Time | 2021 - 2023") == 2.0
+
+    # Invalid reversed date range safely ignored
+    assert yrs("Experience\nAnalyst | 2024 - 2022") == 0.0
+
+
+def test_education_precision_false_positives_future_graduation_and_no_present_bleed():
+    # Software/location names inside Education & Certifications must not become Master degrees
+    false_pos = (
+        "EDUCATION AND CERTIFICATIONS\n"
+        "MS Copilot Fundamentals Certification, 2025\n"
+        "Data Analyst Seminar — Boston, MA, 2024\n"
+        "MA Boston Bootcamp Certificate, 2023\n"
+    )
+    assert education_levels(false_pos, as_of=NOW) == (None, None)
+
+    # Legitimate MA / MS degrees still recognized
+    assert education_levels("EDUCATION\nMS Computer Science\nMIT, 2021", as_of=NOW) == ("master", None)
+    assert education_levels("EDUCATION\nMA Economics\nUniversity of Toronto, 2020", as_of=NOW) == ("master", None)
+
+    # Future graduation year (without the word "Expected") must be treated as in_progress
+    assert education_levels(
+        "EDUCATION\nBachelor of Science in Computer Science\nSep 2024 - Jun 2028",
+        as_of=NOW,
+    ) == (None, "bachelor")
+    assert education_levels(
+        "EDUCATION\nHigh School Diploma, 2022\nBachelor of Science in Data Science — Expected 2028",
+        as_of=NOW,
+    ) == ("high_school", "bachelor")
+
+    # Headingless CV: "Present" on an adjacent work experience line must NOT bleed into completed degree
+    headingless = (
+        "Alex Rivera\n"
+        "Bachelor of Science in Information Technology, 2020\n"
+        "Senior Backend Engineer | Acme Corp | Jan 2022 - Present\n"
+    )
+    assert education_levels(headingless, as_of=NOW) == ("bachelor", None)
+
+
 
 

@@ -681,3 +681,85 @@ def test_retry_attempt_ids_and_stale_callback_fencing(monkeypatch):
     monkeypatch.setattr(worker, "enqueue_pending_resume_items", lambda: sweeps.append("recovered") or 1)
     worker._run_default_retention_sweep()
     assert sweeps == ["recovered"]
+
+
+def test_worker_heartbeat_redis_connection_uses_finite_socket_timeout_and_closes(monkeypatch):
+    from redis.exceptions import TimeoutError as RedisTimeoutError
+
+    captured = {}
+
+    class FakeConn:
+        def __init__(self, url, **kwargs):
+            self.url = url
+            self.kwargs = kwargs
+            self.closed = False
+
+        def ping(self):
+            return True
+
+        def close(self):
+            self.closed = True
+
+    connections_created: list[FakeConn] = []
+
+    def fake_from_url(url: str, **kwargs):
+        conn = FakeConn(url, **kwargs)
+        connections_created.append(conn)
+        return conn
+
+    monkeypatch.setattr(resume_queue.Redis, "from_url", fake_from_url)
+    hb_conn = resume_queue.get_worker_heartbeat_redis_connection()
+    assert hb_conn.kwargs["socket_timeout"] == settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
+    assert hb_conn.kwargs["socket_timeout"] > 0
+    assert hb_conn.kwargs["socket_connect_timeout"] == settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
+
+    # worker.main() registers and unregisters using dedicated heartbeat connection and closes it
+    worker_conn = FakeConn(settings.RESUME_QUEUE_REDIS_URL, socket_timeout=None)
+    hb_calls: list[tuple[str, object]] = []
+    monkeypatch.setattr(worker, "get_worker_redis_connection", lambda: worker_conn)
+    monkeypatch.setattr(worker, "get_worker_heartbeat_redis_connection", lambda: hb_conn)
+    monkeypatch.setattr(
+        worker,
+        "register_worker_heartbeat",
+        lambda conn, wid, _ttl: hb_calls.append(("reg", conn)) or 1,
+    )
+    monkeypatch.setattr(
+        worker,
+        "unregister_worker_heartbeat",
+        lambda conn, wid: hb_calls.append(("unreg", conn)),
+    )
+    monkeypatch.setattr(worker, "fail_interrupted_resume_items", lambda **_kw: 0)
+    monkeypatch.setattr(worker, "enqueue_pending_resume_items", lambda **_kw: 0)
+    monkeypatch.setattr(worker, "get_scoring_queue", lambda _c=None: "sq")
+    monkeypatch.setattr(worker, "get_resume_queue", lambda _c=None: "rq")
+    monkeypatch.setattr(
+        worker,
+        "SpawnWorker",
+        lambda *_a, **_kw: SimpleNamespace(work=lambda with_scheduler=False: captured.setdefault("ran", True)),
+    )
+    monkeypatch.setattr(worker.settings, "RETENTION_SWEEP_INTERVAL_SECONDS", 0)
+
+    worker.main()
+    assert captured["ran"] is True
+    assert hb_calls[0][0] == "reg" and hb_calls[0][1] is hb_conn
+    assert hb_calls[1][0] == "unreg" and hb_calls[1][1] is hb_conn
+    assert hb_conn.closed is True
+
+    # Heartbeat loop triggers graceful loss signal quickly if socket times out past expiry
+    lost: list[bool] = []
+    monkeypatch.setattr(
+        worker,
+        "register_worker_heartbeat",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RedisTimeoutError("half-open socket timed out")),
+    )
+    stop_event = threading.Event()
+    worker._renew_worker_heartbeat_loop(
+        hb_conn,
+        "w-timeout",
+        stop_event,
+        ttl_seconds=0.05,
+        interval_seconds=0.001,
+        retry_delay_seconds=0.001,
+        on_heartbeat_lost=lambda: lost.append(True),
+    )
+    assert lost == [True]

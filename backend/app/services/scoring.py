@@ -292,7 +292,7 @@ def score_cv(posting: dict, cv_text: str, *, fields: dict | None = None,
     weights = DEFAULT_WEIGHTS if weights is None else weights
     _check_weights(weights)
     if fields is None:
-        completed, in_progress = education_levels(cv_text)
+        completed, in_progress = education_levels(cv_text, as_of=as_of)
         fields = {
             "years_experience": years_of_experience(cv_text, as_of),
             "education_level": completed,

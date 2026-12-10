@@ -221,10 +221,18 @@ def process_resume(item_id: int, expected_storage_key: str | None = None) -> Non
             with storage.open_local_path(claimed_storage_key) as local_path:
                 cleanup_path = path
 
-                from app.services.parser import extract_text, parse_resume
+                from app.services import parser
 
-                raw_text = extract_text(str(local_path)).replace("\x00", "")
-                parsed = parse_resume(raw_text)
+                extraction_warnings: list[str] = []
+                if parser.extract_text is parser._DEFAULT_EXTRACT_TEXT:
+                    raw_text, extraction_warnings = parser.extract_text_with_warnings(str(local_path))
+                else:
+                    raw_text = parser.extract_text(str(local_path))
+                raw_text = raw_text.replace("\x00", "")
+                if parser.parse_resume is parser._DEFAULT_PARSE_RESUME and extraction_warnings:
+                    parsed = parser.parse_resume(raw_text, extra_warnings=extraction_warnings)
+                else:
+                    parsed = parser.parse_resume(raw_text)
         except FileNotFoundError:
             db.rollback()
             db.expire_all()

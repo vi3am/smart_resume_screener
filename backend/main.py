@@ -16,6 +16,7 @@ from app.core.logging_config import (
 from app.ops_admin.router import router as ops_admin_router
 from app.routers import auth, decisions, jobs, organization_requests, organizations, resumes, scoring, resume_batch
 from app.database import get_db
+from app.services.storage import close_storage_backends
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,10 @@ async def lifespan(_app: FastAPI):
             "ALLOW_CONSOLE_OTP is not enabled; OTP email flows will fail "
             "until 'smtp'/'resend' or ALLOW_CONSOLE_OTP=true is configured."
         )
-    yield
+    try:
+        yield
+    finally:
+        close_storage_backends()
 
 
 _docs_enabled = settings.api_docs_enabled

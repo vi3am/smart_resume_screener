@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import threading
 from typing import BinaryIO, Iterator
 from urllib.parse import parse_qsl, quote, urlencode, urlparse
 import xml.etree.ElementTree as ET
@@ -29,9 +30,12 @@ class StorageError(OSError):
 
 def validate_storage_key(storage_key: str | None) -> str:
     """Ensure a storage key is a flat filename without directory traversal segments."""
+    if storage_key and "\x00" in storage_key:
+        raise StorageError("Invalid storage key")
     key = (storage_key or "").strip()
     if (
         not key
+        or "\x00" in key
         or "/" in key
         or "\\" in key
         or ".." in key
@@ -122,6 +126,15 @@ class LocalStorageBackend:
 
     def __init__(self, base_dir: Path) -> None:
         self.base_dir = base_dir
+
+    def close(self) -> None:
+        return None
+
+    def __enter__(self) -> "LocalStorageBackend":
+        return self
+
+    def __exit__(self, *_args) -> None:
+        self.close()
 
     def store(
         self,
@@ -231,14 +244,38 @@ class S3CompatibleStorageBackend:
         self.force_path_style = bool(force_path_style or self.endpoint_url)
         self.timeout_seconds = timeout_seconds
         self.transport = transport
+        self._lifecycle_lock = threading.Lock()
+        self._in_flight = 0
+        self._closed = False
+        self._close_pending = False
         self._client = httpx.Client(
             timeout=self.timeout_seconds,
             transport=self.transport,
         )
 
+    @property
+    def is_closed(self) -> bool:
+        with self._lifecycle_lock:
+            return self._closed
+
     def close(self) -> None:
-        """Close the underlying pooled httpx client."""
-        self._client.close()
+        """Close the underlying pooled httpx client safely once in-flight calls finish."""
+        should_close = False
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            self._close_pending = True
+            if self._in_flight == 0:
+                self._closed = True
+                should_close = True
+        if should_close:
+            self._client.close()
+
+    def __enter__(self) -> "S3CompatibleStorageBackend":
+        return self
+
+    def __exit__(self, *_args) -> None:
+        self.close()
 
     def _object_key(self, storage_key: str) -> str:
         return f"{self.prefix}{validate_storage_key(storage_key)}"
@@ -273,6 +310,10 @@ class S3CompatibleStorageBackend:
             region=self.region,
             extra_headers=extra_headers,
         )
+        with self._lifecycle_lock:
+            if self._closed or self._close_pending:
+                raise StorageError("Storage backend is closed")
+            self._in_flight += 1
         try:
             return self._client.request(
                 method,
@@ -282,6 +323,15 @@ class S3CompatibleStorageBackend:
             )
         except httpx.HTTPError as exc:
             raise StorageError(f"S3 transport error during {method}: {type(exc).__name__}") from exc
+        finally:
+            should_close = False
+            with self._lifecycle_lock:
+                self._in_flight -= 1
+                if self._close_pending and self._in_flight == 0 and not self._closed:
+                    self._closed = True
+                    should_close = True
+            if should_close:
+                self._client.close()
 
     def store(
         self,
@@ -390,21 +440,59 @@ class S3CompatibleStorageBackend:
         return deleted
 
 
+_s3_backend_lock = threading.Lock()
+_s3_backend_cache: dict[tuple, S3CompatibleStorageBackend] = {}
+
+
 def get_storage_backend(
     local_dir: Path | None = None,
     *,
     transport: httpx.BaseTransport | None = None,
 ) -> LocalStorageBackend | S3CompatibleStorageBackend:
-    """Return the configured resume upload storage backend."""
+    """Return the configured resume upload storage backend, reusing pooled S3 clients."""
     if settings.STORAGE_BACKEND == "s3":
-        return S3CompatibleStorageBackend(
-            bucket=settings.S3_BUCKET_NAME or "",
-            access_key_id=settings.S3_ACCESS_KEY_ID or "",
-            secret_access_key=settings.S3_SECRET_ACCESS_KEY or "",
-            region=settings.S3_REGION,
-            endpoint_url=settings.S3_ENDPOINT_URL,
-            prefix=settings.S3_PREFIX,
-            force_path_style=settings.S3_FORCE_PATH_STYLE,
-            transport=transport,
+        if transport is not None:
+            return S3CompatibleStorageBackend(
+                bucket=settings.S3_BUCKET_NAME or "",
+                access_key_id=settings.S3_ACCESS_KEY_ID or "",
+                secret_access_key=settings.S3_SECRET_ACCESS_KEY or "",
+                region=settings.S3_REGION,
+                endpoint_url=settings.S3_ENDPOINT_URL,
+                prefix=settings.S3_PREFIX,
+                force_path_style=settings.S3_FORCE_PATH_STYLE,
+                transport=transport,
+            )
+        config_key = (
+            (settings.S3_BUCKET_NAME or "").strip(),
+            (settings.S3_ACCESS_KEY_ID or "").strip(),
+            (settings.S3_SECRET_ACCESS_KEY or "").strip(),
+            (settings.S3_REGION or "us-east-1").strip(),
+            (settings.S3_ENDPOINT_URL or "").strip().rstrip("/") or None,
+            (settings.S3_PREFIX or "").strip().strip("/"),
+            bool(settings.S3_FORCE_PATH_STYLE),
         )
+        with _s3_backend_lock:
+            cached = _s3_backend_cache.get(config_key)
+            if cached is not None and not cached.is_closed and not cached._close_pending:
+                return cached
+            backend = S3CompatibleStorageBackend(
+                bucket=config_key[0],
+                access_key_id=config_key[1],
+                secret_access_key=config_key[2],
+                region=config_key[3],
+                endpoint_url=config_key[4],
+                prefix=config_key[5],
+                force_path_style=config_key[6],
+            )
+            _s3_backend_cache[config_key] = backend
+            return backend
     return LocalStorageBackend(local_dir or DEFAULT_UPLOAD_DIR)
+
+
+def close_storage_backends() -> None:
+    """Close and clear all cached S3 storage backends."""
+    with _s3_backend_lock:
+        backends = list(_s3_backend_cache.values())
+        _s3_backend_cache.clear()
+    for backend in backends:
+        backend.close()

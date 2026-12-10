@@ -61,6 +61,16 @@ def get_worker_redis_connection() -> Redis:
     )
 
 
+def get_worker_heartbeat_redis_connection() -> Redis:
+    """Dedicated Redis connection with finite socket timeout for the worker heartbeat thread."""
+    timeout = settings.RESUME_QUEUE_SOCKET_TIMEOUT_SECONDS
+    return Redis.from_url(
+        settings.RESUME_QUEUE_REDIS_URL,
+        socket_connect_timeout=timeout,
+        socket_timeout=timeout,
+    )
+
+
 def get_resume_queue(connection: Redis | None = None) -> Queue:
     return Queue(
         settings.RESUME_QUEUE_NAME,

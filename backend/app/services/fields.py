@@ -1,9 +1,25 @@
 """Years-of-experience and education-level extraction from CV text. Pure functions."""
 from dataclasses import dataclass
-import re
 from datetime import date
+import re
+import unicodedata
 
 from app.core.education import EDUCATION_RANK
+
+_UNICODE_HSPACE_RE = re.compile(r"[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
+
+
+def normalize_resume_text(text: str) -> str:
+    """Normalize Unicode ligatures, accents, and non-breaking spaces without losing tabs or Khmer text."""
+    if not text:
+        return ""
+    cleaned = text.replace("\x00", "").replace("\ufeff", "")
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    normalized_lines = [
+        _UNICODE_HSPACE_RE.sub(" ", unicodedata.normalize("NFKC", line))
+        for line in cleaned.split("\n")
+    ]
+    return "\n".join(normalized_lines)
 
 # ---------------------------------------------------------------- experience
 _MON = (
@@ -159,7 +175,8 @@ class ExperienceEntry:
 
 
 def _norm_heading(line: str) -> str:
-    raw = re.sub(r"[^a-z&' ]", "", line.lower()).strip()
+    cleaned = normalize_resume_text(line)
+    raw = re.sub(r"[^a-z&' ]", "", cleaned.lower()).strip()
     normal = re.sub(r"\s+", " ", raw)
     if normal in _ALL_HEADINGS:
         return normal
@@ -465,6 +482,7 @@ def extract_experience_entries(
     ignore_future: bool = True,
 ) -> list[ExperienceEntry]:
     """Segment experience lines into dated role blocks with merged-ready month spans."""
+    text = normalize_resume_text(text)
     as_of = as_of or date.today()
     now = as_of.year * 12 + as_of.month
     lines = _reassemble_multiline_date_ranges(_experience_lines(text.splitlines()))
@@ -505,11 +523,20 @@ def extract_experience_entries(
         for m in _RANGE_RE.finditer(lines[idx]):
             start, end = _parse_range_pair(m, now)
             if ignore_future:
-                if start >= now:  # starts in the future (template placeholder dates)
+                if start > now:  # starts strictly in a future month (template placeholder dates)
                     continue
                 end = min(end, now)
-                if end <= start:
+                if end < start:
                     continue
+                if end == start:
+                    is_year_only_same_year = (
+                        m["y1"] is not None
+                        and m["y2"] is not None
+                        and m["m1"] is None
+                        and m["m2"] is None
+                        and m["y1"] == m["y2"]
+                    )
+                    end = (min(now, start + 6) if now > start else start + 1) if is_year_only_same_year else (start + 1)
             entries.append(ExperienceEntry(start_month=start, end_month=end, text=entry_text))
     return entries
 
@@ -542,11 +569,12 @@ def _non_education_lines(text: str) -> list[str]:
 
 def has_non_education_date_ranges(text: str) -> bool:
     """Return True when date ranges appear outside explicit Education lines."""
-    return any(_RANGE_RE.search(line) for line in _non_education_lines(text))
+    return any(_RANGE_RE.search(line) for line in _non_education_lines(normalize_resume_text(text)))
 
 
 def has_future_only_experience_dates(text: str, as_of: date | None = None) -> bool:
     """Return True when dated experience ranges exist but all start in the future."""
+    text = normalize_resume_text(text)
     as_of = as_of or date.today()
     now = as_of.year * 12 + as_of.month
     if extract_experience_entries(text, as_of=as_of, ignore_future=True):
@@ -554,8 +582,11 @@ def has_future_only_experience_dates(text: str, as_of: date | None = None) -> bo
     all_entries = extract_experience_entries(text, as_of=as_of, ignore_future=False)
     if not all_entries:
         return False
-    return any(e.start_month >= now and e.end_month > e.start_month for e in all_entries) and all(
-        e.start_month >= now or e.end_month <= e.start_month for e in all_entries
+    return any(
+        e.start_month > now and (e.end_month > e.start_month or e.end_month == now)
+        for e in all_entries
+    ) and all(
+        e.start_month > now or e.end_month < e.start_month for e in all_entries
     )
 
 
@@ -593,20 +624,82 @@ _EXPLICIT_EDU_ONLY_PATTERNS = [
     (
         "master",
         re.compile(
-            r"\b(?:MA|MS)\s+"
+            r"(?<!,\s)(?<!,)\b(?:MA|MS)\s+"
             r"(?!(?:Word|Excel|Office|PowerPoint|Access|Outlook|Project|Visio|"
             r"Windows|SQL|Teams|Azure|Dynamics|SharePoint|Exchange|Publisher|"
-            r"OneNote|OneDrive|Edge|Paint|Dos)\b)"
+            r"OneNote|OneDrive|Edge|Paint|Dos|Copilot|Fabric|Power|Defender|"
+            r"Intune|Entra|Sentinel|Server|Planner|Viva|Loop|List|Lists|Forms|"
+            r"Sway|Stream|Bookings|Whiteboard|"
+            r"Certified|Certification|Certifications|Certificate|License|"
+            r"Fundamentals|Associate|Expert|Specialist|Exam|Course|Training|"
+            r"Bootcamp|Workshop|Boston|Cambridge|Worcester|Springfield|Lowell|"
+            r"Massachusetts|Mississippi|Jackson|Gulfport|USA|United|State)\b)"
             r"[A-Z][a-z]{2,}\b"
         ),
     ),
-    ("bachelor", re.compile(r"\b(?:BA|BS)\s+[A-Z][a-z]{2,}\b")),
+    ("bachelor", re.compile(r"(?<!,\s)(?<!,)\b(?:BA|BS)\s+(?!(?:Certified|Certification|Certificate|Course|Training)\b)[A-Z][a-z]{2,}\b")),
     ("master", re.compile(r"^\s*master(?:'s|’s|s)?\b(?=\s*(?:$|[|\-,:\t(]|\d{4}))", re.IGNORECASE)),
     ("bachelor", re.compile(r"^\s*bachelor(?:'s|’s|s)?\b(?=\s*(?:$|[|\-,:\t(]|\d{4}))", re.IGNORECASE)),
 ]
+_CERT_ONLY_LINE_RE = re.compile(
+    r"\b(?:certified|certification|certifications|certificate|license|micro-?credential)\b",
+    re.IGNORECASE,
+)
+_EDU_DEGREE_ANCHOR_RE = re.compile(
+    r"\b(?:degree|master(?:'s|’s|s)?|bachelor(?:'s|’s|s)?|university|college|institute|school|faculty)\b",
+    re.IGNORECASE,
+)
 _STANDALONE = {"master": "master", "masters": "master",
             "bachelor": "bachelor", "bachelors": "bachelor", "phd": "phd"}
 _PROGRESS_RE = re.compile(r"\b(?:present|in progress|expected|currently|ongoing)\b", re.IGNORECASE)
+_YEAR_OR_MONTH_RE = re.compile(rf"(?:\b(?P<mon>{_MON})\s+)?\b(?P<yr>{_YEAR})\b", re.IGNORECASE)
+
+
+def _line_has_future_graduation(line: str, as_of: date) -> bool:
+    now = as_of.year * 12 + as_of.month
+    for m in _RANGE_RE.finditer(line):
+        if m["y2"] and not str(m["y2"]).isdigit():
+            return True
+        end_m = _parse_range_endpoint(m, "2", now)
+        if end_m > now and (end_m // 12) <= as_of.year + 10:
+            return True
+    stripped = _RANGE_RE.sub(" ", line)
+    for m in _YEAR_OR_MONTH_RE.finditer(stripped):
+        yr = int(m.group("yr"))
+        if yr > as_of.year + 10 or yr < 1950:
+            continue
+        mon = m.group("mon")
+        if mon:
+            if _months(yr, mon) > now:
+                return True
+        elif yr > as_of.year:
+            return True
+    return False
+
+
+def _line_has_completed_past_year(line: str, as_of: date) -> bool:
+    if _PROGRESS_RE.search(line) or _line_has_future_graduation(line, as_of):
+        return False
+    now = as_of.year * 12 + as_of.month
+    for m in _RANGE_RE.finditer(line):
+        end_m = _parse_range_endpoint(m, "2", now)
+        if end_m <= now:
+            return True
+    for m in _YEAR_OR_MONTH_RE.finditer(_RANGE_RE.sub(" ", line)):
+        yr = int(m.group("yr"))
+        if 1950 <= yr <= as_of.year:
+            return True
+    return False
+
+
+def _is_edu_context_date_or_progress_line(line: str) -> bool:
+    if _EDU_WORDS.search(line):
+        return True
+    residual = _RANGE_RE.sub(" ", line)
+    residual = _PROGRESS_RE.sub(" ", residual)
+    residual = re.sub(rf"\b{_YEAR}\b", " ", residual)
+    residual = re.sub(r"[^a-zA-Z]+", " ", residual).strip()
+    return len(residual.split()) <= 1
 
 
 def _levels_in_line(
@@ -616,7 +709,7 @@ def _levels_in_line(
     allow_standalone: bool = True,
 ) -> list[str]:
     found = [level for level, rx in _PATTERNS if rx.search(line)]
-    if explicit_edu_section:
+    if explicit_edu_section and not (_CERT_ONLY_LINE_RE.search(line) and not _EDU_DEGREE_ANCHOR_RE.search(line)):
         for level, rx in _EXPLICIT_EDU_ONLY_PATTERNS:
             if level not in found and rx.search(line):
                 found.append(level)
@@ -660,8 +753,10 @@ def _education_lines(lines: list[str]) -> list[str]:
     return selected
 
 
-def education_levels(text: str) -> tuple[str | None, str | None]:
+def education_levels(text: str, as_of: date | None = None) -> tuple[str | None, str | None]:
     """Return (highest completed level, highest in-progress level)."""
+    as_of = as_of or date.today()
+    text = normalize_resume_text(text)
     lines, has_education_heading, has_non_edu_heading = _education_lines_with_flag(text.splitlines())
     allow_standalone = has_education_heading or not has_non_edu_heading
     norm_lines = [_normalize_spaced_date_tokens(line) for line in lines]
@@ -676,19 +771,29 @@ def education_levels(text: str) -> tuple[str | None, str | None]:
         if not levels:
             continue
         in_prog = False
-        for j in range(i, min(i + 4, len(norm_lines))):
-            if j > i and _levels_in_line(
-                norm_lines[j],
-                explicit_edu_section=has_education_heading,
-                allow_standalone=allow_standalone,
-            ):
-                break  # the next degree starts here; its dates belong to it
-            if _PROGRESS_RE.search(norm_lines[j]):
-                in_prog = True
-                claimed_progress_lines.add(j)
-                break
+        line_completed_past = _line_has_completed_past_year(line, as_of)
+        if _PROGRESS_RE.search(line) or _line_has_future_graduation(line, as_of):
+            in_prog = True
+            claimed_progress_lines.add(i)
+        elif not line_completed_past:
+            for j in range(i + 1, min(i + 4, len(norm_lines))):
+                if _levels_in_line(
+                    norm_lines[j],
+                    explicit_edu_section=has_education_heading,
+                    allow_standalone=allow_standalone,
+                ):
+                    break  # the next degree starts here; its dates belong to it
+                if not has_education_heading and not _is_edu_context_date_or_progress_line(norm_lines[j]):
+                    break  # non-education prose/work line in a headingless CV
+                if _PROGRESS_RE.search(norm_lines[j]) or _line_has_future_graduation(norm_lines[j], as_of):
+                    in_prog = True
+                    claimed_progress_lines.add(j)
+                    break
+                if _line_has_completed_past_year(norm_lines[j], as_of):
+                    break
         if (
             not in_prog
+            and not line_completed_past
             and i > 0
             and (i - 1) not in claimed_progress_lines
             and not _levels_in_line(
@@ -696,7 +801,8 @@ def education_levels(text: str) -> tuple[str | None, str | None]:
                 explicit_edu_section=has_education_heading,
                 allow_standalone=allow_standalone,
             )
-            and _PROGRESS_RE.search(norm_lines[i - 1])
+            and (has_education_heading or _is_edu_context_date_or_progress_line(norm_lines[i - 1]))
+            and (_PROGRESS_RE.search(norm_lines[i - 1]) or _line_has_future_graduation(norm_lines[i - 1], as_of))
         ):
             in_prog = True
             claimed_progress_lines.add(i - 1)

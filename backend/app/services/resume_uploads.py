@@ -33,6 +33,7 @@ ALLOWED_MIME_TYPES = {
     ".pdf": {"application/pdf"},
     ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
 }
+GENERIC_MIME_TYPES = {"", "application/octet-stream"}
 QUEUE_FAILURE_DETAIL = "Resume queue is unavailable. Try uploading again later."
 MIME_FAILURE_DETAIL = "File extension and MIME type must match a supported PDF or DOCX file."
 STORAGE_FAILURE_DETAIL = "Resume could not be stored. Try again."
@@ -44,7 +45,10 @@ class ResumeQueueUnavailable(Exception):
 
 
 def _safe_filename(file: UploadFile) -> tuple[str | None, str | None]:
-    filename = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    raw_name = file.filename or ""
+    if "\x00" in raw_name:
+        return None, "Invalid filename"
+    filename = raw_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
     if not filename or len(filename) > 255:
         return None, "Invalid filename"
     extension = os.path.splitext(filename)[1].lower()
@@ -55,7 +59,10 @@ def _safe_filename(file: UploadFile) -> tuple[str | None, str | None]:
 
 def _validate_document(file: UploadFile, extension: str) -> str | None:
     content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
-    if content_type not in ALLOWED_MIME_TYPES[extension]:
+    if (
+        content_type not in ALLOWED_MIME_TYPES[extension]
+        and content_type not in GENERIC_MIME_TYPES
+    ):
         return MIME_FAILURE_DETAIL
 
     file.file.seek(0)
