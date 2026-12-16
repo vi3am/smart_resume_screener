@@ -38,3 +38,5 @@ def pytest_configure() -> None:
     os.environ["SCORING_ASYNC_ENABLED"] = "false"
     os.environ["STORAGE_BACKEND"] = "local"
     os.environ["RESUME_OCR_ENABLED"] = "false"
+    os.environ["USER_MAX_OWNED_ORGANIZATIONS"] = "1"
+    os.environ["ORG_MAX_JOBS"] = "3"

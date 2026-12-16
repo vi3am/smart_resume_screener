@@ -31,6 +31,7 @@ from app.schemas.organization import (
     OrganizationStatusOut,
     OwnershipRecoveryOut,
 )
+from app.services.quotas import enforce_user_organization_ownership_limit
 from app.services.resume_uploads import UPLOAD_DIR
 from app.services.storage import get_storage_backend
 
@@ -224,11 +225,24 @@ def recover_organization_ownership(
     target_membership, target_user = _validate_recovery_target(
         db, organization_id, current_owner_user.id, new_owner_user_id
     )
+    locked_target_user = (
+        db.query(User)
+        .populate_existing()
+        .filter(User.id == target_user.id)
+        .with_for_update()
+        .first()
+    )
+    if locked_target_user is None or not locked_target_user.is_active:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Target user must be active to receive organization ownership",
+        )
+    enforce_user_organization_ownership_limit(db, locked_target_user, is_self=False)
 
     audit = OrganizationOwnershipRecovery(
         organization_id=organization_id,
         previous_owner_user_id=current_owner_user.id,
-        new_owner_user_id=target_user.id,
+        new_owner_user_id=locked_target_user.id,
         recovered_by=actor_id,
         reason=reason,
         recovered_at=datetime.now(timezone.utc),

@@ -16,24 +16,24 @@ export function Toaster(props) {
         style: {
           background: "var(--srs-surface)",
           color: "var(--srs-ink)",
-          borderColor: "var(--srs-border)",
+          borderColor: "var(--srs-border-strong)",
           borderRadius: "14px",
           boxShadow: "var(--shadow-dropdown)",
           fontFamily: "var(--raw-font-sans)",
           fontSize: "var(--text-sm)",
         },
         classNames: {
-          description: "text-[#595959]",
-          actionButton: "rounded-full bg-[#111111] text-white font-medium",
-          cancelButton: "rounded-full bg-[#f2f2ee] text-[#595959]",
+          description: "text-ink-muted",
+          actionButton: "rounded-full bg-[#0f172a] text-white font-semibold",
+          cancelButton: "rounded-full bg-surface-subtle text-ink-secondary",
         },
       }}
       icons={{
         success: <LuCircleCheck className="h-4 w-4 text-[#059669]" aria-hidden="true" />,
-        info: <LuInfo className="h-4 w-4 text-[#111111]" aria-hidden="true" />,
+        info: <LuInfo className="h-4 w-4 text-[#0f172a]" aria-hidden="true" />,
         warning: <LuTriangleAlert className="h-4 w-4 text-[#b45309]" aria-hidden="true" />,
         error: <LuCircleAlert className="h-4 w-4 text-[#dc2626]" aria-hidden="true" />,
-        loading: <LuLoaderCircle className="h-4 w-4 animate-spin text-[#6b6b6b]" aria-hidden="true" />,
+        loading: <LuLoaderCircle className="h-4 w-4 animate-spin text-ink-muted" aria-hidden="true" />,
       }}
       style={{
         zIndex: "var(--z-toast)",

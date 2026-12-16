@@ -65,6 +65,23 @@ function normalizeOrganizationName(rawName, label = "organization name") {
   return normalized;
 }
 
+export async function getOrganizationQuota(client = apiClient) {
+  const { data } = await client.get("/organizations/quota", {
+    skipOrgHeader: true,
+  });
+  return data;
+}
+
+export async function createOrganization(payload, client = apiClient) {
+  const name = normalizeOrganizationName(payload?.name, "organization name");
+  const { data } = await client.post(
+    "/organizations/",
+    { name },
+    { skipOrgHeader: true },
+  );
+  return data;
+}
+
 export async function listOrganizationMembers(organizationId, client = apiClient) {
   const orgId = normalizePositiveIntId(organizationId, "organization ID");
   const { data } = await client.get(`/organizations/${orgId}/members`);

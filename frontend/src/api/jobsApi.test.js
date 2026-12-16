@@ -5,6 +5,7 @@ import {
   deleteJob,
   extractJobSkills,
   getJob,
+  getJobQuota,
   listJobs,
   setJobArchived,
   updateJob,
@@ -218,4 +219,25 @@ test("extractJobSkills posts POST /jobs/extract-skills with org header and falls
     post: async () => ({ data: { skills: null } }),
   });
   assert.deepEqual(await extractJobSkills({}, fallbackClient), []);
+});
+
+test("getJobQuota calls GET /jobs/quota with X-Organization-ID header", async () => {
+  const quotaPayload = {
+    used_count: 2,
+    active_count: 1,
+    archived_count: 1,
+    max_jobs: 3,
+    remaining: 1,
+    can_create: true,
+  };
+  const { client, calls } = createMockClient({
+    get: async () => ({ data: quotaPayload }),
+  });
+
+  const quota = await getJobQuota(client);
+  assert.deepEqual(quota, quotaPayload);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].url, "/jobs/quota");
+  assert.equal(resolveOrganizationHeader(calls[0].url, calls[0].config, "7"), "7");
 });

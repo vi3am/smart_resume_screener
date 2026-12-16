@@ -18,7 +18,7 @@ import {
   LuX,
 } from "react-icons/lu";
 import { extractApiError } from "../api/errorMessage.js";
-import { listJobs } from "../api/jobsApi.js";
+import { getJobQuota, listJobs } from "../api/jobsApi.js";
 import {
   listOrganizationInvitations,
   listOrganizationMembers,
@@ -35,6 +35,7 @@ import { useOrganization } from "../hooks/useOrganization.js";
 import {
   EDUCATION_LEVEL_OPTIONS,
   computeJobMetrics,
+  deriveJobQuotaSummary,
   formatExperienceRequirement,
   formatJobDate,
   formatJobEducationLabel,
@@ -135,7 +136,12 @@ export default function WorkspaceOverviewPage() {
 
   const [reloadToken, setReloadToken] = useState(0);
   const fetchKey = `${activeOrganizationId ?? "none"}:${reloadToken}`;
-  const [jobsState, setJobsState] = useState({ key: null, items: [], error: "" });
+  const [jobsState, setJobsState] = useState({
+    key: null,
+    items: [],
+    quota: null,
+    error: "",
+  });
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -148,6 +154,7 @@ export default function WorkspaceOverviewPage() {
     () => (jobsState.key === fetchKey ? jobsState.items : EMPTY_JOBS),
     [jobsState, fetchKey],
   );
+  const jobQuota = jobsState.key === fetchKey ? jobsState.quota : null;
   const loadError = jobsState.key === fetchKey ? jobsState.error : "";
 
   const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
@@ -167,19 +174,23 @@ export default function WorkspaceOverviewPage() {
     if (!activeOrganizationId) return undefined;
     let cancelled = false;
 
-    listJobs()
-      .then((data) => {
-        if (cancelled) return;
-        setJobsState({ key: fetchKey, items: data, error: "" });
-      })
-      .catch((error) => {
-        if (cancelled) return;
+    Promise.allSettled([listJobs(), getJobQuota()]).then(([jobsOutcome, quotaOutcome]) => {
+      if (cancelled) return;
+      if (jobsOutcome.status === "fulfilled") {
+        setJobsState({
+          key: fetchKey,
+          items: jobsOutcome.value,
+          quota: quotaOutcome.status === "fulfilled" ? quotaOutcome.value : null,
+          error: "",
+        });
+      } else {
         const parsed = extractApiError(
-          error,
+          jobsOutcome.reason,
           "Unable to load workspace job metrics right now.",
         );
-        setJobsState({ key: fetchKey, items: [], error: parsed.message });
-      });
+        setJobsState({ key: fetchKey, items: [], quota: null, error: parsed.message });
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -232,6 +243,10 @@ export default function WorkspaceOverviewPage() {
   const pendingInvitesCount = teamReady ? teamState.pendingInvitesCount : null;
 
   const metrics = useMemo(() => computeJobMetrics(jobs), [jobs]);
+  const quotaSummary = useMemo(
+    () => deriveJobQuotaSummary(jobQuota, jobs, writable),
+    [jobQuota, jobs, writable],
+  );
   const uniqueRequiredSkillsCount = useMemo(() => {
     const skillSet = new Set();
     for (const job of jobs) {
@@ -353,6 +368,7 @@ export default function WorkspaceOverviewPage() {
         role={normalizedRole}
         writable={writable}
         isSuspended={isActiveOrgSuspended}
+        jobQuota={!loading && !loadError ? quotaSummary : null}
       />
 
       {!loading && loadError ? (
@@ -408,11 +424,15 @@ export default function WorkspaceOverviewPage() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <KpiStatCard
-                label="Total jobs"
-                value={metrics.total}
-                pillText={`${metrics.active} active`}
+                label="Job quota"
+                value={`${quotaSummary.usedCount} / ${quotaSummary.maxJobs}`}
+                pillText={
+                  quotaSummary.isAtLimit
+                    ? "Limit reached"
+                    : `${quotaSummary.remaining} ${quotaSummary.remaining === 1 ? "slot" : "slots"} left`
+                }
                 icon={LuLayers}
-                tone="neutral"
+                tone={quotaSummary.isAtLimit ? "muted" : "neutral"}
               />
               <KpiStatCard
                 label="Active pipeline"

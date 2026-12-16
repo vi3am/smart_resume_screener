@@ -26,49 +26,49 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
 
-  /* Neutral palette — Kindred Studio Paper (#f7f7f5 / #ffffff / #111111) */
+  /* Neutral palette — Daylight Studio Light (#f8fafc / #ffffff / #0f172a) */
   --raw-white: #ffffff;
   --raw-slate-25: #ffffff;
-  --raw-slate-50: #fafaf8;
-  --raw-slate-100: #f7f7f5;
-  --raw-slate-150: #f2f2ee;
-  --raw-slate-200: #e6e6e1;
-  --raw-slate-300: #d8d8d2;
-  --raw-slate-500: #7c7c79;
-  --raw-slate-550: #6b6b6b;
-  --raw-slate-600: #595959;
-  --raw-slate-700: #3a3a3a;
-  --raw-slate-900: #111111;
+  --raw-slate-50: #f8fafc;
+  --raw-slate-100: #f8fafc;
+  --raw-slate-150: #f1f5f9;
+  --raw-slate-200: #e2e8f0;
+  --raw-slate-300: #cbd5e1;
+  --raw-slate-500: #94a3b8;
+  --raw-slate-550: #64748b;
+  --raw-slate-600: #64748b;
+  --raw-slate-700: #334155;
+  --raw-slate-900: #0f172a;
 
-  /* Brand palette — Monochrome Obsidian Ink (#111111 / #0d0d0d / #4a4a47 / #d8d8d2 / #efefe9) */
-  --raw-spruce-50: #f5f5f2;
-  --raw-spruce-100: #efefe9;
-  --raw-spruce-200: #d8d8d2;
-  --raw-spruce-500: #4a4a47;
-  --raw-spruce-600: #111111;
-  --raw-spruce-700: #111111;
-  --raw-spruce-800: #000000;
-  --raw-spruce-900: #0d0d0d;
-  --raw-spruce-ring: rgba(17, 17, 17, 0.14);
-  --raw-periwinkle: #8a8a85;
+  /* Brand palette — Obsidian Slate (#0f172a) & Slate Charcoal (#475569) */
+  --raw-spruce-50: #f8fafc;
+  --raw-spruce-100: #f1f5f9;
+  --raw-spruce-200: #cbd5e1;
+  --raw-spruce-500: #334155;
+  --raw-spruce-600: #0f172a;
+  --raw-spruce-700: #0f172a;
+  --raw-spruce-800: #1e293b;
+  --raw-spruce-900: #020617;
+  --raw-spruce-ring: rgba(15, 23, 42, 0.16);
+  --raw-periwinkle: #475569;
 
-  /* Status palettes */
-  --raw-green-50: #f3f6f4;
-  --raw-green-200: #d5e0d9;
-  --raw-green-800: #254d3b;
+  /* Status palettes (WCAG AA light studio surfaces) */
+  --raw-green-50: #ecfdf5;
+  --raw-green-200: #a7f3d0;
+  --raw-green-800: #047857;
 
   --raw-amber-50: #fffbeb;
   --raw-amber-200: #fde68a;
-  --raw-amber-800: #92400e;
+  --raw-amber-800: #b45309;
 
   --raw-red-50: #fef2f2;
   --raw-red-200: #fecaca;
-  --raw-red-800: #991b1b;
-  --raw-red-ring: rgba(153, 27, 27, 0.16);
+  --raw-red-800: #de5555;
+  --raw-red-ring: rgba(220, 38, 38, 0.18);
 
-  --raw-blue-50: #eff6ff;
-  --raw-blue-200: #bfdbfe;
-  --raw-blue-800: #1e40af;
+  --raw-blue-50: #f1f5f9;
+  --raw-blue-200: #cbd5e1;
+  --raw-blue-800: #0f172a;
 
   /* Spacing scale (4px base) */
   --space-1: 0.25rem;
@@ -89,26 +89,31 @@
   --radius-xl: 20px;
   --radius-full: 9999px;
 
-  /* Restrained layered elevation */
-  --shadow-xs: 0 1px 2px rgba(17, 17, 17, 0.03), 0 1px 1px rgba(17, 17, 17, 0.02);
-  --shadow-sm: 0 2px 8px -2px rgba(17, 17, 17, 0.06), 0 1px 3px -1px rgba(17, 17, 17, 0.04);
-  --shadow-md: 0 6px 16px -4px rgba(17, 17, 17, 0.08), 0 2px 6px -2px rgba(17, 17, 17, 0.04);
-  --shadow-dropdown: 0 10px 25px -5px rgba(17, 17, 17, 0.1), 0 4px 10px -4px rgba(17, 17, 17, 0.06);
-  --shadow-drawer: -8px 0 32px -4px rgba(17, 17, 17, 0.14), -2px 0 8px -2px rgba(17, 17, 17, 0.06);
-  --shadow-modal: 0 20px 44px -10px rgba(17, 17, 17, 0.18), 0 6px 16px -4px rgba(17, 17, 17, 0.08);
-  --shadow-control: 0 1px 2px rgba(17, 17, 17, 0.04);
+  /* Restrained layered light elevation */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 1px rgba(15, 23, 42, 0.02);
+  --shadow-sm: 0 2px 10px -2px rgba(15, 23, 42, 0.07), 0 1px 3px -1px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 20px -4px rgba(15, 23, 42, 0.09), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
+  --shadow-dropdown: 0 14px 30px -6px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+  --shadow-drawer: -10px 0 34px -4px rgba(15, 23, 42, 0.14), -2px 0 8px -2px rgba(15, 23, 42, 0.06);
+  --shadow-modal: 0 22px 48px -10px rgba(15, 23, 42, 0.18), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.05);
 
   /* Z-index layers */
   --z-base: 0;
   --z-sticky: 20;
   --z-sidebar: 30;
   --z-dropdown: 40;
+  --z-popover: 45;
   --z-modal: 50;
   --z-toast: 60;
+  --scrim-subtle: rgba(15, 23, 42, 0.30);
+  --scrim-strong: rgba(15, 23, 42, 0.72);
 
   /* Motion */
   --duration-fast: 150ms;
   --duration-normal: 200ms;
+  --duration-drawer: 240ms;
+  --duration-meter: 450ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -117,12 +122,12 @@
    * LAYER 2 — SEMANTIC TOKENS
    * ========================================================================= */
 
-  /* Canvas & surfaces (light-mode-first) */
-  --srs-canvas: var(--raw-slate-100);
-  --srs-surface: var(--raw-white);
-  --srs-surface-subtle: var(--raw-slate-150);
-  --srs-surface-hover: var(--raw-slate-50);
-  --srs-sidebar: var(--raw-slate-25);
+  /* Canvas & surfaces (Daylight Studio Light) */
+  --srs-canvas: #f8fafc;
+  --srs-surface: #ffffff;
+  --srs-surface-subtle: #f1f5f9;
+  --srs-surface-hover: #e2e8f0;
+  --srs-sidebar: #ffffff;
 
   /* Text hierarchy (WCAG AA+ on white and canvas) */
   --srs-ink: var(--raw-slate-900);
@@ -149,35 +154,35 @@
   --srs-danger-bg: var(--raw-red-50);
   --srs-danger-border: var(--raw-red-200);
 
-  --srs-info-text: #3a3a3a;
-  --srs-info-bg: #f5f5f2;
-  --srs-info-border: #d4d4ce;
+  --srs-info-text: var(--raw-blue-800);
+  --srs-info-bg: var(--raw-blue-50);
+  --srs-info-border: var(--raw-blue-200);
 
-  /* Role semantic accents — Hero-matched monochrome studio hierarchy */
-  --srs-role-owner-bg: #111111;
+  /* Role semantic accents — Daylight Studio hierarchy */
+  --srs-role-owner-bg: #0f172a;
   --srs-role-owner-text: #ffffff;
-  --srs-role-owner-border: #111111;
-  --srs-role-owner-soft: #f2f2ee;
-  --srs-role-owner-soft-text: #111111;
-  --srs-role-owner-dot: #059669;
+  --srs-role-owner-border: #0f172a;
+  --srs-role-owner-soft: #f1f5f9;
+  --srs-role-owner-soft-text: #0f172a;
+  --srs-role-owner-dot: #10b981;
 
-  --srs-role-admin-bg: #f2f2ee;
-  --srs-role-admin-text: #111111;
-  --srs-role-admin-border: #d8d8d2;
-  --srs-role-admin-dot: #111111;
+  --srs-role-admin-bg: #f1f5f9;
+  --srs-role-admin-text: #0f172a;
+  --srs-role-admin-border: #cbd5e1;
+  --srs-role-admin-dot: #0f172a;
 
   --srs-role-recruiter-bg: #ffffff;
-  --srs-role-recruiter-text: #3a3a3a;
-  --srs-role-recruiter-border: #d8d8d2;
+  --srs-role-recruiter-text: #334155;
+  --srs-role-recruiter-border: #cbd5e1;
   --srs-role-recruiter-dot: #059669;
 
-  --srs-role-viewer-bg: #f7f7f5;
-  --srs-role-viewer-text: #6b6b6b;
-  --srs-role-viewer-border: #e6e6e1;
-  --srs-role-viewer-dot: #9e9e98;
+  --srs-role-viewer-bg: #f8fafc;
+  --srs-role-viewer-text: #64748b;
+  --srs-role-viewer-border: #e2e8f0;
+  --srs-role-viewer-dot: #94a3b8;
 
   /* Borders & focus indicators
-   * --srs-border-control (--raw-slate-500, #8a8e96) yields > 3.2:1 on #ffffff (WCAG 1.4.11 >= 3:1).
+   * --srs-border-control (#94a3b8) pairs with #64748b hover for clear control borders.
    */
   --srs-border: var(--raw-slate-200);
   --srs-border-strong: var(--raw-slate-300);
@@ -197,17 +202,16 @@
    * LAYER 3 — COMPONENT TOKENS
    * ========================================================================= */
 
-  /* Card */
   --card-bg: var(--srs-surface);
   --card-border: var(--srs-border);
   --card-radius: 18px;
-  --card-shadow: 0 1px 3px rgba(17, 17, 17, 0.03), 0 1px 2px rgba(17, 17, 17, 0.02);
+  --card-shadow: var(--shadow-xs);
 
   /* Data table */
   --table-font-size: var(--text-sm);
   --table-header-font-size: var(--text-xs);
-  --table-header-bg: #f2f2ee;
-  --table-header-color: #595959;
+  --table-header-bg: #f1f5f9;
+  --table-header-color: #475569;
   --table-header-padding-y: 0.625rem;
   --table-header-padding-x: 1.25rem;
   --table-cell-padding-y: 0.75rem;

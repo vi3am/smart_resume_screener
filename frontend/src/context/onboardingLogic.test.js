@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  classifyCreateOrganizationError,
   classifyOrganizationRequestError,
+  deriveOrganizationQuotaSummary,
   formatOrganizationRequestStatus,
   hasPendingOrganizationRequest,
   shouldPromptMembershipRefresh,
+  validateCreateOrganizationFields,
   validateOrganizationRequestFields,
 } from "./onboardingLogic.js";
 
@@ -77,4 +80,73 @@ test("shouldPromptMembershipRefresh flags approved request not yet in /auth/me m
     shouldPromptMembershipRefresh(requests, [{ id: 42, name: "Acme", role: "owner" }]),
     false,
   );
+});
+
+test("validateCreateOrganizationFields enforces non-blank and max-length bounds", () => {
+  const blank = validateCreateOrganizationFields({ name: "   " });
+  assert.equal(blank.valid, false);
+  assert.ok(blank.fieldErrors.name);
+
+  const tooLong = validateCreateOrganizationFields({ name: "A".repeat(161) });
+  assert.equal(tooLong.valid, false);
+  assert.ok(tooLong.fieldErrors.name);
+
+  const valid = validateCreateOrganizationFields({ name: "  Acme Hiring  " });
+  assert.equal(valid.valid, true);
+  assert.deepEqual(valid.payload, { name: "Acme Hiring" });
+});
+
+test("classifyCreateOrganizationError detects HTTP 403 ownership limit errors", () => {
+  const limitErr = classifyCreateOrganizationError({
+    response: {
+      status: 403,
+      data: {
+        detail: "Organization ownership limit reached (1 organization maximum per user).",
+      },
+    },
+  });
+  assert.equal(limitErr.isLimitReached, true);
+  assert.match(limitErr.message, /limit/i);
+
+  const otherErr = classifyCreateOrganizationError({
+    response: { status: 400, data: { detail: "Bad request" } },
+  });
+  assert.equal(otherErr.isLimitReached, false);
+});
+
+test("deriveOrganizationQuotaSummary uses live server quota and falls back cleanly", () => {
+  assert.deepEqual(
+    deriveOrganizationQuotaSummary(
+      { owned_count: 1, max_owned: 1, remaining: 0, is_exempt: false, can_create: false },
+      [],
+      false,
+    ),
+    {
+      ownedCount: 1,
+      maxOwned: 1,
+      remaining: 0,
+      isExempt: false,
+      canCreate: false,
+      loaded: true,
+    },
+  );
+
+  // Fallback counts only owned memberships, not admin/recruiter/viewer memberships.
+  const fallback = deriveOrganizationQuotaSummary(
+    null,
+    [
+      { id: 1, role: "recruiter" },
+      { id: 2, role: "admin" },
+    ],
+    false,
+  );
+  assert.equal(fallback.ownedCount, 0);
+  assert.equal(fallback.maxOwned, 1);
+  assert.equal(fallback.canCreate, true);
+  assert.equal(fallback.loaded, false);
+
+  const adminFallback = deriveOrganizationQuotaSummary(null, [{ id: 1, role: "owner" }], true);
+  assert.equal(adminFallback.isExempt, true);
+  assert.equal(adminFallback.remaining, null);
+  assert.equal(adminFallback.canCreate, true);
 });

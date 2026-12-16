@@ -13,7 +13,7 @@ export default function BrandMark({ size = "md", className = "" }) {
 
   return (
     <span
-      className={`inline-flex items-center justify-center bg-[#111111] text-white shadow-xs ring-1 ring-inset ring-white/10 shrink-0 ${dimensions} ${className}`.trim()}
+      className={`inline-flex items-center justify-center bg-[#0f172a] text-white shadow-xs ring-1 ring-inset ring-black/10 shrink-0 ${dimensions} ${className}`.trim()}
       aria-hidden="true"
     >
       <svg

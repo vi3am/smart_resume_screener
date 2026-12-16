@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  FiAlertTriangle,
-  FiCheckCircle,
-  FiFileText,
-  FiInfo,
-  FiRefreshCw,
-  FiRotateCcw,
-  FiSave,
-  FiSliders,
-  FiTrash2,
-  FiX,
-} from "react-icons/fi";
+  LuCircleCheck,
+  LuFileText,
+  LuInfo,
+  LuRefreshCw,
+  LuRotateCcw,
+  LuSave,
+  LuSlidersHorizontal,
+  LuTrash2,
+  LuTriangleAlert,
+  LuX,
+} from "react-icons/lu";
 import { upsertCandidateDecision } from "../../api/decisionsApi.js";
 import { extractApiError } from "../../api/errorMessage.js";
 import {
@@ -33,7 +33,13 @@ import {
 } from "../../utils/resumeDomain.js";
 import { canWriteJobs } from "../../utils/rolePermissions.js";
 import { markScoringStale } from "../../utils/scoringState.js";
-import { CANDIDATE_STAGE_OPTIONS } from "../../utils/screeningDomain.js";
+import {
+  CANDIDATE_STAGE_OPTIONS,
+  CANONICAL_WEIGHT_COMPONENTS,
+  HYBRID_V2_DEFAULT_WEIGHTS,
+  formatScoreValue,
+  formatWeightPercent,
+} from "../../utils/screeningDomain.js";
 import { handleHorizontalTabKeyDown } from "../../utils/tabKeyboard.js";
 import GlobalNoticeBanner from "../feedback/GlobalNoticeBanner.jsx";
 import Badge from "../ui/Badge.jsx";
@@ -52,15 +58,18 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 const TABS = [
-  { id: "overview", label: "Overview", icon: FiInfo },
-  { id: "text", label: "Extracted text", icon: FiFileText },
-  { id: "skills", label: "Skills review", icon: FiSliders },
+  { id: "overview", label: "Overview", icon: LuInfo },
+  { id: "text", label: "Extracted text", icon: LuFileText },
+  { id: "skills", label: "Skills review", icon: LuSlidersHorizontal },
 ];
 
 function ResumeDetailPanel({
   jobId,
   resume,
   decision = null,
+  screeningResult = null,
+  activeWeights = null,
+  initialTab = "overview",
   orgContext,
   titleId,
   closeButtonRef,
@@ -75,7 +84,9 @@ function ResumeDetailPanel({
   const needsReview = hasParseWarnings(resume, parsed);
   const permissions = getResumeActionPermissions(resume, orgContext);
 
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() =>
+    TABS.some((t) => t.id === initialTab) ? initialTab : "overview",
+  );
 
   // Lazy-loaded extracted text state
   const [textReloadToken, setTextReloadToken] = useState(0);
@@ -246,22 +257,22 @@ function ResumeDetailPanel({
   }
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-surface">
       {/* Drawer Header */}
-      <div className="px-5 py-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
-        <div className="min-w-0 space-y-1.5">
+      <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-line flex items-start justify-between gap-4 shrink-0">
+        <div className="min-w-0 space-y-2">
           <h2 id={titleId} className="text-base font-bold text-ink break-words">
             {resume.filename}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
             {needsReview && (
-              <Badge variant="warning" icon={FiAlertTriangle}>
+              <Badge variant="warning" icon={LuTriangleAlert}>
                 Needs review
               </Badge>
             )}
             {parsed.skills_reviewed && (
-              <Badge variant="success" icon={FiCheckCircle}>
+              <Badge variant="success" icon={LuCircleCheck}>
                 Skills reviewed
               </Badge>
             )}
@@ -275,15 +286,56 @@ function ResumeDetailPanel({
           aria-label="Close resume details"
           className="min-h-10 min-w-10 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-subtle transition-colors shrink-0 disabled:opacity-50"
         >
-          <FiX className="h-5 w-5" aria-hidden="true" />
+          <LuX className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
+
+      {/* Embedded hybrid_v2 Screening Context Strip */}
+      {screeningResult && (
+        <div className="px-5 sm:px-6 py-3.5 border-b border-line bg-surface-subtle/50 space-y-2.5 shrink-0">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-ink px-2 font-mono text-[11px] font-semibold text-white tabular-nums">
+                #{screeningResult.rank}
+              </span>
+              <span className="text-[13px] font-semibold text-ink truncate">
+                {screeningResult.candidate_name || resume.filename}
+              </span>
+            </div>
+            <span className="font-mono text-sm font-semibold text-ink tabular-nums shrink-0">
+              {formatScoreValue(screeningResult.overall_score)} / 100
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {CANONICAL_WEIGHT_COMPONENTS.map((comp) => {
+              const weights = activeWeights ?? HYBRID_V2_DEFAULT_WEIGHTS;
+              const scoreVal = screeningResult[`${comp.key}_score`];
+              return (
+                <div
+                  key={comp.key}
+                  className="rounded-lg border border-line bg-surface px-2.5 py-2 space-y-0.5 text-[11px]"
+                >
+                  <div className="text-ink-muted">
+                    {comp.shortLabel} ({formatWeightPercent(weights[comp.key] ?? comp.defaultWeight)})
+                  </div>
+                  <div className="font-mono text-[12.5px] font-semibold text-ink tabular-nums">
+                    {formatScoreValue(scoreVal)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[10.5px] text-ink-muted leading-snug">
+            Advisory hybrid_v2 score · Human review required (does not establish ability or fairness).
+          </p>
+        </div>
+      )}
 
       {/* Tab Navigation */}
       <div
         role="tablist"
         aria-label="Resume detail sections"
-        className="px-5 pt-3 border-b border-line flex items-center gap-1 overflow-x-auto shrink-0"
+        className="px-5 sm:px-6 pt-3 border-b border-line flex items-center gap-2 overflow-x-auto shrink-0"
       >
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -307,7 +359,7 @@ function ResumeDetailPanel({
                   "resume-tab-",
                 )
               }
-              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap -mb-px ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap -mb-px ${
                 selected
                   ? "border-brand text-brand"
                   : "border-transparent text-ink-secondary hover:text-ink"
@@ -321,13 +373,13 @@ function ResumeDetailPanel({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-6">
         {activeTab === "overview" && (
           <div
             id="resume-tabpanel-overview"
             role="tabpanel"
             aria-labelledby="resume-tab-overview"
-            className="space-y-5"
+            className="space-y-6"
           >
             {reparseNotice && (
               <GlobalNoticeBanner
@@ -375,51 +427,51 @@ function ResumeDetailPanel({
               />
             )}
 
-            <dl className="divide-y divide-line rounded-lg border border-line text-sm">
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+            <dl className="divide-y divide-line rounded-xl border border-line text-sm">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Filename</dt>
                 <dd className="sm:col-span-2 text-ink font-medium break-words">
                   {resume.filename}
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Processing status</dt>
                 <dd className="sm:col-span-2 space-y-1">
                   <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
                   <p className="text-xs text-ink-muted">{statusMeta.description}</p>
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Candidate name</dt>
                 <dd className="sm:col-span-2 text-ink break-words">
                   {parsed.name || <span className="text-ink-muted">Not extracted</span>}
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Email</dt>
                 <dd className="sm:col-span-2 text-ink-secondary break-words">
                   {parsed.email || <span className="text-ink-muted">Not extracted</span>}
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Phone</dt>
                 <dd className="sm:col-span-2 text-ink-secondary break-words">
                   {parsed.phone || <span className="text-ink-muted">Not extracted</span>}
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Experience</dt>
                 <dd className="sm:col-span-2 text-ink">
                   {formatResumeExperience(parsed.years_experience)}
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Education</dt>
                 <dd className="sm:col-span-2 text-ink">
                   {formatResumeEducation(parsed.education_level, parsed.education_in_progress)}
                 </dd>
               </div>
-              <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3">
+              <div className="px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-4">
                 <dt className="text-xs font-semibold text-ink-muted">Uploaded</dt>
                 <dd className="sm:col-span-2 text-ink-secondary">
                   {formatJobDate(resume.uploaded_at)}
@@ -427,7 +479,7 @@ function ResumeDetailPanel({
               </div>
             </dl>
 
-            <div className="rounded-lg border border-line bg-surface-subtle/50 p-4 space-y-3">
+            <div className="rounded-xl border border-line bg-surface-subtle/50 p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-ink-secondary">
                   Pipeline stage &amp; notes
@@ -506,7 +558,7 @@ function ResumeDetailPanel({
                       loadingLabel="Saving..."
                       onClick={handleSaveDecision}
                     >
-                      <FiSave className="h-3.5 w-3.5" aria-hidden="true" />
+                      <LuSave className="h-3.5 w-3.5" aria-hidden="true" />
                       Save decision
                     </Button>
                   </div>
@@ -532,7 +584,7 @@ function ResumeDetailPanel({
             </div>
 
             {(permissions.canReparse || permissions.canDelete) && (
-              <div className="rounded-lg border border-line bg-surface-subtle/50 p-4 space-y-3">
+              <div className="rounded-xl border border-line bg-surface-subtle/50 p-4 sm:p-5 space-y-3.5">
                 <h3 className="text-xs font-semibold text-ink-secondary">Resume actions</h3>
 
                 {confirmingReparse ? (
@@ -549,7 +601,7 @@ function ResumeDetailPanel({
                         loadingLabel="Reparsing..."
                         onClick={handleConfirmReparse}
                       >
-                        <FiRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <LuRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Confirm reparse
                       </Button>
                       <Button
@@ -576,7 +628,7 @@ function ResumeDetailPanel({
                           setConfirmingReparse(true);
                         }}
                       >
-                        <FiRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <LuRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Reparse resume
                       </Button>
                     )}
@@ -588,7 +640,7 @@ function ResumeDetailPanel({
                         disabled={isBusy}
                         onClick={() => onRequestDelete?.(resume)}
                       >
-                        <FiTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <LuTrash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Delete resume
                       </Button>
                     )}
@@ -604,7 +656,7 @@ function ResumeDetailPanel({
             id="resume-tabpanel-text"
             role="tabpanel"
             aria-labelledby="resume-tab-text"
-            className="space-y-4"
+            className="space-y-5"
           >
             {!permissions.canViewText ? (
               <GlobalNoticeBanner
@@ -636,7 +688,7 @@ function ResumeDetailPanel({
                     size="sm"
                     onClick={() => setTextReloadToken((token) => token + 1)}
                   >
-                    <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <LuRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     Retry
                   </Button>
                 }
@@ -652,7 +704,7 @@ function ResumeDetailPanel({
                 <p className="text-xs text-ink-muted leading-relaxed">
                   Original uploaded files are deleted after extraction for privacy. Below is the stored plain text extracted by the backend.
                 </p>
-                <div className="rounded-lg border border-line bg-surface-subtle/50 p-4">
+                <div className="rounded-xl border border-line bg-surface-subtle/50 p-4 sm:p-5">
                   <pre className="whitespace-pre-wrap break-words font-sans text-sm text-ink-secondary leading-relaxed m-0">
                     {textState.text}
                   </pre>
@@ -667,7 +719,7 @@ function ResumeDetailPanel({
             id="resume-tabpanel-skills"
             role="tabpanel"
             aria-labelledby="resume-tab-skills"
-            className="space-y-4"
+            className="space-y-5"
           >
             {skillsSuccess && (
               <GlobalNoticeBanner
@@ -761,7 +813,7 @@ function ResumeDetailPanel({
                     loadingLabel="Saving skills..."
                     onClick={handleSaveSkills}
                   >
-                    <FiSave className="h-3.5 w-3.5" aria-hidden="true" />
+                    <LuSave className="h-3.5 w-3.5" aria-hidden="true" />
                     Save skills
                   </Button>
                 </div>
@@ -797,9 +849,13 @@ function ResumeDetailPanel({
 
 export default function ResumeDetailDrawer({
   open,
+  mode = "overlay",
   jobId,
   resume,
   decision = null,
+  screeningResult = null,
+  activeWeights = null,
+  initialTab = "overview",
   orgContext,
   onClose,
   onDecisionUpdated,
@@ -811,6 +867,7 @@ export default function ResumeDetailDrawer({
   const closeButtonRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(false);
+  const isDocked = mode === "docked";
   const isOpen = Boolean(open && resume);
   const handleBusyChange = useCallback((nextBusy) => {
     busyRef.current = nextBusy;
@@ -821,7 +878,7 @@ export default function ResumeDetailDrawer({
   }, [onClose]);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isOpen || isDocked) return undefined;
 
     const previouslyFocused = document.activeElement;
     const previousOverflow = document.body.style.overflow;
@@ -868,9 +925,41 @@ export default function ResumeDetailDrawer({
         previouslyFocused.focus();
       }
     };
-  }, [isOpen]);
+  }, [isOpen, isDocked]);
 
   if (!open || !resume) return null;
+
+  const panelElement = (
+    <ResumeDetailPanel
+      key={`${resume.id}:${initialTab}`}
+      jobId={jobId}
+      resume={resume}
+      decision={decision}
+      screeningResult={screeningResult}
+      activeWeights={activeWeights}
+      initialTab={initialTab}
+      orgContext={orgContext}
+      titleId={titleId}
+      closeButtonRef={closeButtonRef}
+      onClose={onClose}
+      onDecisionUpdated={onDecisionUpdated}
+      onResumeUpdated={onResumeUpdated}
+      onRequestDelete={onRequestDelete}
+      onBusyChange={handleBusyChange}
+    />
+  );
+
+  if (isDocked) {
+    return (
+      <aside
+        ref={drawerRef}
+        aria-label="Candidate inspector"
+        className="surface-card rounded-[16px] overflow-hidden h-[calc(100vh-var(--topbar-height)-2.5rem)] min-h-0 shadow-[var(--shadow-sm)] flex flex-col"
+      >
+        {panelElement}
+      </aside>
+    );
+  }
 
   return (
     <div
@@ -880,7 +969,7 @@ export default function ResumeDetailDrawer({
       aria-labelledby={titleId}
     >
       <div
-        className="modal-backdrop fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        className="modal-backdrop fixed inset-0 bg-[var(--scrim-subtle,rgba(17,17,17,0.30))] backdrop-blur-[2px]"
         aria-hidden="true"
         onClick={() => {
           if (!busyRef.current) onClose?.();
@@ -890,20 +979,7 @@ export default function ResumeDetailDrawer({
         ref={drawerRef}
         className="drawer-panel-right relative z-10 w-full max-w-xl h-full border-l border-line shadow-[var(--shadow-drawer)]"
       >
-        <ResumeDetailPanel
-          key={resume.id}
-          jobId={jobId}
-          resume={resume}
-          decision={decision}
-          orgContext={orgContext}
-          titleId={titleId}
-          closeButtonRef={closeButtonRef}
-          onClose={onClose}
-          onDecisionUpdated={onDecisionUpdated}
-          onResumeUpdated={onResumeUpdated}
-          onRequestDelete={onRequestDelete}
-          onBusyChange={handleBusyChange}
-        />
+        {panelElement}
       </aside>
     </div>
   );

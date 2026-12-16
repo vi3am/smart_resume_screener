@@ -31,6 +31,42 @@ def test_resume_batch_capacity_defaults():
     assert settings.RESUME_OCR_ENABLED is False
 
 
+def test_quota_settings_defaults_overrides_and_validation():
+    default_settings = Settings(
+        _env_file=None,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+    )
+    assert default_settings.USER_MAX_OWNED_ORGANIZATIONS == 1
+    assert default_settings.ORG_MAX_JOBS == 3
+
+    custom_settings = Settings(
+        _env_file=None,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+        USER_MAX_OWNED_ORGANIZATIONS=2,
+        ORG_MAX_JOBS=5,
+    )
+    assert custom_settings.USER_MAX_OWNED_ORGANIZATIONS == 2
+    assert custom_settings.ORG_MAX_JOBS == 5
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            USER_MAX_OWNED_ORGANIZATIONS=0,
+        )
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            ORG_MAX_JOBS=0,
+        )
+
+
 def test_cors_origins_parsing():
     default_settings = Settings(
         _env_file=None,
@@ -279,3 +315,128 @@ def test_embedding_device_defaults_to_cpu_and_validates_allowed_values():
                 DATABASE_URL="postgresql://localhost/resume_screener_test",
                 EMBEDDING_DEVICE=invalid,
             )
+
+
+def test_email_provider_validation_and_resend_prod_requirements():
+    with pytest.raises(ValidationError, match="EMAIL_PROVIDER"):
+        Settings(
+            _env_file=None,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            EMAIL_PROVIDER="mailgun",
+        )
+
+    normalized = Settings(
+        _env_file=None,
+        DEBUG=True,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+        EMAIL_PROVIDER="  Resend ",
+    )
+    assert normalized.EMAIL_PROVIDER == "resend"
+
+    with pytest.raises(ValidationError, match="RESEND_API_KEY"):
+        Settings(
+            _env_file=None,
+            DEBUG=False,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            EMAIL_PROVIDER="resend",
+            RESEND_API_KEY="",
+        )
+
+    with pytest.raises(ValidationError, match="EMAIL_FROM"):
+        Settings(
+            _env_file=None,
+            DEBUG=False,
+            JWT_SECRET_KEY=VALID_TEST_SECRET,
+            DATABASE_URL="postgresql://localhost/resume_screener_test",
+            EMAIL_PROVIDER="resend",
+            RESEND_API_KEY="re_test_123",
+            EMAIL_FROM="   ",
+        )
+
+    valid_prod = Settings(
+        _env_file=None,
+        DEBUG=False,
+        JWT_SECRET_KEY=VALID_TEST_SECRET,
+        DATABASE_URL="postgresql://localhost/resume_screener_test",
+        EMAIL_PROVIDER="resend",
+        RESEND_API_KEY="re_test_123",
+        EMAIL_FROM="no-reply@example.com",
+    )
+    assert valid_prod.EMAIL_PROVIDER == "resend"
+
+
+def test_email_resend_provider_success_and_error_handling(monkeypatch, caplog):
+    from app.services import email as email_service
+
+    monkeypatch.setattr(email_service.settings, "EMAIL_PROVIDER", "resend")
+    monkeypatch.setattr(email_service.settings, "RESEND_API_KEY", "")
+    monkeypatch.setattr(email_service.settings, "EMAIL_FROM", "onboarding@resend.dev")
+
+    with pytest.raises(RuntimeError, match="RESEND_API_KEY"):
+        email_service.send_otp_email("user@example.com", "654321", "login_2fa", 5)
+
+    monkeypatch.setattr(email_service.settings, "RESEND_API_KEY", "re_live_secret")
+    monkeypatch.setattr(email_service.settings, "EMAIL_FROM", "   ")
+    with pytest.raises(RuntimeError, match="EMAIL_FROM"):
+        email_service.send_otp_email("user@example.com", "654321", "login_2fa", 5)
+
+    monkeypatch.setattr(email_service.settings, "EMAIL_FROM", "onboarding@resend.dev")
+    captured_calls: list[dict] = []
+
+    class _FakeResponse:
+        def __init__(self, *, status_code: int, is_error: bool, payload: dict | None, text: str):
+            self.status_code = status_code
+            self.is_error = is_error
+            self._payload = payload
+            self.text = text
+
+        def json(self):
+            if self._payload is None:
+                raise ValueError("not json")
+            return self._payload
+
+    def _fake_post_ok(url, *, headers=None, json=None, timeout=None):
+        captured_calls.append(
+            {"url": url, "headers": headers, "json": json, "timeout": timeout}
+        )
+        return _FakeResponse(status_code=200, is_error=False, payload={"id": "email_1"}, text='{"id":"email_1"}')
+
+    monkeypatch.setattr(email_service.httpx, "post", _fake_post_ok)
+    email_service.send_otp_email("user@example.com", "654321", "login_2fa", 5)
+
+    assert len(captured_calls) == 1
+    call = captured_calls[0]
+    assert call["url"] == "https://api.resend.com/emails"
+    assert call["headers"] == {"Authorization": "Bearer re_live_secret"}
+    assert call["json"]["from"] == "onboarding@resend.dev"
+    assert call["json"]["to"] == ["user@example.com"]
+    assert "654321" in call["json"]["text"]
+    assert call["timeout"] == 10.0
+
+    def _fake_post_err(url, *, headers=None, json=None, timeout=None):
+        return _FakeResponse(
+            status_code=403,
+            is_error=True,
+            payload={
+                "statusCode": 403,
+                "name": "validation_error",
+                "message": "The gmail.com domain is not verified.",
+            },
+            text="The gmail.com domain is not verified.",
+        )
+
+    monkeypatch.setattr(email_service.httpx, "post", _fake_post_err)
+    with caplog.at_level("WARNING"):
+        with pytest.raises(RuntimeError) as exc_info:
+            email_service.send_otp_email("user@example.com", "654321", "login_2fa", 5)
+
+    err_msg = str(exc_info.value)
+    assert "403" in err_msg
+    assert "not verified" in err_msg
+    assert "re_live_secret" not in err_msg
+    assert "654321" not in err_msg
+    assert "re_live_secret" not in caplog.text
+    assert "654321" not in caplog.text

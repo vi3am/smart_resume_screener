@@ -478,3 +478,67 @@ def test_concurrent_leave_requests_are_safe_and_consistent():
         assert remaining == 0
     finally:
         db.close()
+
+
+def test_transfer_ownership_enforces_target_ownership_limit_and_frees_previous_owner_slot():
+    owner_id, _, org_a_id, owner_a_headers = register_org_owner(
+        unique_email("t7_quota_owner_a"), "Org A"
+    )
+    # Member already owns Org B (regular user at 1-org cap)
+    member_id, _, org_b_id, member_b_headers = register_org_owner(
+        unique_email("t7_quota_member_b"), "Org B"
+    )
+    # Add member_id as admin of Org A via invitation
+    invite = client.post(
+        f"/organizations/{org_a_id}/invitations",
+        json={"email": client.get("/auth/me", headers=member_b_headers).json()["email"], "role": "admin"},
+        headers=owner_a_headers,
+    )
+    assert invite.status_code == 201, invite.text
+    assert (
+        client.post(
+            "/organizations/invitations/accept",
+            json={"token": invite.json()["token"]},
+            headers={"Authorization": member_b_headers["Authorization"]},
+        ).status_code
+        == 200
+    )
+
+    # Cannot transfer Org A ownership to regular user who already owns Org B -> 403
+    blocked = client.post(
+        f"/organizations/{org_a_id}/transfer-ownership",
+        json={"new_owner_user_id": member_id},
+        headers=owner_a_headers,
+    )
+    assert blocked.status_code == 403
+    assert "limit" in blocked.json()["detail"].lower()
+    assert owner_ids_in_org(org_a_id) == [owner_id]
+
+    # Add a 0-owned-org user to Org A and transfer ownership to them -> 200
+    zero_id, _, _, zero_headers = add_member(org_a_id, unique_email("t7_quota_zero"), "admin")
+    transferred = client.post(
+        f"/organizations/{org_a_id}/transfer-ownership",
+        json={"new_owner_user_id": zero_id},
+        headers=owner_a_headers,
+    )
+    assert transferred.status_code == 200, transferred.text
+    assert owner_ids_in_org(org_a_id) == [zero_id]
+
+    # Former owner now owns 0 orgs and can create a new one; new owner is blocked at 1
+    assert (
+        client.post(
+            "/organizations/",
+            json={"name": "Post Transfer New Org"},
+            headers={"Authorization": owner_a_headers["Authorization"]},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            "/organizations/",
+            json={"name": "Blocked New Owner Second Org"},
+            headers={"Authorization": zero_headers["Authorization"]},
+        ).status_code
+        == 403
+    )
+    assert org_b_id > 0

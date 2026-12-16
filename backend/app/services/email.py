@@ -78,18 +78,38 @@ def _deliver_email(*, to_email: str, subject: str, body: str, dev_log_line: str)
         api_key = (settings.RESEND_API_KEY or "").strip()
         if not api_key:
             raise RuntimeError("RESEND_API_KEY is not configured")
+        from_address = (settings.EMAIL_FROM or "").strip()
+        if not from_address:
+            raise RuntimeError("EMAIL_FROM is not configured")
         response = httpx.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {api_key}"},
             json={
-                "from": settings.EMAIL_FROM,
+                "from": from_address,
                 "to": [to_email],
                 "subject": subject,
                 "text": body,
             },
             timeout=10.0,
         )
-        response.raise_for_status()
+        if response.is_error:
+            detail = ""
+            try:
+                err_payload = response.json()
+            except ValueError:
+                err_payload = None
+            if isinstance(err_payload, dict):
+                raw_detail = err_payload.get("message") or err_payload.get("name")
+                if raw_detail is not None:
+                    detail = str(raw_detail).strip()
+            if not detail:
+                detail = response.text.strip()[:200] or "unknown error"
+            logger.warning(
+                "Resend email delivery failed: status=%s detail=%s",
+                response.status_code,
+                detail,
+            )
+            raise RuntimeError(f"Resend API error ({response.status_code}): {detail}")
         return
 
     raise RuntimeError(f"Unsupported EMAIL_PROVIDER: {provider}")

@@ -27,7 +27,11 @@ export default function JobResumesSection({
   jobId,
   orgContext,
   hidden = false,
+  suppressOverlayDrawer = false,
   selectedResumeId: controlledSelectedResumeId,
+  selectedScreeningResult = null,
+  selectedScreeningWeights = null,
+  selectedInitialTab = "overview",
   decisionsByResumeId = null,
   onDecisionUpdated,
   onSelectResumeId,
@@ -540,10 +544,13 @@ export default function JobResumesSection({
       </section>
 
       <ResumeDetailDrawer
-        open={Boolean(selectedResume)}
+        open={!suppressOverlayDrawer && Boolean(selectedResume)}
         jobId={jobId}
         resume={selectedResume}
         decision={selectedResume ? (decisionsByResumeId?.get(selectedResume.id) ?? null) : null}
+        screeningResult={selectedScreeningResult}
+        activeWeights={selectedScreeningWeights}
+        initialTab={selectedInitialTab}
         orgContext={orgContext}
         onDecisionUpdated={onDecisionUpdated}
         onClose={() => setSelectedResumeId(null)}

@@ -2,13 +2,25 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
-from app.models.models import CandidateDecision, JobPosting, Resume, ResumeBatch, ResumeBatchItem
+from app.models.models import (
+    CandidateDecision,
+    JobPosting,
+    Organization,
+    Resume,
+    ResumeBatch,
+    ResumeBatchItem,
+)
 from app.schemas.job import (
     JobArchiveUpdate,
     JobCreate,
     JobOut,
+    JobQuotaOut,
     JobSkillExtractOut,
     JobSkillExtractRequest,
+)
+from app.services.quotas import (
+    enforce_organization_job_limit,
+    get_organization_job_quota,
 )
 from app.services.skill_dictionary import extract_skills
 from app.core.organization_access import (
@@ -31,6 +43,20 @@ def create_job(
     db: Session = Depends(get_db),
     access: OrganizationAccess = Depends(require_organization_roles(*JOB_WRITE_ROLES)),
 ):
+    organization = (
+        db.query(Organization)
+        .populate_existing()
+        .filter(Organization.id == access.organization_id)
+        .with_for_update()
+        .first()
+    )
+    if organization is None:
+        raise HTTPException(404, "Organization not found")
+    if organization.status == "suspended":
+        raise HTTPException(409, "Organization is suspended")
+
+    enforce_organization_job_limit(db, access.organization_id)
+
     new_job = JobPosting(
         **job.model_dump(),
         organization_id=access.organization_id,
@@ -40,6 +66,14 @@ def create_job(
     db.commit()
     db.refresh(new_job)
     return new_job
+
+
+@router.get("/quota", response_model=JobQuotaOut)
+def get_job_quota(
+    db: Session = Depends(get_db),
+    access: OrganizationAccess = Depends(require_organization_roles(*READ_ROLES)),
+):
+    return get_organization_job_quota(db, access.organization_id, access.role)
 
 @router.get("/", response_model=list[JobOut])
 def list_jobs(

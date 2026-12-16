@@ -99,3 +99,82 @@ export function shouldPromptMembershipRefresh(requests, memberships) {
     return reqOrgId !== null && !knownOrgIds.has(reqOrgId);
   });
 }
+
+export function validateCreateOrganizationFields({ name }) {
+  const cleanedName = typeof name === "string" ? name.trim() : "";
+  const fieldErrors = {};
+
+  if (!cleanedName) {
+    fieldErrors.name = "Enter the name of the organization you want to create.";
+  } else if (cleanedName.length > ORG_NAME_MAX_LENGTH) {
+    fieldErrors.name = `Organization name must be ${ORG_NAME_MAX_LENGTH} characters or fewer.`;
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      valid: false,
+      fieldErrors,
+      summaryMessage: Object.values(fieldErrors)[0],
+      payload: null,
+    };
+  }
+
+  return {
+    valid: true,
+    fieldErrors: {},
+    summaryMessage: "",
+    payload: { name: cleanedName },
+  };
+}
+
+export function classifyCreateOrganizationError(error) {
+  const parsed = extractApiError(
+    error,
+    "Unable to create your organization right now. Please try again.",
+  );
+  const lowerDetail = parsed.message.toLowerCase();
+  const isLimitReached = parsed.status === 403 && lowerDetail.includes("limit");
+
+  return {
+    ...parsed,
+    isLimitReached,
+  };
+}
+
+export function deriveOrganizationQuotaSummary(quota, organizations, isPlatformAdmin = false) {
+  if (quota && typeof quota === "object") {
+    const ownedCount = Number.isFinite(quota.owned_count) ? quota.owned_count : 0;
+    const maxOwned = Number.isFinite(quota.max_owned) ? quota.max_owned : 1;
+    const isExempt = Boolean(quota.is_exempt);
+    const remaining = isExempt
+      ? null
+      : (Number.isFinite(quota.remaining) ? quota.remaining : Math.max(0, maxOwned - ownedCount));
+    const canCreate = typeof quota.can_create === "boolean"
+      ? quota.can_create
+      : (isExempt || ownedCount < maxOwned);
+
+    return {
+      ownedCount,
+      maxOwned,
+      remaining,
+      isExempt,
+      canCreate,
+      loaded: true,
+    };
+  }
+
+  const ownedCount = Array.isArray(organizations)
+    ? organizations.filter((org) => org?.role === "owner").length
+    : 0;
+  const maxOwned = 1;
+  const isExempt = isPlatformAdmin === true;
+
+  return {
+    ownedCount,
+    maxOwned,
+    remaining: isExempt ? null : Math.max(0, maxOwned - ownedCount),
+    isExempt,
+    canCreate: isExempt || ownedCount < maxOwned,
+    loaded: false,
+  };
+}

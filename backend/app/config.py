@@ -7,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ALLOWED_JWT_ALGORITHMS = frozenset({"HS256", "HS384", "HS512"})
+ALLOWED_EMAIL_PROVIDERS = frozenset({"console", "smtp", "resend"})
 VALID_EMBEDDING_DEVICE_RE = re.compile(r"^(cpu|cuda|mps|auto|cuda:\d+)$")
 
 
@@ -33,6 +34,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     INVITE_DAYS: int = Field(default=7, gt=0)
+    USER_MAX_OWNED_ORGANIZATIONS: int = Field(default=1, gt=0)
+    ORG_MAX_JOBS: int = Field(default=3, gt=0)
     RESUME_RETENTION_DAYS: int = Field(default=180, gt=0)
     RESUME_ORPHAN_UPLOAD_HOURS: int = Field(default=24, gt=0)
     RETENTION_SWEEP_INTERVAL_SECONDS: int = Field(default=3600, ge=0)
@@ -226,6 +229,16 @@ class Settings(BaseSettings):
             raise ValueError("STORAGE_BACKEND must be 'local' or 's3'")
         return normalized
 
+    @field_validator("EMAIL_PROVIDER")
+    @classmethod
+    def _validate_email_provider(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_EMAIL_PROVIDERS:
+            raise ValueError(
+                f"Unsupported EMAIL_PROVIDER {value!r}; allowed: {sorted(ALLOWED_EMAIL_PROVIDERS)}"
+            )
+        return normalized
+
     @field_validator("EMBEDDING_DEVICE")
     @classmethod
     def _validate_embedding_device(cls, value: str) -> str:
@@ -260,6 +273,15 @@ class Settings(BaseSettings):
             if not pw_hash.startswith(("$2a$", "$2b$", "$2y$")):
                 raise ValueError(
                     "OPS_ADMIN_PASSWORD_HASH must be a valid bcrypt hash when OPS_ADMIN_ENABLED is True"
+                )
+        if not self.DEBUG and self.EMAIL_PROVIDER == "resend":
+            if not (self.RESEND_API_KEY or "").strip():
+                raise ValueError(
+                    "RESEND_API_KEY must be set when EMAIL_PROVIDER is 'resend' and DEBUG is False"
+                )
+            if not (self.EMAIL_FROM or "").strip():
+                raise ValueError(
+                    "EMAIL_FROM must be set when EMAIL_PROVIDER is 'resend' and DEBUG is False"
                 )
         return self
 

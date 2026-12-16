@@ -685,3 +685,43 @@ def test_org_t9_migration_downgrade_and_reupgrade_preserves_organizations(monkey
                 {"oid": org_id},
             ).scalar_one()
             assert status_val == "active"
+
+
+def test_recover_ownership_enforces_target_ownership_limit():
+    _, _, pa_headers = create_platform_admin()
+    owner_id, _, org_a_id, owner_headers = register_org_owner(
+        unique_email("t9_rec_limit_owner"), "Recovery Limit Org A"
+    )
+    existing_owner_id, _, _org_b_id, existing_owner_headers = register_org_owner(
+        unique_email("t9_rec_limit_target"), "Recovery Limit Org B"
+    )
+    existing_owner_email = client.get("/auth/me", headers=existing_owner_headers).json()["email"]
+    inv = client.post(
+        f"/organizations/{org_a_id}/invitations",
+        json={"email": existing_owner_email, "role": "admin"},
+        headers=owner_headers,
+    )
+    assert inv.status_code == 201, inv.text
+    assert (
+        client.post(
+            "/organizations/invitations/accept",
+            json={"token": inv.json()["token"]},
+            headers={"Authorization": existing_owner_headers["Authorization"]},
+        ).status_code
+        == 200
+    )
+
+    db = SessionLocal()
+    try:
+        db.get(User, owner_id).is_active = False
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.post(
+        f"/organizations/{org_a_id}/recover-ownership",
+        json={"new_owner_user_id": existing_owner_id, "reason": "Owner inactive"},
+        headers=pa_headers,
+    )
+    assert resp.status_code == 403
+    assert "limit" in resp.json()["detail"].lower()

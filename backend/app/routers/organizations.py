@@ -37,6 +37,7 @@ from app.schemas.organization import (
     OrganizationDeleteOut,
     OrganizationDeleteRequest,
     OrganizationOut,
+    OrganizationQuotaOut,
     OrganizationStatusOut,
     OrganizationUpdate,
     OwnershipRecoveryOut,
@@ -56,6 +57,10 @@ from app.services.organization_lifecycle import (
     suspend_organization,
     update_organization_as_owner,
     update_organization_as_platform_admin,
+)
+from app.services.quotas import (
+    enforce_user_organization_ownership_limit,
+    get_user_organization_quota,
 )
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -116,6 +121,14 @@ def _lock_organization_for_membership_change(
     return organization
 
 
+@router.get("/quota", response_model=OrganizationQuotaOut)
+def get_organization_quota(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_user_organization_quota(db, current_user)
+
+
 @router.get("/", response_model=list[OrganizationOut])
 def list_organizations(
     db: Session = Depends(get_db),
@@ -147,15 +160,20 @@ def list_organizations(
 def create_organization(
     payload: OrganizationCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_platform_admin),
+    current_user: User = Depends(get_current_user),
 ):
     if payload.owner_email is not None:
+        if current_user.is_platform_admin is not True:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only platform administrators can assign an initial owner by email",
+            )
         owner_email = normalize_email(payload.owner_email)
         initial_owner = (
             db.query(User)
             .populate_existing()
             .filter(func.lower(User.email) == owner_email)
-            .with_for_update(read=True)
+            .with_for_update()
             .first()
         )
         if initial_owner is None:
@@ -168,12 +186,13 @@ def create_organization(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Initial owner user must be active",
             )
+        enforce_user_organization_ownership_limit(db, initial_owner, is_self=False)
     else:
         initial_owner = (
             db.query(User)
             .populate_existing()
             .filter(User.id == current_user.id)
-            .with_for_update(read=True)
+            .with_for_update()
             .first()
         )
         if initial_owner is None or not initial_owner.is_active:
@@ -181,6 +200,7 @@ def create_organization(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Could not validate credentials",
             )
+        enforce_user_organization_ownership_limit(db, initial_owner, is_self=True)
 
     organization = Organization(
         name=payload.name.strip(),
@@ -614,6 +634,17 @@ def transfer_ownership(
     if target_membership.role == "owner":
         raise HTTPException(400, "Target user is already the owner of this organization")
 
+    locked_target_user = (
+        db.query(User)
+        .populate_existing()
+        .filter(User.id == target_user.id)
+        .with_for_update()
+        .first()
+    )
+    if locked_target_user is None or not locked_target_user.is_active:
+        raise HTTPException(400, "Target user must be active to receive organization ownership")
+    enforce_user_organization_ownership_limit(db, locked_target_user, is_self=False)
+
     try:
         # Demote current owner and flush before promoting target so uq_org_single_owner holds
         # at every point within the single atomic transaction.
@@ -629,7 +660,7 @@ def transfer_ownership(
         organization_id=organization_id,
         previous_owner_user_id=caller_user_id,
         previous_owner_role="admin",
-        new_owner_user_id=target_user.id,
+        new_owner_user_id=locked_target_user.id,
         new_owner_role="owner",
     )
 

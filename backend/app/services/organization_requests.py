@@ -15,6 +15,7 @@ from app.schemas.organization_request import (
     OrganizationRequestOut,
     OrganizationRequestStatus,
 )
+from app.services.quotas import enforce_user_organization_ownership_limit
 
 
 def _require_active_user(user: User | None) -> int:
@@ -204,7 +205,7 @@ def approve_organization_request(
         db.query(User)
         .populate_existing()
         .filter(User.id == request_row.requested_by)
-        .with_for_update(read=True)
+        .with_for_update()
         .first()
     )
     if requester is None or not requester.is_active:
@@ -212,6 +213,7 @@ def approve_organization_request(
             status.HTTP_409_CONFLICT,
             "Requester account is inactive and cannot be assigned as initial owner",
         )
+    enforce_user_organization_ownership_limit(db, requester, is_self=False)
 
     now = datetime.now(timezone.utc)
     organization = Organization(

@@ -51,6 +51,11 @@ export async function listJobs(client = apiClient) {
   return allItems;
 }
 
+export async function getJobQuota(client = apiClient) {
+  const { data } = await client.get("/jobs/quota");
+  return data;
+}
+
 export async function createJob(payload, client = apiClient) {
   const { data } = await client.post("/jobs/", payload);
   return data;

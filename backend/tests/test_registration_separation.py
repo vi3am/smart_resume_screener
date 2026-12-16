@@ -226,11 +226,25 @@ def test_zero_organization_user_cannot_access_org_resources_or_create_orgs():
         == 403
     )
 
-    # Cannot create organizations (ORG-T4 preserved)
+    # Cannot assign an owner_email as a regular user, and is bound by the 1-org ownership limit
     assert (
         client.post(
             "/organizations/",
-            json={"name": "Unauthorized Org"},
+            json={"name": "Unauthorized Owner Assign", "owner_email": owner_email},
+            headers=auth_headers(zero_token),
+        ).status_code
+        == 403
+    )
+    first_self_org = client.post(
+        "/organizations/",
+        json={"name": "Zero User First Org"},
+        headers=auth_headers(zero_token),
+    )
+    assert first_self_org.status_code == 201, first_self_org.text
+    assert (
+        client.post(
+            "/organizations/",
+            json={"name": "Zero User Second Org"},
             headers=auth_headers(zero_token),
         ).status_code
         == 403

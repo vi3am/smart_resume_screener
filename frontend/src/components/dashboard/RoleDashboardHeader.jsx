@@ -15,12 +15,21 @@ export default function RoleDashboardHeader({
   role,
   writable = false,
   isSuspended = false,
+  jobQuota = null,
 }) {
   const roleKey = normalizeRoleKey(role) ?? "viewer";
   const title = HEADER_TITLES[roleKey] ?? HEADER_TITLES.viewer;
   const secondaryTo = roleKey === "owner" || roleKey === "admin" ? "/organization" : "/jobs";
   const secondaryLabel =
     roleKey === "owner" || roleKey === "admin" ? "Team" : "All jobs";
+
+  const hasQuota = jobQuota && typeof jobQuota === "object";
+  const usedJobs = hasQuota ? (jobQuota.usedCount ?? jobQuota.used_count ?? 0) : null;
+  const maxJobs = hasQuota ? (jobQuota.maxJobs ?? jobQuota.max_jobs ?? 3) : null;
+  const isAtJobLimit = hasQuota ? usedJobs >= maxJobs : false;
+  const canCreateJob = hasQuota
+    ? (jobQuota.canCreate ?? jobQuota.can_create ?? (writable && !isAtJobLimit))
+    : writable;
 
   return (
     <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -32,6 +41,15 @@ export default function RoleDashboardHeader({
         {roleKey === "viewer" && !isSuspended && (
           <Badge variant="neutral" dot>
             Read-only
+          </Badge>
+        )}
+        {hasQuota && !isSuspended && (
+          <Badge
+            variant={isAtJobLimit ? "warning" : "neutral"}
+            dot={isAtJobLimit}
+            className="tabular-nums"
+          >
+            {usedJobs} / {maxJobs} jobs
           </Badge>
         )}
       </div>
@@ -50,18 +68,31 @@ export default function RoleDashboardHeader({
           {secondaryLabel}
         </Button>
         {writable && (
-          <div className="kd-glow-wrap">
+          canCreateJob ? (
+            <div className="kd-glow-wrap">
+              <Button
+                as={Link}
+                to="/jobs/new"
+                variant="primary"
+                size="sm"
+                className="min-h-9 rounded-full! bg-[#111111]! hover:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium px-4 shadow-none!"
+              >
+                <LuPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                New job
+              </Button>
+            </div>
+          ) : (
             <Button
-              as={Link}
-              to="/jobs/new"
-              variant="primary"
+              type="button"
+              variant="secondary"
               size="sm"
-              className="min-h-9 rounded-full! bg-[#111111]! hover:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium px-4 shadow-none!"
+              disabled
+              title={`Job description limit reached (${usedJobs}/${maxJobs}). Delete an existing job to create a new one.`}
+              className="min-h-9 rounded-full! px-4"
             >
-              <LuPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              New job
+              Job limit reached ({usedJobs}/{maxJobs})
             </Button>
-          </div>
+          )
         )}
       </div>
     </section>

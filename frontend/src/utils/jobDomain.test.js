@@ -6,6 +6,7 @@ import {
   JOB_TITLE_MAX_LENGTH,
   addSkillsFromText,
   computeJobMetrics,
+  deriveJobQuotaSummary,
   filterJobs,
   formatExperienceRequirement,
   formatJobDate,
@@ -174,4 +175,46 @@ test("formatting helpers render human-readable education, experience, and date l
   assert.equal(formatExperienceRequirement(4), "4+ years");
   assert.equal(formatJobDate("invalid-date"), "—");
   assert.match(formatJobDate("2026-11-21T08:30:00Z"), /2026/);
+});
+
+test("deriveJobQuotaSummary uses live server quota and falls back to loaded jobs", () => {
+  assert.deepEqual(
+    deriveJobQuotaSummary(
+      {
+        used_count: 3,
+        active_count: 2,
+        archived_count: 1,
+        max_jobs: 3,
+        remaining: 0,
+        can_create: false,
+      },
+      [],
+      true,
+    ),
+    {
+      usedCount: 3,
+      activeCount: 2,
+      archivedCount: 1,
+      maxJobs: 3,
+      remaining: 0,
+      isAtLimit: true,
+      canCreate: false,
+      loaded: true,
+    },
+  );
+
+  const fallbackWritable = deriveJobQuotaSummary(
+    null,
+    [{ id: 1, is_archived: false }, { id: 2, is_archived: true }],
+    true,
+  );
+  assert.equal(fallbackWritable.usedCount, 2);
+  assert.equal(fallbackWritable.maxJobs, 3);
+  assert.equal(fallbackWritable.remaining, 1);
+  assert.equal(fallbackWritable.isAtLimit, false);
+  assert.equal(fallbackWritable.canCreate, true);
+  assert.equal(fallbackWritable.loaded, false);
+
+  const fallbackViewer = deriveJobQuotaSummary(null, [{ id: 1, is_archived: false }], false);
+  assert.equal(fallbackViewer.canCreate, false);
 });

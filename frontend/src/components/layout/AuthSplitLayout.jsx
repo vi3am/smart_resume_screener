@@ -13,7 +13,7 @@ export default function AuthSplitLayout({
   const cleanFooter = typeof footerText === "string" ? footerText.trim() : "";
 
   return (
-    <div className="relative min-h-dvh bg-[#f7f7f5] text-[#111111] font-sans antialiased flex flex-col justify-between overflow-x-hidden">
+    <div className="relative min-h-dvh bg-[#f8fafc] text-ink font-sans antialiased flex flex-col justify-between overflow-x-hidden">
       <HeroHalftoneCanvas
         variant="auth"
         className="fixed inset-0 h-full w-full pointer-events-none"
@@ -27,14 +27,14 @@ export default function AuthSplitLayout({
         >
           <Link
             to="/home"
-            className="inline-flex items-center gap-2 mr-1 sm:mr-2.5 font-semibold text-[15px] tracking-[-0.01em] text-[#111111] whitespace-nowrap"
+            className="inline-flex items-center gap-2 mr-1 sm:mr-2.5 font-semibold text-[15px] tracking-[-0.01em] text-ink whitespace-nowrap"
           >
             <svg
               width="16"
               height="18"
               viewBox="0 0 16 18"
               fill="currentColor"
-              className="shrink-0"
+              className="shrink-0 text-brand"
               aria-hidden="true"
             >
               <path d="M1 2h14v2.6H1zm0 5.7h10v2.6H1zm0 5.7h14v2.6H1z" />
@@ -44,19 +44,19 @@ export default function AuthSplitLayout({
 
           <Link
             to="/home"
-            className="text-[#3a3a3a] hover:text-black font-normal transition-colors whitespace-nowrap"
+            className="text-ink-muted hover:text-ink font-normal transition-colors whitespace-nowrap"
           >
             Home
           </Link>
           <Link
             to="/workspace"
-            className="text-[#3a3a3a] hover:text-black font-normal transition-colors whitespace-nowrap"
+            className="text-ink-muted hover:text-ink font-normal transition-colors whitespace-nowrap"
           >
             Screening
           </Link>
           <Link
             to="/jobs"
-            className="hidden sm:inline text-[#3a3a3a] hover:text-black font-normal transition-colors whitespace-nowrap"
+            className="hidden sm:inline text-ink-muted hover:text-ink font-normal transition-colors whitespace-nowrap"
           >
             Jobs
           </Link>
@@ -65,7 +65,7 @@ export default function AuthSplitLayout({
             <Link
               to={topLinkTo}
               state={topLinkState}
-              className="inline-flex items-center justify-center rounded-full bg-[#111111] hover:bg-black hover:-translate-y-px px-[21px] py-[10px] text-[13.5px] font-medium leading-none text-white transition-all whitespace-nowrap sm:ml-2"
+              className="inline-flex items-center justify-center rounded-full bg-[#0f172a] hover:bg-[#1e293b] hover:shadow-[0_8px_20px_-4px_rgba(15,23,42,0.28)] hover:-translate-y-px px-[21px] py-[10px] text-[13.5px] font-semibold leading-none text-white transition-all whitespace-nowrap sm:ml-2"
             >
               {topLinkLabel}
             </Link>
@@ -78,7 +78,7 @@ export default function AuthSplitLayout({
         <main
           id="main-content"
           tabIndex={-1}
-          className="w-full max-w-[420px] rounded-[24px] bg-white/95 backdrop-blur-md border border-[#e6e6e1] shadow-[0_24px_64px_-24px_rgba(17,17,17,0.12)] px-6 py-7 sm:px-8 sm:py-8 focus:outline-none"
+          className="w-full max-w-[420px] rounded-[24px] bg-white/95 backdrop-blur-xl border border-line shadow-[0_24px_64px_-24px_rgba(15,23,42,0.14)] px-6 py-7 sm:px-8 sm:py-8 focus:outline-none"
         >
           {children}
         </main>
@@ -86,7 +86,7 @@ export default function AuthSplitLayout({
 
       {/* Hero-Matched Monochrome Capability Strip Footer */}
       <footer className="relative z-10 w-full max-w-[880px] mx-auto px-4 pb-5 pt-2 sm:pb-7">
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 sm:gap-x-10 text-[12px] font-medium tracking-[-0.01em] text-[#7c7c79]">
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 sm:gap-x-10 text-[12px] font-medium tracking-[-0.01em] text-ink-muted">
           <span className="inline-flex items-center gap-1.5 select-none">
             <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path d="M1 17L7 6l3 5 3-7 6 13z" />
@@ -98,7 +98,7 @@ export default function AuthSplitLayout({
             <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path d="M3 15c0-7 5-12 14-12-1 9-6 14-13 13l-1 2-2-1z" />
             </svg>
-            <span className="font-mono text-[#595959]">hybrid_v2</span>
+            <span className="font-mono text-brand font-semibold">hybrid_v2</span>
           </span>
 
           <span className="inline-flex items-center gap-1.5 select-none">

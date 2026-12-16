@@ -32,7 +32,7 @@ export default function NotFoundPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#f7f7f5] text-ink flex flex-col justify-between px-4 py-6 sm:px-10 sm:py-8 relative overflow-hidden">
+    <div className="min-h-dvh bg-[#f8fafc] text-ink flex flex-col justify-between px-4 py-6 sm:px-10 sm:py-8 relative overflow-hidden">
       <DotMatrixBackdrop />
 
       <header className="w-full max-w-[1120px] mx-auto flex items-center justify-between gap-4 relative z-20">
@@ -44,12 +44,12 @@ export default function NotFoundPage() {
         </Link>
 
         <nav aria-label="Quick links" className="flex items-center gap-5 sm:gap-7 text-[13.5px]">
-          <Link to="/home" className="text-[#3a3a3a] hover:text-ink transition-colors">
+          <Link to="/home" className="text-ink-muted hover:text-ink transition-colors">
             Overview
           </Link>
           <Link
             to={destination}
-            className="inline-flex items-center justify-center rounded-full bg-[#111111] hover:bg-black px-5 py-2 text-xs font-medium text-white transition-[background-color,transform] duration-200 hover:-translate-y-px"
+            className="inline-flex items-center justify-center rounded-full bg-[#0f172a] hover:bg-[#1e293b] hover:shadow-[0_8px_20px_-4px_rgba(15,23,42,0.28)] px-5 py-2 text-xs font-semibold text-white transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-px"
           >
             {isAuthenticated ? "Workspace" : "Sign in"}
           </Link>
@@ -60,16 +60,16 @@ export default function NotFoundPage() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="w-full max-w-lg rounded-3xl bg-white/95 backdrop-blur-sm border border-line shadow-[0_24px_60px_-20px_rgba(17,17,17,0.09)] px-7 py-10 sm:px-12 sm:py-12 text-center focus:outline-none"
+          className="w-full max-w-lg rounded-3xl bg-white/95 backdrop-blur-xl border border-line shadow-[0_24px_60px_-20px_rgba(15,23,42,0.12)] px-7 py-10 sm:px-12 sm:py-12 text-center focus:outline-none"
         >
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-[#595959] tabular-nums">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-brand tabular-nums">
             404 · Route unavailable
           </p>
           <h1 className="text-4xl sm:text-5xl font-medium text-ink tracking-[-0.035em] leading-[1.06] mt-3">
-            <span className="block text-[#6b6b6b] font-normal">Error 404</span>
+            <span className="block text-ink-muted font-normal">Error 404</span>
             Page not found.
           </h1>
-          <p className="text-xs sm:text-sm text-[#595959] mt-3.5 max-w-sm mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-ink-secondary mt-3.5 max-w-sm mx-auto leading-relaxed">
             The route you requested does not exist or may have moved inside this workspace.
           </p>
 
@@ -78,7 +78,7 @@ export default function NotFoundPage() {
               as={Link}
               to={destination}
               size="lg"
-              className="rounded-full! bg-[#111111]! hover:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium px-5 shadow-none!"
+              className="rounded-full! font-semibold px-5"
             >
               <LuArrowLeft className="h-4 w-4" aria-hidden="true" />
               {label}
@@ -87,8 +87,8 @@ export default function NotFoundPage() {
         </main>
       </div>
 
-      <footer className="w-full max-w-xl mx-auto text-center text-xs text-[#595959] relative z-20 pt-2">
-        <span>Smart Resume Screener · Monochrome Workspace Architecture</span>
+      <footer className="w-full max-w-xl mx-auto text-center text-xs text-ink-muted relative z-20 pt-2">
+        <span>Smart Resume Screener · Daylight Studio</span>
       </footer>
     </div>
   );

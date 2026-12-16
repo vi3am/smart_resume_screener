@@ -1,10 +1,10 @@
 /* Kindred-inspired Dot-Matrix Hands Hero — strictly scoped under .kd-* */
 
 .kd-hero {
-  --kd-bg: #f7f7f5;
-  --kd-ink: #111111;
-  --kd-mute: #6b6b6b;
-  --kd-sub: #595959;
+  --kd-bg: #f8fafc;
+  --kd-ink: #0f172a;
+  --kd-mute: #64748b;
+  --kd-sub: #475569;
 
   position: relative;
   width: 100%;
@@ -12,7 +12,10 @@
   height: 100dvh;
   min-height: 660px;
   overflow: hidden;
-  background: var(--kd-bg);
+  background:
+    radial-gradient(62% 48% at 50% 18%, rgba(15, 23, 42, 0.04) 0%, transparent 65%),
+    radial-gradient(48% 42% at 82% 28%, rgba(16, 185, 129, 0.05) 0%, transparent 60%),
+    var(--kd-bg);
   color: var(--kd-ink);
   font-family: "Inter", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -64,7 +67,7 @@
 }
 
 .kd-nav-link {
-  color: #3a3a3a;
+  color: #475569;
   text-decoration: none;
   font-weight: 400;
   transition: color 0.2s ease;
@@ -73,30 +76,32 @@
 
 .kd-nav-link:hover,
 .kd-nav-link:focus-visible {
-  color: #000000;
+  color: #0f172a;
 }
 
 .kd-signin {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #111111;
+  background: #0f172a;
   color: #ffffff;
   padding: 10px 21px;
   border-radius: 999px;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 13.5px;
   line-height: 1;
   margin-left: 10px;
   text-decoration: none;
   white-space: nowrap;
-  transition: transform 0.25s ease, background-color 0.2s ease;
+  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.16);
+  transition: transform 0.25s ease, background-color 0.2s ease, box-shadow 0.25s ease;
 }
 
 .kd-signin:hover,
 .kd-signin:focus-visible {
   transform: translateY(-1px);
-  background: #000000;
+  background: #1e293b;
+  box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.28);
 }
 
 /* Centered Copy & Rainbow Underglow CTA */
@@ -152,15 +157,13 @@
   border-radius: 50%;
   background: linear-gradient(
     90deg,
-    #ffcf5a,
-    #7dffa8,
-    #5ad7ff,
-    #9b7bff,
-    #ff6fd8,
-    #ffb36b
+    #0f172a,
+    #475569,
+    #10b981,
+    #64748b
   );
-  filter: blur(9px);
-  opacity: 0.85;
+  filter: blur(11px);
+  opacity: 0.36;
   transition: opacity 0.3s ease, filter 0.3s ease, bottom 0.3s ease;
   pointer-events: none;
 }
@@ -175,20 +178,22 @@
 .kd-cta-btn {
   position: relative;
   display: inline-block;
-  background: #111111;
+  background: #0f172a;
   color: #ffffff;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
-  padding: 11px 20px;
+  padding: 12px 24px;
   border-radius: 999px;
   text-decoration: none;
-  transition: transform 0.3s ease;
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.3);
+  transition: transform 0.3s ease, background-color 0.2s ease;
 }
 
 .kd-cta:hover .kd-cta-btn,
 .kd-cta-btn:focus-visible {
   transform: translateY(-1px);
+  background: #1e293b;
 }
 
 /* Monochrome Bottom Capability Strip */
@@ -210,18 +215,18 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #7c7c79;
+  color: #64748b;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.01em;
-  opacity: 0.78;
+  opacity: 0.85;
   transition: opacity 0.25s ease, color 0.25s ease;
   user-select: none;
 }
 
 .kd-logo-item:hover {
   opacity: 1;
-  color: var(--kd-ink);
+  color: #0f172a;
 }
 
 .kd-logo-item svg {

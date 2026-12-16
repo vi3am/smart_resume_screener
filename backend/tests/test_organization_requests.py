@@ -9,7 +9,7 @@ from sqlalchemy import event, func, inspect
 from sqlalchemy.exc import IntegrityError
 
 from app.database import SessionLocal, engine
-from app.models.models import Organization, OrganizationMembership, User
+from app.models.models import Organization, OrganizationMembership, OrganizationRequest, User
 from main import app
 from tests.org_helpers import (
     DEFAULT_TEST_PASSWORD,
@@ -189,10 +189,24 @@ def test_approval_creates_org_atomically_rejection_and_no_platform_admin_self_re
     pa1_id, _, pa1_headers = create_platform_admin(unique_email("t10_pa1"))
     pa2_id, _, pa2_headers = create_platform_admin(unique_email("t10_pa2"))
 
-    # 1. Ordinary user request -> approved by PA1
+    # 1. Ordinary user with existing non-owner membership -> approved by PA1 for their 1st owned org
     req_user_email = unique_email("t10_requester")
     req_user_id, req_user_token, req_user_headers = register_account(req_user_email)
-    existing_org_id = provision_owner_organization(req_user_email, name="Pre-existing Org")
+    other_owner_email = unique_email("t10_other_owner")
+    register_account(other_owner_email)
+    existing_org_id = provision_owner_organization(other_owner_email, name="Pre-existing Org")
+    db = SessionLocal()
+    try:
+        db.add(
+            OrganizationMembership(
+                organization_id=existing_org_id,
+                user_id=req_user_id,
+                role="recruiter",
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
 
     r1 = client.post(
         "/organization-requests/",
@@ -239,10 +253,10 @@ def test_approval_creates_org_atomically_rejection_and_no_platform_admin_self_re
     finally:
         db.close()
 
-    # Requester sees BOTH pre-existing org and newly approved org in /auth/me and can use new org
+    # Requester sees BOTH pre-existing org (recruiter) and newly approved org (owner) in /auth/me and can use new org
     me = client.get("/auth/me", headers=req_user_headers).json()
     org_roles = {o["id"]: o["role"] for o in me["organizations"]}
-    assert org_roles[existing_org_id] == "owner"
+    assert org_roles[existing_org_id] == "recruiter"
     assert org_roles[new_org_id] == "owner"
     assert (
         client.get(
@@ -610,5 +624,44 @@ def test_concurrent_approve_vs_reject_and_approve_vs_cancel_stay_consistent():
             assert row.status == "approved" and row.organization_id is not None and org_count == 1
         else:
             assert row.status == "cancelled" and row.organization_id is None and org_count == 0
+    finally:
+        db.close()
+
+
+def test_approve_organization_request_enforces_ownership_limit_for_regular_requester():
+    _, _, pa_headers = create_platform_admin()
+    req_email = unique_email("t10_limit_req")
+    _, _, req_headers = register_account(req_email)
+
+    created_req = client.post(
+        "/organization-requests/",
+        json={"organization_name": "Pending Before Self Org"},
+        headers=req_headers,
+    )
+    assert created_req.status_code == 201, created_req.text
+    req_id = created_req.json()["id"]
+
+    # Requester creates their own 1st organization directly
+    self_org = client.post(
+        "/organizations/",
+        json={"name": "Self Created First Org"},
+        headers=req_headers,
+    )
+    assert self_org.status_code == 201, self_org.text
+
+    # Approving the earlier pending request now exceeds the 1-org limit -> 403
+    approve_resp = client.post(
+        f"/organization-requests/{req_id}/approve",
+        json={"review_note": "Would exceed limit"},
+        headers=pa_headers,
+    )
+    assert approve_resp.status_code == 403
+    assert "limit" in approve_resp.json()["detail"].lower()
+
+    db = SessionLocal()
+    try:
+        req_row = db.get(OrganizationRequest, req_id)
+        assert req_row.status == "pending"
+        assert req_row.organization_id is None
     finally:
         db.close()

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveOrganizationHeader } from "./orgContextStore.js";
 import {
+  createOrganization,
   createOrganizationInvitation,
   deleteOrganization,
+  getOrganizationQuota,
   leaveOrganization,
   listOrganizationInvitations,
   listOrganizationMembers,
@@ -295,6 +297,49 @@ test("updateOrganization sends PATCH /organizations/{id} with trimmed name and d
     await assert.rejects(
       () => deleteOrganization(7, { confirmName: badName }, client),
       /Invalid confirmation name/i,
+    );
+  }
+});
+
+test("getOrganizationQuota and createOrganization use global requests without X-Organization-ID", async () => {
+  const quotaPayload = {
+    owned_count: 0,
+    max_owned: 1,
+    remaining: 1,
+    is_exempt: false,
+    can_create: true,
+  };
+  const createdOrg = {
+    id: 21,
+    name: "Acme Hiring",
+    role: "owner",
+    status: "active",
+    created_at: "2026-12-16T10:00:00Z",
+  };
+  const { client, calls } = createMockClient({
+    get: async () => ({ data: quotaPayload }),
+    post: async () => ({ data: createdOrg }),
+  });
+
+  const quota = await getOrganizationQuota(client);
+  assert.deepEqual(quota, quotaPayload);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].url, "/organizations/quota");
+  assert.deepEqual(calls[0].config, { skipOrgHeader: true });
+  assert.equal(resolveOrganizationHeader(calls[0].url, calls[0].config, "7"), null);
+
+  const created = await createOrganization({ name: "  Acme Hiring  " }, client);
+  assert.deepEqual(created, createdOrg);
+  assert.equal(calls[1].method, "POST");
+  assert.equal(calls[1].url, "/organizations/");
+  assert.deepEqual(calls[1].body, { name: "Acme Hiring" });
+  assert.deepEqual(calls[1].config, { skipOrgHeader: true });
+  assert.equal(resolveOrganizationHeader(calls[1].url, calls[1].config, "7"), null);
+
+  for (const badName of ["", "   ", "A".repeat(161), null]) {
+    await assert.rejects(
+      () => createOrganization({ name: badName }, client),
+      /Invalid organization name/i,
     );
   }
 });

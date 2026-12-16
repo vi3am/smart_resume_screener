@@ -315,10 +315,10 @@ export default function HeroHalftoneCanvas({ variant = "hero", className = "" })
         bData = fBCtx.getImageData(0, 0, cols, rows).data;
       }
 
-      ctx.fillStyle = "#f7f7f5";
+      ctx.fillStyle = "#f8fafc";
       ctx.fillRect(0, 0, W, H);
 
-      ctx.fillStyle = isAuth ? "rgba(13, 13, 13, 0.74)" : "#0d0d0d";
+      ctx.fillStyle = isAuth ? "rgba(15, 23, 42, 0.55)" : "rgba(15, 23, 42, 0.82)";
       ctx.beginPath();
 
       const gTick = Math.floor(sec * 7);

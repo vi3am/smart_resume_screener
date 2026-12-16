@@ -28,6 +28,8 @@ test("global endpoints never receive X-Organization-ID even when an org is verif
     "/organization-requests/12/approve",
     "/organizations",
     "/organizations/",
+    "/organizations/quota",
+    "/organizations/quota/",
     "/organizations/invitations/accept",
     "/organizations/invitations/preview?token=abc",
     "/organizations/42/suspend",
@@ -52,6 +54,7 @@ test("org-scoped endpoints receive X-Organization-ID only when verified and matc
   assert.equal(resolveOrganizationHeader("/jobs/", {}, null), null);
   assert.equal(resolveOrganizationHeader("/jobs/", { skipOrgHeader: true }, "7"), null);
   assert.equal(resolveOrganizationHeader("/jobs/", {}, "7"), "7");
+  assert.equal(resolveOrganizationHeader("/jobs/quota", {}, "7"), "7");
   assert.equal(resolveOrganizationHeader("/jobs/15/resumes/batch", {}, "7"), "7");
   assert.equal(resolveOrganizationHeader("/jobs/15/scoring-runs/latest", {}, "7"), "7");
   assert.equal(resolveOrganizationHeader("/organizations/7/members", {}, "7"), "7");

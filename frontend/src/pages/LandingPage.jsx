@@ -60,6 +60,7 @@ export default function LandingPage() {
               height="18"
               viewBox="0 0 16 18"
               fill="currentColor"
+              style={{ color: "#0f172a" }}
               aria-hidden="true"
             >
               <path d="M1 2h14v2.6H1zm0 5.7h10v2.6H1zm0 5.7h14v2.6H1z" />

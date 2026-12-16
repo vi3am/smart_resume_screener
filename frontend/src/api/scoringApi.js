@@ -83,6 +83,7 @@ export async function waitForScoringTask(
     intervalMs = DEFAULT_TASK_POLL_INTERVAL_MS,
     maxAttempts = DEFAULT_TASK_POLL_MAX_ATTEMPTS,
     signal,
+    onStatusChange,
   } = {},
 ) {
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -90,6 +91,9 @@ export async function waitForScoringTask(
       throw createAbortError();
     }
     const task = await getScoringTaskStatus(jobId, taskId, client, { signal });
+    if (typeof onStatusChange === "function" && task?.status) {
+      onStatusChange(task.status, task);
+    }
     if (task?.status === "done" && task.run) {
       return task.run;
     }
@@ -135,6 +139,9 @@ export async function createScoringRun(jobId, client = apiClient, options = {}) 
     return data;
   }
   if (data?.task_id && (data.status === "queued" || data.status === "processing")) {
+    if (typeof options?.onStatusChange === "function") {
+      options.onStatusChange(data.status, data);
+    }
     return waitForScoringTask(id, data.task_id, client, options);
   }
   return data;

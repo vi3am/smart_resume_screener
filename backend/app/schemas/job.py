@@ -57,3 +57,12 @@ class JobSkillExtractRequest(BaseModel):
 
 class JobSkillExtractOut(BaseModel):
     skills: list[str]
+
+
+class JobQuotaOut(BaseModel):
+    used_count: int
+    active_count: int
+    archived_count: int
+    max_jobs: int
+    remaining: int
+    can_create: bool

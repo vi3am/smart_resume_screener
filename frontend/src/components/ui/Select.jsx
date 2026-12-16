@@ -1,4 +1,4 @@
-import { FiChevronDown } from "react-icons/fi";
+import { LuChevronDown } from "react-icons/lu";
 
 export default function Select({
   id,
@@ -30,7 +30,7 @@ export default function Select({
       >
         {children}
       </select>
-      <FiChevronDown
+      <LuChevronDown
         className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
         aria-hidden="true"
       />

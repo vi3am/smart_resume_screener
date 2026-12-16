@@ -457,9 +457,59 @@ test("SelectOrganizationPage, OnboardingPage, and PlatformAdminLandingPage rende
       activeOrg: null,
     },
   );
-  assert.match(onboardingHtml, /Path 1 · Request a workspace/);
+  assert.match(onboardingHtml, /Path 1 · Create a workspace/);
+  assert.match(onboardingHtml, /0 \/ 1 owned/);
   assert.match(onboardingHtml, /Path 2 · Join an existing team/);
   assert.doesNotMatch(onboardingHtml, /Open platform admin console/);
+
+  const onboardingAtLimitHtml = renderWithProviders(
+    React.createElement(OnboardingPage),
+    {
+      initialEntries: ["/onboarding"],
+      user: {
+        id: 3,
+        email: "owner@acme.test",
+        full_name: "Existing Owner",
+        is_active: true,
+        is_platform_admin: false,
+        organizations: [{ id: 20, name: "Owned Org", role: "owner" }],
+      },
+      activeOrg: null,
+    },
+  );
+  assert.match(onboardingAtLimitHtml, /Limit reached/);
+
+  const headerUnderLimitHtml = renderWithProviders(
+    React.createElement(RoleDashboardHeader, {
+      role: "recruiter",
+      writable: true,
+      jobQuota: { usedCount: 2, maxJobs: 3, canCreate: true },
+    }),
+  );
+  assert.match(headerUnderLimitHtml, /2 \/ 3 jobs/);
+  assert.match(headerUnderLimitHtml, /New job/);
+
+  const headerAtLimitHtml = renderWithProviders(
+    React.createElement(RoleDashboardHeader, {
+      role: "owner",
+      writable: true,
+      jobQuota: { usedCount: 3, maxJobs: 3, canCreate: false },
+    }),
+  );
+  assert.match(headerAtLimitHtml, /3 \/ 3 jobs/);
+  assert.match(headerAtLimitHtml, /Job limit reached \(3\/3\)/);
+  assert.doesNotMatch(headerAtLimitHtml, /href="\/jobs\/new"/);
+
+  const headerViewerHtml = renderWithProviders(
+    React.createElement(RoleDashboardHeader, {
+      role: "viewer",
+      writable: false,
+      jobQuota: { usedCount: 1, maxJobs: 3, canCreate: false },
+    }),
+  );
+  assert.match(headerViewerHtml, /Read-only/);
+  assert.match(headerViewerHtml, /1 \/ 3 jobs/);
+  assert.doesNotMatch(headerViewerHtml, /New job/);
 });
 
 test("EmptyState and RiveIllustration render fallback safely under SSR without attempting canvas/WASM", () => {

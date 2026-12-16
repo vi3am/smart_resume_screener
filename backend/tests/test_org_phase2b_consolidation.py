@@ -124,9 +124,9 @@ def test_aud07_create_organization_locks_target_owner_and_rejects_deactivated_ta
     reached, release = Event(), Event()
     observed_for_share = [False]
 
-    def record_for_share(conn, cursor, statement, parameters, context, executemany):
+    def record_for_update(conn, cursor, statement, parameters, context, executemany):
         upper = statement.upper()
-        if "SELECT" in upper and "FROM USERS" in upper and "FOR SHARE" in upper:
+        if "SELECT" in upper and "FROM USERS" in upper and "FOR UPDATE" in upper:
             observed_for_share[0] = True
 
     def do_create() -> int:
@@ -137,11 +137,11 @@ def test_aud07_create_organization_locks_target_owner_and_rejects_deactivated_ta
                 headers=pa_headers,
             ).status_code
 
-    event.listen(engine, "after_cursor_execute", record_for_share)
+    event.listen(engine, "after_cursor_execute", record_for_update)
     try:
         # Pause right after require_platform_admin loads the Platform Admin user (before target owner lookup)
         with pause_once_after_query(
-            lambda stmt: "SELECT" in stmt and "FROM USERS" in stmt and "FOR SHARE" not in stmt,
+            lambda stmt: "SELECT" in stmt and "FROM USERS" in stmt and "FOR UPDATE" not in stmt,
             reached,
             release,
         ):
@@ -157,7 +157,7 @@ def test_aud07_create_organization_locks_target_owner_and_rejects_deactivated_ta
                 release.set()
                 status_code = fut.result(timeout=10)
     finally:
-        event.remove(engine, "after_cursor_execute", record_for_share)
+        event.remove(engine, "after_cursor_execute", record_for_update)
 
     assert observed_for_share[0] is True
     assert status_code == 400
@@ -191,9 +191,9 @@ def test_aud07_approve_organization_request_locks_requester_and_rejects_concurre
     reached, release = Event(), Event()
     observed_for_share = [False]
 
-    def record_for_share(conn, cursor, statement, parameters, context, executemany):
+    def record_for_update(conn, cursor, statement, parameters, context, executemany):
         upper = statement.upper()
-        if "SELECT" in upper and "FROM USERS" in upper and "FOR SHARE" in upper:
+        if "SELECT" in upper and "FROM USERS" in upper and "FOR UPDATE" in upper:
             observed_for_share[0] = True
 
     def do_approve() -> int:
@@ -204,7 +204,7 @@ def test_aud07_approve_organization_request_locks_requester_and_rejects_concurre
                 headers=pa_headers,
             ).status_code
 
-    event.listen(engine, "after_cursor_execute", record_for_share)
+    event.listen(engine, "after_cursor_execute", record_for_update)
     try:
         # Pause right after _lock_request locks organization_requests FOR UPDATE
         with pause_once_after_query(
@@ -224,7 +224,7 @@ def test_aud07_approve_organization_request_locks_requester_and_rejects_concurre
                 release.set()
                 approve_status = fut.result(timeout=10)
     finally:
-        event.remove(engine, "after_cursor_execute", record_for_share)
+        event.remove(engine, "after_cursor_execute", record_for_update)
 
     assert observed_for_share[0] is True
     assert approve_status == 409

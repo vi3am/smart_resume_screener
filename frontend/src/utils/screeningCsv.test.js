@@ -68,15 +68,15 @@ test("buildShortlistCsv exports only selected results with verified backend colu
   assert.match(lines[1], /"Python; FastAPI"/);
   assert.match(lines[1], /"4\.5","6","3","","bachelor","bachelor"/);
   assert.match(lines[2], /"","","3","","","bachelor"/);
-  assert.match(lines[0], /"Stage","Notes"$/);
+  assert.match(lines[0], /"Stage","Notes","Advisory disclaimer"$/);
 
   const decisionsByResumeId = new Map([
     [42, { resume_id: 42, stage: "shortlisted", notes: "=cmd|note" }],
   ]);
   const csvWithDecisions = buildShortlistCsv(selected, { decisionsByResumeId });
   const decLines = csvWithDecisions.split("\r\n");
-  assert.match(decLines[1], /"shortlisted","'=cmd\|note"$/);
-  assert.match(decLines[2], /"unreviewed",""$/);
+  assert.match(decLines[1], /"shortlisted","'=cmd\|note","Advisory hybrid_v2 match score/);
+  assert.match(decLines[2], /"unreviewed","","Advisory hybrid_v2 match score/);
 });
 
 test("sanitizeCsvCell protects against spreadsheet formula injection and preserves newlines safely", () => {

@@ -201,3 +201,45 @@ export function formatJobDate(isoString) {
   if (Number.isNaN(parsed.getTime())) return "—";
   return DATE_FORMATTER.format(parsed);
 }
+
+export const DEFAULT_ORG_MAX_JOBS = 3;
+
+export function deriveJobQuotaSummary(quota, jobs, writable = false) {
+  if (quota && typeof quota === "object") {
+    const usedCount = Number.isFinite(quota.used_count) ? quota.used_count : 0;
+    const activeCount = Number.isFinite(quota.active_count) ? quota.active_count : 0;
+    const archivedCount = Number.isFinite(quota.archived_count) ? quota.archived_count : 0;
+    const maxJobs = Number.isFinite(quota.max_jobs) ? quota.max_jobs : DEFAULT_ORG_MAX_JOBS;
+    const remaining = Number.isFinite(quota.remaining)
+      ? quota.remaining
+      : Math.max(0, maxJobs - usedCount);
+    const canCreate = typeof quota.can_create === "boolean"
+      ? quota.can_create
+      : Boolean(writable) && usedCount < maxJobs;
+
+    return {
+      usedCount,
+      activeCount,
+      archivedCount,
+      maxJobs,
+      remaining,
+      isAtLimit: usedCount >= maxJobs,
+      canCreate,
+      loaded: true,
+    };
+  }
+
+  const metrics = computeJobMetrics(jobs);
+  const maxJobs = DEFAULT_ORG_MAX_JOBS;
+  const remaining = Math.max(0, maxJobs - metrics.total);
+  return {
+    usedCount: metrics.total,
+    activeCount: metrics.active,
+    archivedCount: metrics.archived,
+    maxJobs,
+    remaining,
+    isAtLimit: metrics.total >= maxJobs,
+    canCreate: Boolean(writable) && metrics.total < maxJobs,
+    loaded: false,
+  };
+}

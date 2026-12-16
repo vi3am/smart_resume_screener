@@ -1,6 +1,14 @@
 # Smart Resume Screener
 
-AI-powered candidate screening application built with React, Vite, FastAPI, PostgreSQL, Redis/RQ, spaCy, and `sentence-transformers/all-MiniLM-L6-v2` (`hybrid_v2` scoring: 40% skills, 20% experience, 10% education, 30% semantic similarity).
+An explainable AI-powered candidate screening application built with **React**, **FastAPI**, **PostgreSQL**, **Redis/RQ**, **spaCy**, and **sentence-transformers (`all-MiniLM-L6-v2`)**.
+
+### Explainable `hybrid_v2` Scoring
+* **40%** — Skills matching
+* **30%** — Semantic similarity
+* **20%** — Experience matching
+* **10%** — Education matching
+
+> **Note:** No public hosted version is maintained. Run the application locally using **Docker Compose** (recommended) or **Local Development** servers.
 
 ---
 

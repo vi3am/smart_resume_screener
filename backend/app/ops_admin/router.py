@@ -55,6 +55,7 @@ from app.services.organization_requests import (
     approve_organization_request,
     reject_organization_request,
 )
+from app.services.quotas import enforce_user_organization_ownership_limit
 from app.services.resume_queue import (
     enqueue_pending_resume_items,
     fail_interrupted_resume_items,
@@ -425,6 +426,11 @@ def create_organization_action(
         return _redirect_with_flash(
             "/organizations", "error", "Initial owner account must be active."
         )
+    try:
+        enforce_user_organization_ownership_limit(db, owner_user, is_self=False)
+    except HTTPException as exc:
+        db.rollback()
+        return _redirect_with_flash("/organizations", "error", str(exc.detail))
 
     organization = Organization(name=clean_name, created_by=actor.id, status="active")
     try:

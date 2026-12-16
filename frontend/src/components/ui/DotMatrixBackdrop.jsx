@@ -83,10 +83,10 @@ export default function DotMatrixBackdrop({ className = "" }) {
       const ph = (sec / LOOP_SEC) * TAU;
       const gTick = Math.floor(sec * 7);
 
-      ctx.fillStyle = "#f7f7f5";
+      ctx.fillStyle = "#f8fafc";
       ctx.fillRect(0, 0, W, H);
 
-      ctx.fillStyle = "#0d0d0d";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.58)";
       ctx.beginPath();
 
       const halfW = W * 0.5;

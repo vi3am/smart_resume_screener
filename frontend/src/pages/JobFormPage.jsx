@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { FiArrowLeft, FiLock, FiRefreshCw, FiSave, FiZap } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
-import { createJob, extractJobSkills, getJob, updateJob } from "../api/jobsApi.js";
+import { createJob, extractJobSkills, getJob, getJobQuota, updateJob } from "../api/jobsApi.js";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
+import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
 import EmptyState from "../components/ui/EmptyState.jsx";
 import Field from "../components/ui/Field.jsx";
@@ -65,6 +66,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
   const [extractingSkills, setExtractingSkills] = useState(false);
+  const [jobQuota, setJobQuota] = useState(null);
 
   const submittingRef = useRef(false);
   const titleRef = useRef(null);
@@ -97,6 +99,29 @@ function JobFormWorkspace({ jobId, orgContext }) {
       cancelled = true;
     };
   }, [isEditMode, jobId, writable, activeOrganizationId, reloadToken]);
+
+  useEffect(() => {
+    if (isEditMode || !writable || !activeOrganizationId) return undefined;
+    let cancelled = false;
+
+    getJobQuota()
+      .then((quota) => {
+        if (cancelled) return;
+        setJobQuota(quota);
+      })
+      .catch(() => {
+        // Backend remains authoritative on POST /jobs/ if quota prefetch fails.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditMode, writable, activeOrganizationId]);
+
+  const isQuotaBlocked = Boolean(
+    !isEditMode && jobQuota && jobQuota.can_create === false,
+  );
+  const formDisabled = saving || isQuotaBlocked;
 
   const cancelPath = isEditMode ? `/jobs/${jobId}` : "/jobs";
 
@@ -153,7 +178,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (submittingRef.current || !writable) return;
+    if (submittingRef.current || !writable || isQuotaBlocked) return;
 
     const validation = validateJobForm(values);
     if (!validation.isValid) {
@@ -201,6 +226,11 @@ function JobFormWorkspace({ jobId, orgContext }) {
       const nextFieldErrors = mapServerFieldErrors(parsed.fieldErrors);
       setFieldErrors(nextFieldErrors);
       setSubmitError(parsed.message);
+      if (!isEditMode && parsed.status === 403) {
+        getJobQuota()
+          .then((quota) => setJobQuota(quota))
+          .catch(() => {});
+      }
       focusFirstError(nextFieldErrors);
     } finally {
       submittingRef.current = false;
@@ -324,6 +354,17 @@ function JobFormWorkspace({ jobId, orgContext }) {
         </Link>
         <PageHeader
           title={isEditMode ? "Edit job posting" : "Create job posting"}
+          badge={
+            !isEditMode && jobQuota ? (
+              <Badge
+                variant={isQuotaBlocked ? "warning" : "neutral"}
+                dot={isQuotaBlocked}
+                className="tabular-nums"
+              >
+                {jobQuota.used_count} / {jobQuota.max_jobs} jobs used
+              </Badge>
+            ) : null
+          }
           description={
             isEditMode
               ? "Update the complete job specification. Modifying criteria marks existing screening runs for re-scoring."
@@ -331,6 +372,19 @@ function JobFormWorkspace({ jobId, orgContext }) {
           }
         />
       </div>
+
+      {isQuotaBlocked && (
+        <GlobalNoticeBanner
+          variant="warning"
+          title="Job description limit reached"
+          message={`This organization already has ${jobQuota.used_count} of ${jobQuota.max_jobs} job descriptions (active and archived combined). Delete an existing job before creating a new one.`}
+          action={
+            <Button as={Link} to="/jobs" variant="secondary" size="sm">
+              Manage existing jobs
+            </Button>
+          }
+        />
+      )}
 
       {submitError && (
         <GlobalNoticeBanner
@@ -374,7 +428,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
                 type="text"
                 maxLength={JOB_TITLE_MAX_LENGTH}
                 value={values.title}
-                disabled={saving}
+                disabled={formDisabled}
                 invalid={Boolean(fieldErrors.title)}
                 aria-describedby={
                   [fieldErrors.title ? "job-title-error" : "", "job-title-help"]
@@ -399,7 +453,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
                 name="description"
                 rows={7}
                 value={values.description}
-                disabled={saving}
+                disabled={formDisabled}
                 invalid={Boolean(fieldErrors.description)}
                 aria-describedby={
                   [fieldErrors.description ? "job-description-error" : "", "job-description-help"]
@@ -443,7 +497,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
                   size="sm"
                   loading={extractingSkills}
                   loadingLabel="Suggesting skills..."
-                  disabled={saving || (!values.title.trim() && !values.description.trim())}
+                  disabled={formDisabled || (!values.title.trim() && !values.description.trim())}
                   onClick={handleSuggestSkills}
                 >
                   <FiZap className="h-3.5 w-3.5" aria-hidden="true" />
@@ -453,7 +507,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
               <SkillTagInput
                 id="job-required-skills"
                 value={values.required_skills}
-                disabled={saving}
+                disabled={formDisabled}
                 invalid={Boolean(fieldErrors.required_skills)}
                 describedBy={
                   [
@@ -485,7 +539,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
                   max={MIN_YEARS_EXPERIENCE_MAX}
                   step={1}
                   value={values.min_years_experience}
-                  disabled={saving}
+                  disabled={formDisabled}
                   invalid={Boolean(fieldErrors.min_years_experience)}
                   aria-describedby={
                     [
@@ -511,7 +565,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
                   id="job-min-education"
                   name="min_education_level"
                   value={values.min_education_level}
-                  disabled={saving}
+                  disabled={formDisabled}
                   invalid={Boolean(fieldErrors.min_education_level)}
                   aria-describedby={
                     [
@@ -544,6 +598,7 @@ function JobFormWorkspace({ jobId, orgContext }) {
               <Button
                 type="submit"
                 variant="primary"
+                disabled={isQuotaBlocked}
                 loading={saving}
                 loadingLabel={isEditMode ? "Saving changes..." : "Creating job..."}
               >

@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { FiArrowRight, FiCheckCircle, FiKey } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
-import {
-  cancelOrganizationRequest,
-  fetchMyOrganizationRequests,
-} from "../api/organizationRequestsApi.js";
+import { getOrganizationQuota } from "../api/organizationsApi.js";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
-import OrganizationRequestFormCard from "../components/onboarding/OrganizationRequestFormCard.jsx";
-import OrganizationRequestHistoryCard from "../components/onboarding/OrganizationRequestHistoryCard.jsx";
+import CreateOrganizationFormCard from "../components/onboarding/CreateOrganizationFormCard.jsx";
 import Button from "../components/ui/Button.jsx";
 import Field from "../components/ui/Field.jsx";
 import Input from "../components/ui/Input.jsx";
@@ -16,27 +13,26 @@ import PageHeader from "../components/ui/PageHeader.jsx";
 import RoleBadge from "../components/ui/RoleBadge.jsx";
 import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
 import { validateInvitationToken } from "../context/invitationLogic.js";
-import {
-  hasPendingOrganizationRequest,
-  shouldPromptMembershipRefresh,
-} from "../context/onboardingLogic.js";
+import { deriveOrganizationQuotaSummary } from "../context/onboardingLogic.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 
 export default function OnboardingPage() {
-  const { user, refreshUser } = useAuth();
-  const { organizations, hasOrganizations, activeOrganization } = useOrganization();
+  const { user, isPlatformAdmin, refreshUser } = useAuth();
+  const {
+    organizations,
+    hasOrganizations,
+    activeOrganization,
+    selectOrganization,
+  } = useOrganization();
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [requests, setRequests] = useState([]);
-  const [loadingRequests, setLoadingRequests] = useState(true);
-  const [requestsError, setRequestsError] = useState("");
-  const [cancellingId, setCancellingId] = useState(null);
-  const [refreshingMembership, setRefreshingMembership] = useState(false);
+  const [quota, setQuota] = useState(null);
+  const [quotaError, setQuotaError] = useState("");
   const [statusNotice, setStatusNotice] = useState(
     location.state?.registrationSuccess
-      ? "Your account has been created. Request a new organization or accept an invitation to begin screening candidates."
+      ? "Your account has been created. Create a new organization or accept an invitation to begin screening candidates."
       : "",
   );
   const [inviteToken, setInviteToken] = useState("");
@@ -59,41 +55,36 @@ export default function OnboardingPage() {
     }
   }, [location.pathname, location.search, location.state, navigate]);
 
-  const reloadRequests = useCallback(async () => {
-    setLoadingRequests(true);
-    setRequestsError("");
+  const reloadQuota = useCallback(async () => {
     try {
-      const data = await fetchMyOrganizationRequests();
-      setRequests(data);
+      const data = await getOrganizationQuota();
+      setQuota(data);
+      setQuotaError("");
     } catch (error) {
       const parsed = extractApiError(
         error,
-        "Unable to load your organization requests right now.",
+        "Unable to load your organization quota right now.",
       );
-      setRequestsError(parsed.message);
-    } finally {
-      setLoadingRequests(false);
+      setQuotaError(parsed.message);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
 
-    fetchMyOrganizationRequests()
+    getOrganizationQuota()
       .then((data) => {
         if (cancelled) return;
-        setRequests(data);
-        setRequestsError("");
-        setLoadingRequests(false);
+        setQuota(data);
+        setQuotaError("");
       })
       .catch((error) => {
         if (cancelled) return;
         const parsed = extractApiError(
           error,
-          "Unable to load your organization requests right now.",
+          "Unable to load your organization quota right now.",
         );
-        setRequestsError(parsed.message);
-        setLoadingRequests(false);
+        setQuotaError(parsed.message);
       });
 
     return () => {
@@ -101,55 +92,25 @@ export default function OnboardingPage() {
     };
   }, []);
 
-  const hasPending = hasPendingOrganizationRequest(requests);
-  const showMembershipRefreshPrompt = shouldPromptMembershipRefresh(
-    requests,
-    organizations,
+  const quotaSummary = useMemo(
+    () => deriveOrganizationQuotaSummary(quota, organizations, isPlatformAdmin),
+    [quota, organizations, isPlatformAdmin],
   );
 
-  async function handleCancelRequest(requestId) {
-    if (cancellingId !== null) return;
-    setCancellingId(requestId);
-    setRequestsError("");
-    try {
-      const updated = await cancelOrganizationRequest(requestId);
-      setRequests((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item)),
-      );
-      setStatusNotice(`Request for "${updated.organization_name}" has been cancelled.`);
-    } catch (error) {
-      const parsed = extractApiError(
-        error,
-        "Unable to cancel this request right now. Please try again.",
-      );
-      setRequestsError(parsed.message);
-    } finally {
-      setCancellingId(null);
-    }
-  }
-
-  async function handleRefreshAccess() {
-    setRefreshingMembership(true);
-    setRequestsError("");
-    try {
-      const [freshProfile] = await Promise.all([refreshUser(), reloadRequests()]);
-      const updatedOrgs = Array.isArray(freshProfile?.organizations)
-        ? freshProfile.organizations
-        : [];
-      if (updatedOrgs.length > organizations.length) {
-        navigate("/select-organization", {
-          replace: false,
-          state: { membershipRefreshed: true },
-        });
-      }
-    } catch (error) {
-      const parsed = extractApiError(
-        error,
-        "Unable to refresh your workspace access right now.",
-      );
-      setRequestsError(parsed.message);
-    } finally {
-      setRefreshingMembership(false);
+  async function handleOrganizationCreated(created) {
+    toast.success(`Organization "${created.name}" created.`);
+    const freshProfile = await refreshUser();
+    const updatedOrgs = Array.isArray(freshProfile?.organizations)
+      ? freshProfile.organizations
+      : [created];
+    const selected = selectOrganization(created.id, updatedOrgs);
+    if (selected) {
+      navigate("/workspace", { replace: true });
+    } else {
+      navigate("/select-organization", {
+        replace: true,
+        state: { membershipRefreshed: true },
+      });
     }
   }
 
@@ -170,6 +131,12 @@ export default function OnboardingPage() {
       state: { invitationToken: tokenToPass },
     });
   }
+
+  const quotaCaption = quotaSummary.isExempt
+    ? "No limit"
+    : quotaSummary.canCreate
+      ? `${quotaSummary.ownedCount} / ${quotaSummary.maxOwned} owned`
+      : "Limit reached";
 
   return (
     <div className="space-y-6">
@@ -230,22 +197,21 @@ export default function OnboardingPage() {
         <div className="space-y-2 min-w-0">
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-ink-muted">
-              Path 1 · Request a workspace
+              Path 1 · Create a workspace
             </span>
-            {hasPending && (
-              <span className="text-[11px] font-medium text-warning-text">
-                Request pending review
-              </span>
-            )}
+            <span
+              className={`text-[11px] font-medium tabular-nums ${
+                !quotaSummary.canCreate ? "text-warning-text" : "text-ink-muted"
+              }`}
+            >
+              {quotaCaption}
+            </span>
           </div>
-          <OrganizationRequestFormCard
-            hasPendingRequest={hasPending}
-            onSubmitted={(created) => {
-              setRequests((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
-            }}
-            onDuplicatePending={() => {
-              void reloadRequests();
-            }}
+          <CreateOrganizationFormCard
+            quotaSummary={quotaSummary}
+            quotaError={quotaError}
+            onCreated={handleOrganizationCreated}
+            onQuotaRefresh={reloadQuota}
           />
         </div>
 
@@ -262,73 +228,61 @@ export default function OnboardingPage() {
             className="surface-card p-6 min-w-0 flex flex-col justify-between"
             aria-labelledby="accept-invite-heading"
           >
-          <div className="min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-brand-soft border border-brand-border text-brand flex items-center justify-center">
-              <FiKey className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <h2 id="accept-invite-heading" className="text-base font-semibold text-ink mt-4">
-              Accept an organization invitation
-            </h2>
-            <p className="text-xs text-ink-muted mt-1">
-              Paste an invitation token sent to{" "}
-              <span className="font-medium text-ink wrap-anywhere">{user?.email}</span>.
-            </p>
-
-            <form onSubmit={handleContinueToInvitation} className="mt-5 space-y-4" noValidate>
-              <Field
-                id="onboarding-invite-token"
-                label="Invitation token"
-                required
-                error={inviteError}
-              >
-                <Input
-                  ref={inviteInputRef}
-                  id="onboarding-invite-token"
-                  name="invitation_token"
-                  type="password"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  invalid={Boolean(inviteError)}
-                  aria-describedby={inviteError ? "onboarding-invite-token-error" : undefined}
-                  value={inviteToken}
-                  onChange={(e) => {
-                    setInviteToken(e.target.value);
-                    if (inviteError) setInviteError("");
-                  }}
-                  placeholder="Paste your invitation token"
-                />
-              </Field>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant="secondary">
-                  <span>Review invitation</span>
-                  <FiArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <Link
-                  to="/invitations/accept"
-                  className="inline-flex items-center min-h-10 text-xs font-semibold text-brand hover:text-brand-hover underline underline-offset-2"
-                >
-                  Open invitation page
-                </Link>
+            <div className="min-w-0">
+              <div className="h-9 w-9 rounded-lg bg-brand-soft border border-brand-border text-brand flex items-center justify-center">
+                <FiKey className="h-4 w-4" aria-hidden="true" />
               </div>
-            </form>
-          </div>
-        </section>
+              <h2 id="accept-invite-heading" className="text-base font-semibold text-ink mt-4">
+                Accept an organization invitation
+              </h2>
+              <p className="text-xs text-ink-muted mt-1">
+                Paste an invitation token sent to{" "}
+                <span className="font-medium text-ink wrap-anywhere">{user?.email}</span>.
+              </p>
+
+              <form onSubmit={handleContinueToInvitation} className="mt-5 space-y-4" noValidate>
+                <Field
+                  id="onboarding-invite-token"
+                  label="Invitation token"
+                  required
+                  error={inviteError}
+                >
+                  <Input
+                    ref={inviteInputRef}
+                    id="onboarding-invite-token"
+                    name="invitation_token"
+                    type="password"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    invalid={Boolean(inviteError)}
+                    aria-describedby={inviteError ? "onboarding-invite-token-error" : undefined}
+                    value={inviteToken}
+                    onChange={(e) => {
+                      setInviteToken(e.target.value);
+                      if (inviteError) setInviteError("");
+                    }}
+                    placeholder="Paste your invitation token"
+                  />
+                </Field>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" variant="secondary">
+                    <span>Review invitation</span>
+                    <FiArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                  <Link
+                    to="/invitations/accept"
+                    className="inline-flex items-center min-h-10 text-xs font-semibold text-brand hover:text-brand-hover underline underline-offset-2"
+                  >
+                    Open invitation page
+                  </Link>
+                </div>
+              </form>
+            </div>
+          </section>
         </div>
       </div>
-
-      <OrganizationRequestHistoryCard
-        requests={requests}
-        loading={loadingRequests}
-        error={requestsError}
-        cancellingId={cancellingId}
-        refreshingMembership={refreshingMembership}
-        showMembershipRefreshPrompt={showMembershipRefreshPrompt}
-        onRetry={reloadRequests}
-        onCancelRequest={handleCancelRequest}
-        onRefreshAccess={handleRefreshAccess}
-      />
     </div>
   );
 }

@@ -72,7 +72,7 @@ export default function SelectOrganizationPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button as={Link} to="/onboarding" variant="secondary" size="sm">
               <FiCompass className="h-4 w-4" aria-hidden="true" />
-              Join or request workspace
+              Create or join workspace
             </Button>
           </div>
         }

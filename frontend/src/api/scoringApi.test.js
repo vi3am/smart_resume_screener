@@ -135,8 +135,14 @@ test("createScoringRun polls async 202 task transitions until done", async () =>
     },
   });
 
-  const result = await createScoringRun(12, client, { intervalMs: 1, maxAttempts: 5 });
+  const observedStatuses = [];
+  const result = await createScoringRun(12, client, {
+    intervalMs: 1,
+    maxAttempts: 5,
+    onStatusChange: (status) => observedStatuses.push(status),
+  });
   assert.deepEqual(result, sampleRun);
+  assert.deepEqual(observedStatuses, ["queued", "processing", "done"]);
   assert.equal(calls.length, 3);
   assert.equal(calls[0].method, "POST");
   assert.equal(calls[1].url, "/jobs/12/scoring-runs/tasks/scoring-job-12");

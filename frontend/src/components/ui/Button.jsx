@@ -1,12 +1,12 @@
 const VARIANT_CLASSES = {
   primary:
-    "bg-brand text-white border border-brand shadow-[var(--shadow-control)] hover:bg-brand-hover hover:border-brand-hover hover:enabled:-translate-y-px active:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+    "bg-[#0f172a] text-white border border-[#0f172a] shadow-[0_6px_18px_-4px_rgba(15,23,42,0.28)] hover:bg-[#1e293b] hover:border-[#1e293b] hover:enabled:-translate-y-px active:bg-[#020617] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
   secondary:
-    "bg-surface text-ink border border-line-control shadow-[var(--shadow-control)] hover:bg-surface-hover hover:border-line-control-hover active:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+    "bg-surface text-ink border border-line-control shadow-[var(--shadow-control)] hover:bg-surface-subtle hover:border-line-control-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
   ghost:
     "bg-transparent text-ink-secondary border border-transparent hover:bg-surface-subtle hover:text-ink active:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
   danger:
-    "bg-danger-text text-white border border-danger-text shadow-[var(--shadow-control)] hover:opacity-95 active:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-text",
+    "bg-[#de5555] text-white border border-[#de5555] shadow-[var(--shadow-control)] hover:bg-[#c94444] hover:border-[#c94444] active:bg-[#b53838] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#de5555]",
 };
 
 const SIZE_CLASSES = {

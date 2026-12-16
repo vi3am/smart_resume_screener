@@ -96,9 +96,12 @@ export function OrganizationProvider({ children }) {
   }, []);
 
   const selectOrganization = useCallback(
-    (organizationId) => {
+    (organizationId, candidateOrganizations = organizations) => {
       if (!currentUserId) return false;
-      const verified = resolveSelectedOrganization(organizations, organizationId);
+      const available = Array.isArray(candidateOrganizations)
+        ? candidateOrganizations
+        : organizations;
+      const verified = resolveSelectedOrganization(available, organizationId);
       if (!verified) {
         return false;
       }

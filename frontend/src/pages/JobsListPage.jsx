@@ -11,7 +11,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { extractApiError } from "../api/errorMessage.js";
-import { listJobs } from "../api/jobsApi.js";
+import { getJobQuota, listJobs } from "../api/jobsApi.js";
 import GlobalNoticeBanner from "../components/feedback/GlobalNoticeBanner.jsx";
 import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
@@ -24,6 +24,7 @@ import { consumeOneTimeLocationFlag } from "../context/authValidation.js";
 import { useOrganization } from "../hooks/useOrganization.js";
 import {
   computeJobMetrics,
+  deriveJobQuotaSummary,
   filterJobs,
   formatExperienceRequirement,
   formatJobDate,
@@ -81,7 +82,12 @@ export default function JobsListPage() {
 
   const [reloadToken, setReloadToken] = useState(0);
   const fetchKey = `${activeOrganizationId ?? "none"}:${reloadToken}`;
-  const [jobsState, setJobsState] = useState({ key: null, items: [], error: "" });
+  const [jobsState, setJobsState] = useState({
+    key: null,
+    items: [],
+    quota: null,
+    error: "",
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("active");
   const [currentPage, setCurrentPage] = useState(1);
@@ -96,6 +102,7 @@ export default function JobsListPage() {
     () => (jobsState.key === fetchKey ? jobsState.items : EMPTY_JOBS),
     [jobsState, fetchKey],
   );
+  const jobQuota = jobsState.key === fetchKey ? jobsState.quota : null;
   const loadError = jobsState.key === fetchKey ? jobsState.error : "";
 
   const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
@@ -118,16 +125,23 @@ export default function JobsListPage() {
     if (!activeOrganizationId) return undefined;
     let cancelled = false;
 
-    listJobs()
-      .then((data) => {
-        if (cancelled) return;
-        setJobsState({ key: fetchKey, items: data, error: "" });
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        const parsed = extractApiError(error, "Unable to load job postings right now.");
-        setJobsState({ key: fetchKey, items: [], error: parsed.message });
-      });
+    Promise.allSettled([listJobs(), getJobQuota()]).then(([jobsOutcome, quotaOutcome]) => {
+      if (cancelled) return;
+      if (jobsOutcome.status === "fulfilled") {
+        setJobsState({
+          key: fetchKey,
+          items: jobsOutcome.value,
+          quota: quotaOutcome.status === "fulfilled" ? quotaOutcome.value : null,
+          error: "",
+        });
+      } else {
+        const parsed = extractApiError(
+          jobsOutcome.reason,
+          "Unable to load job postings right now.",
+        );
+        setJobsState({ key: fetchKey, items: [], quota: null, error: parsed.message });
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -135,6 +149,10 @@ export default function JobsListPage() {
   }, [activeOrganizationId, fetchKey]);
 
   const metrics = useMemo(() => computeJobMetrics(jobs), [jobs]);
+  const quotaSummary = useMemo(
+    () => deriveJobQuotaSummary(jobQuota, jobs, writable),
+    [jobQuota, jobs, writable],
+  );
   const filteredJobs = useMemo(
     () => filterJobs(jobs, { query: searchQuery, status: statusFilter }),
     [jobs, searchQuery, statusFilter],
@@ -177,18 +195,50 @@ export default function JobsListPage() {
     <div className="space-y-6">
       <PageHeader
         title="Job postings"
-        badge={<RoleBadge role={normalizedRole} size="sm" />}
+        badge={
+          <div className="flex flex-wrap items-center gap-2">
+            <RoleBadge role={normalizedRole} size="sm" />
+            {!loading && !loadError && (
+              <Badge
+                variant={quotaSummary.isAtLimit ? "warning" : "neutral"}
+                dot={quotaSummary.isAtLimit}
+                className="tabular-nums"
+              >
+                {quotaSummary.usedCount} / {quotaSummary.maxJobs} jobs
+              </Badge>
+            )}
+          </div>
+        }
         action={
           writable ? (
-            <div className="kd-glow-wrap">
-              <Button as={Link} to="/jobs/new" variant="primary">
-                <FiPlus className="h-4 w-4" aria-hidden="true" />
-                New job
+            quotaSummary.canCreate || loading ? (
+              <div className="kd-glow-wrap">
+                <Button as={Link} to="/jobs/new" variant="primary">
+                  <FiPlus className="h-4 w-4" aria-hidden="true" />
+                  New job
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled
+                title={`Job description limit reached (${quotaSummary.usedCount}/${quotaSummary.maxJobs}). Delete an existing job to create a new one.`}
+              >
+                Job limit reached ({quotaSummary.usedCount}/{quotaSummary.maxJobs})
               </Button>
-            </div>
+            )
           ) : null
         }
       />
+
+      {!loading && !loadError && writable && quotaSummary.isAtLimit && (
+        <GlobalNoticeBanner
+          variant="info"
+          title="Job description limit reached"
+          message={`This organization is using ${quotaSummary.usedCount} of ${quotaSummary.maxJobs} job descriptions (active and archived combined). Delete an existing job to create a new one.`}
+        />
+      )}
 
       {deletedBanner && (
         <GlobalNoticeBanner
@@ -372,7 +422,7 @@ export default function JobsListPage() {
                 : "No job postings in this organization yet."
             }
             action={
-              writable ? (
+              writable && quotaSummary.canCreate ? (
                 <Button as={Link} to="/jobs/new" variant="primary">
                   <FiPlus className="h-4 w-4" aria-hidden="true" />
                   New job

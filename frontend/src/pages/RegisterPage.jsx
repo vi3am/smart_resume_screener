@@ -340,24 +340,24 @@ export default function RegisterPage() {
     >
       <div>
         <div className="mb-5 text-center">
-          <h1 className="text-[26px] sm:text-[28px] font-medium text-[#111111] tracking-[-0.035em] leading-[1.12]">
+          <h1 className="text-[26px] sm:text-[28px] font-medium text-ink tracking-[-0.035em] leading-[1.12]">
             {challengeStep ? (
               challengeStep.kind === "login_2fa" ? (
                 <>
-                  <span className="text-[#6b6b6b]">Verify</span> sign in
+                  <span className="text-ink-muted">Verify</span> sign in
                 </>
               ) : (
                 <>
-                  <span className="text-[#6b6b6b]">Verify</span> your email
+                  <span className="text-ink-muted">Verify</span> your email
                 </>
               )
             ) : (
               <>
-                <span className="text-[#6b6b6b]">Create</span> your account
+                <span className="text-ink-muted">Create</span> your account
               </>
             )}
           </h1>
-          <p className="text-[13.5px] text-[#595959] mt-1.5 max-w-[290px] mx-auto leading-relaxed">
+          <p className="text-[13.5px] text-ink-secondary mt-1.5 max-w-[290px] mx-auto leading-relaxed">
             {challengeStep
               ? "Enter your 6-digit code."
               : "Set up your recruiting workspace in seconds."}
@@ -429,7 +429,7 @@ export default function RegisterPage() {
             <div
               role="tablist"
               aria-label="Registration method"
-              className="grid grid-cols-2 gap-1 rounded-full border border-[#e6e6e1] bg-[#f2f2ee] p-1 mb-5"
+              className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface-subtle p-1 mb-5"
             >
               <button
                 id="register-auth-tab-password"
@@ -450,8 +450,8 @@ export default function RegisterPage() {
                 }
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "password"
-                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
-                    : "text-[#6b6b6b] hover:text-[#111111]"
+                    ? "bg-white text-ink shadow-[var(--shadow-xs)] border border-line"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 Password
@@ -475,8 +475,8 @@ export default function RegisterPage() {
                 }
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "otp"
-                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
-                    : "text-[#6b6b6b] hover:text-[#111111]"
+                    ? "bg-white text-ink shadow-[var(--shadow-xs)] border border-line"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 Email OTP
@@ -644,7 +644,7 @@ export default function RegisterPage() {
                   size="lg"
                   loading={submitting}
                   loadingLabel={authMode === "password" ? "Creating account..." : "Sending code..."}
-                  className="min-h-11 w-full rounded-full! bg-[#111111]! hover:bg-black! active:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium text-[13.5px] shadow-none!"
+                  className="min-h-11 w-full rounded-full! font-semibold text-[13.5px]"
                 >
                   <span>{authMode === "password" ? "Create account" : "Send code"}</span>
                 </Button>
@@ -653,9 +653,9 @@ export default function RegisterPage() {
             </div>
 
             <div className="relative my-5 flex items-center justify-center">
-              <div className="flex-1 border-t border-[#e6e6e1]" />
-              <span className="px-3 text-[11.5px] font-medium text-[#6b6b6b]">Or sign up with</span>
-              <div className="flex-1 border-t border-[#e6e6e1]" />
+              <div className="flex-1 border-t border-line" />
+              <span className="px-3 text-[11.5px] font-medium text-ink-muted">Or sign up with</span>
+              <div className="flex-1 border-t border-line" />
             </div>
 
             <GoogleAuthButton
@@ -667,12 +667,12 @@ export default function RegisterPage() {
           </>
         )}
 
-        <p className="mt-6 text-center text-xs text-[#6b6b6b]">
+        <p className="mt-6 text-center text-xs text-ink-muted">
           Already have an account?{" "}
           <Link
             to="/login"
             state={preservedAuthState}
-            className="font-semibold text-[#111111] hover:underline underline-offset-2"
+            className="font-semibold text-ink hover:text-brand hover:underline underline-offset-2"
           >
             Sign in
           </Link>

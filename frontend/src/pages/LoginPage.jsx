@@ -334,18 +334,18 @@ export default function LoginPage() {
     >
       <div>
         <div className="mb-6 text-center">
-          <h1 className="text-[26px] sm:text-[28px] font-medium text-[#111111] tracking-[-0.035em] leading-[1.12]">
+          <h1 className="text-[26px] sm:text-[28px] font-medium text-ink tracking-[-0.035em] leading-[1.12]">
             {challengeStep ? (
               <>
-                <span className="text-[#6b6b6b]">Verify</span> sign in
+                <span className="text-ink-muted">Verify</span> sign in
               </>
             ) : (
               <>
-                <span className="text-[#6b6b6b]">Sign in</span> to Screener
+                <span className="text-ink-muted">Sign in</span> to Screener
               </>
             )}
           </h1>
-          <p className="text-[13.5px] text-[#595959] mt-1.5 max-w-[290px] mx-auto leading-relaxed">
+          <p className="text-[13.5px] text-ink-secondary mt-1.5 max-w-[290px] mx-auto leading-relaxed">
             {challengeStep
               ? "Enter your 6-digit code."
               : "Enter your credentials to open your workspace."}
@@ -426,7 +426,7 @@ export default function LoginPage() {
             <div
               role="tablist"
               aria-label="Email sign-in method"
-              className="grid grid-cols-2 gap-1 rounded-full border border-[#e6e6e1] bg-[#f2f2ee] p-1 mb-5"
+              className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface-subtle p-1 mb-5"
             >
               <button
                 id="login-auth-tab-password"
@@ -447,8 +447,8 @@ export default function LoginPage() {
                 }
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "password"
-                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
-                    : "text-[#6b6b6b] hover:text-[#111111]"
+                    ? "bg-white text-ink shadow-[var(--shadow-xs)] border border-line"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 Password
@@ -472,8 +472,8 @@ export default function LoginPage() {
                 }
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   authMode === "otp"
-                    ? "bg-white text-[#111111] shadow-[0_1px_2px_rgba(17,17,17,0.06)]"
-                    : "text-[#6b6b6b] hover:text-[#111111]"
+                    ? "bg-white text-ink shadow-[var(--shadow-xs)] border border-line"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 Email OTP
@@ -513,7 +513,7 @@ export default function LoginPage() {
                     }
                   }}
                   placeholder="Enter your work email"
-                  className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none!"
+                  className="min-h-11 rounded-[12px]! border-line-control bg-surface hover:border-line-control-hover shadow-none!"
                 />
               </Field>
 
@@ -545,14 +545,14 @@ export default function LoginPage() {
                       }
                     }}
                     placeholder="Password"
-                    className="min-h-11 rounded-[12px]! border-[#e2e2dc] bg-white hover:border-[#b5b5ae] shadow-none! pr-16!"
+                    className="min-h-11 rounded-[12px]! border-line-control bg-surface hover:border-line-control-hover shadow-none! pr-16!"
                     trailingAction={
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
                         aria-pressed={showPassword}
-                        className="px-2.5 py-1 rounded-md text-xs font-medium text-[#595959] hover:text-[#111111] transition-colors"
+                        className="px-2.5 py-1 rounded-md text-xs font-medium text-ink-muted hover:text-ink transition-colors"
                       >
                         {showPassword ? "Hide" : "Show"}
                       </button>
@@ -563,7 +563,7 @@ export default function LoginPage() {
                   <Link
                     to="/forgot-password"
                     state={email.trim() ? { email: email.trim() } : undefined}
-                    className="text-xs font-medium text-[#595959] hover:text-[#111111] hover:underline underline-offset-2 transition-colors"
+                    className="text-xs font-medium text-ink-muted hover:text-ink hover:underline underline-offset-2 transition-colors"
                   >
                     Forgot password?
                   </Link>
@@ -577,7 +577,7 @@ export default function LoginPage() {
                   size="lg"
                   loading={submitting}
                   loadingLabel={authMode === "password" ? "Signing in..." : "Sending code..."}
-                  className="min-h-11 w-full rounded-full! bg-[#111111]! hover:bg-black! active:bg-black! hover:-translate-y-px border-transparent! text-white! font-medium text-[13.5px] shadow-none!"
+                  className="min-h-11 w-full rounded-full! font-semibold text-[13.5px]"
                 >
                   <span>{authMode === "password" ? "Sign in" : "Send code"}</span>
                 </Button>
@@ -586,9 +586,9 @@ export default function LoginPage() {
             </div>
 
             <div className="relative my-5 flex items-center justify-center">
-              <div className="flex-1 border-t border-[#e6e6e1]" />
-              <span className="px-3 text-[11.5px] font-medium text-[#6b6b6b]">Or sign in with</span>
-              <div className="flex-1 border-t border-[#e6e6e1]" />
+              <div className="flex-1 border-t border-line" />
+              <span className="px-3 text-[11.5px] font-medium text-ink-muted">Or sign in with</span>
+              <div className="flex-1 border-t border-line" />
             </div>
 
             <GoogleAuthButton
@@ -600,12 +600,12 @@ export default function LoginPage() {
           </>
         )}
 
-        <p className="mt-6 text-center text-xs text-[#6b6b6b]">
+        <p className="mt-6 text-center text-xs text-ink-muted">
           Don&apos;t have an account?{" "}
           <Link
             to="/register"
             state={preservedAuthState}
-            className="font-semibold text-[#111111] hover:underline underline-offset-2"
+            className="font-semibold text-ink hover:text-brand hover:underline underline-offset-2"
           >
             Create account
           </Link>

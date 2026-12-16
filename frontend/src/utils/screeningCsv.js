@@ -8,6 +8,9 @@
 
 const FORMULA_PREFIX_PATTERN = /^[\t\r\n ]*[=+\-@]/;
 
+export const ADVISORY_DISCLAIMER_TEXT =
+  "Advisory hybrid_v2 match score for recruiter triage only; does not establish candidate ability, job performance, fairness, or real-world hiring accuracy.";
+
 export const SHORTLIST_CSV_HEADERS = [
   "Rank",
   "Resume ID",
@@ -28,6 +31,7 @@ export const SHORTLIST_CSV_HEADERS = [
   "Required education level",
   "Stage",
   "Notes",
+  "Advisory disclaimer",
 ];
 
 export function sanitizeCsvCell(value) {
@@ -67,6 +71,7 @@ export function buildShortlistCsv(selectedResults, { decisionsByResumeId } = {})
       result.required_education_level ?? "",
       decision?.stage ?? "unreviewed",
       decision?.notes ?? "",
+      ADVISORY_DISCLAIMER_TEXT,
     ];
   });
 

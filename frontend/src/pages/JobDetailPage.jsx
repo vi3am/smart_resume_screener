@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   LuArchive,
@@ -69,9 +69,16 @@ export default function JobDetailPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedTabState, setSelectedTabState] = useState({
     scopeKey: null,
     tab: null,
+  });
+  const [inspectedMetaState, setInspectedMetaState] = useState({
+    scopeKey: null,
+    id: null,
+    screeningResult: null,
+    activeWeights: null,
   });
 
   const [sharedResumesState, setSharedResumesState] = useState({
@@ -90,7 +97,10 @@ export default function JobDetailPage() {
 
   const jobScopeKey = `${activeOrganizationId ?? "none"}:${jobId ?? "none"}`;
   const sharedResumesLoaded = sharedResumesState.scopeKey === jobScopeKey;
-  const sharedResumes = sharedResumesLoaded ? sharedResumesState.items : [];
+  const sharedResumes = useMemo(
+    () => (sharedResumesLoaded ? sharedResumesState.items : []),
+    [sharedResumesLoaded, sharedResumesState.items],
+  );
   const selectedResumeId =
     selectedResumeState.scopeKey === jobScopeKey ? selectedResumeState.id : null;
 
@@ -139,8 +149,14 @@ export default function JobDetailPage() {
   }, []);
 
   const handleSelectResumeId = useCallback(
-    (nextId) => {
+    (nextId, meta = null) => {
       setSelectedResumeState({ scopeKey: jobScopeKey, id: nextId });
+      setInspectedMetaState({
+        scopeKey: jobScopeKey,
+        id: nextId,
+        screeningResult: meta?.screeningResult ?? null,
+        activeWeights: meta?.activeWeights ?? null,
+      });
     },
     [jobScopeKey],
   );
@@ -152,13 +168,32 @@ export default function JobDetailPage() {
 
   const normalizedRole = normalizeRoleKey(activeRole ?? activeOrganization?.role) ?? "viewer";
   const tabScopeKey = `${jobScopeKey}:${normalizedRole}`;
+  const rawTabParam = searchParams.get("tab");
+  const normalizedUrlTab =
+    rawTabParam === "overview" || rawTabParam === "resumes" || rawTabParam === "screening"
+      ? rawTabParam
+      : null;
   const activeWorkspaceTab =
-    selectedTabState.scopeKey === tabScopeKey
+    normalizedUrlTab ??
+    (selectedTabState.scopeKey === tabScopeKey
       ? selectedTabState.tab
-      : resolveDefaultJobTab(normalizedRole);
+      : resolveDefaultJobTab(normalizedRole));
+
+  const inspectedMeta =
+    inspectedMetaState.scopeKey === jobScopeKey && inspectedMetaState.id === selectedResumeId
+      ? inspectedMetaState
+      : null;
 
   function setActiveWorkspaceTab(nextTab) {
     setSelectedTabState({ scopeKey: tabScopeKey, tab: nextTab });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", nextTab);
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   const writable = canWriteJobs(orgContext);
@@ -379,14 +414,14 @@ export default function JobDetailPage() {
   ];
 
   const scoringWeights = [
-    { label: "Skills", pct: "40%", dot: "bg-[#111111]" },
-    { label: "Experience", pct: "20%", dot: "bg-[#525252]" },
-    { label: "Education", pct: "10%", dot: "bg-[#c8c8c2]" },
+    { label: "Skills", pct: "40%", dot: "bg-[#0f172a]" },
+    { label: "Experience", pct: "20%", dot: "bg-[#475569]" },
+    { label: "Education", pct: "10%", dot: "bg-[#94a3b8]" },
     { label: "Semantic", pct: "30%", dot: "bg-[#059669]" },
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="space-y-3">
         <Link
           to="/jobs"
@@ -398,7 +433,7 @@ export default function JobDetailPage() {
 
         {/* Unified Job Hero Header, Criteria Baseline & Section Tabs */}
         <div className="surface-card rounded-[16px] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#e6e6e1] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#e6e6e1] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-[20px] sm:text-[24px] font-semibold font-display text-[#111111] tracking-[-0.025em] leading-tight break-words">
@@ -420,12 +455,12 @@ export default function JobDetailPage() {
 
             {(writable || deletable) && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {writable && normalizedRole === "recruiter" && (
+                {writable && (
                   <Button
                     type="button"
                     variant="primary"
                     size="sm"
-                    className="rounded-full! min-h-[34px] px-3.5 text-xs! bg-[#111111]! hover:bg-black! text-white! shadow-none!"
+                    className="rounded-full! min-h-[34px] px-3.5 text-xs!"
                     onClick={() => setActiveWorkspaceTab("resumes")}
                   >
                     <LuUpload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -439,7 +474,7 @@ export default function JobDetailPage() {
                       to={`/jobs/${job.id}/edit`}
                       variant="secondary"
                       size="sm"
-                      className="rounded-full! min-h-[34px] px-3.5 text-xs! border-[#e2e2dc]! bg-white! text-[#111111]! hover:bg-[#fafaf8]! shadow-none!"
+                      className="rounded-full! min-h-[34px] px-3.5 text-xs!"
                     >
                       <LuPencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Edit
@@ -448,7 +483,7 @@ export default function JobDetailPage() {
                       type="button"
                       variant="secondary"
                       size="sm"
-                      className="rounded-full! min-h-[34px] px-3.5 text-xs! border-[#e2e2dc]! bg-white! text-[#111111]! hover:bg-[#fafaf8]! shadow-none!"
+                      className="rounded-full! min-h-[34px] px-3.5 text-xs!"
                       loading={archiving}
                       loadingLabel={job.is_archived ? "Unarchiving..." : "Archiving..."}
                       onClick={handleToggleArchive}
@@ -524,7 +559,7 @@ export default function JobDetailPage() {
           <div
             role="tablist"
             aria-label="Job workspace sections"
-            className="px-4 sm:px-5 bg-white flex items-center gap-1.5 overflow-x-auto"
+            className="px-4 sm:px-5 bg-surface flex items-center gap-1.5 overflow-x-auto"
           >
             {workspaceTabs.map((tab) => {
               const Icon = tab.icon;
@@ -550,25 +585,28 @@ export default function JobDetailPage() {
                   }
                   className={`inline-flex items-center gap-2 px-3 py-2.5 text-[13px] border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                     selected
-                      ? "border-[#111111] text-[#111111] font-semibold"
-                      : "border-transparent text-[#6b6b6b] font-medium hover:text-[#111111]"
+                      ? "border-brand text-brand font-semibold"
+                      : "border-transparent text-ink-muted font-medium hover:text-ink"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <Icon
+                    className={`h-3.5 w-3.5 shrink-0 ${selected ? "text-brand" : ""}`}
+                    aria-hidden="true"
+                  />
                   <span>{tab.label}</span>
                   {tab.id === "resumes" && inFlightResumesCount > 0 && (
                     <span
-                      className="h-1.5 w-1.5 rounded-full bg-[#111111] animate-pulse"
+                      className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse"
                       title={`${inFlightResumesCount} resume(s) processing`}
                       aria-hidden="true"
                     />
                   )}
                   {tab.count !== null && (
                     <span
-                      className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-medium leading-none ${
+                      className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none ${
                         selected
-                          ? "bg-[#111111] text-white"
-                          : "bg-[#f2f2ee] text-[#595959]"
+                          ? "bg-brand text-white"
+                          : "bg-surface-subtle text-ink-secondary"
                       }`}
                     >
                       {tab.count}
@@ -669,12 +707,12 @@ export default function JobDetailPage() {
                   Pipeline
                 </h2>
                 {sharedResumesLoaded && inFlightResumesCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#fafaf8] px-2.5 py-0.5 text-[11px] font-medium text-[#595959] tabular-nums">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#111111] animate-pulse" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary tabular-nums">
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" aria-hidden="true" />
                     {inFlightResumesCount} processing
                   </span>
                 ) : sharedResumesLoaded && completedResumesCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#a7f3d0] bg-[#ecfdf5] px-2.5 py-0.5 text-[11px] font-medium text-[#047857]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-success-border bg-success-bg px-2.5 py-0.5 text-[11px] font-medium text-success-text">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
                     Ready
                   </span>
@@ -704,12 +742,12 @@ export default function JobDetailPage() {
                   <span className="font-mono text-[#595959]">hybrid_v2</span>
                 </div>
                 <div
-                  className="h-1.5 w-full rounded-full bg-[#efefe9] overflow-hidden flex gap-0.5"
+                  className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden flex gap-0.5"
                   aria-hidden="true"
                 >
-                  <div className="h-full bg-[#111111]" style={{ width: "40%" }} />
-                  <div className="h-full bg-[#525252]" style={{ width: "20%" }} />
-                  <div className="h-full bg-[#c8c8c2]" style={{ width: "10%" }} />
+                  <div className="h-full bg-[#0f172a]" style={{ width: "40%" }} />
+                  <div className="h-full bg-[#475569]" style={{ width: "20%" }} />
+                  <div className="h-full bg-[#94a3b8]" style={{ width: "10%" }} />
                   <div className="h-full bg-[#059669]" style={{ width: "30%" }} />
                 </div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#595959]">
@@ -729,7 +767,7 @@ export default function JobDetailPage() {
                 <button
                   type="button"
                   onClick={() => setActiveWorkspaceTab("screening")}
-                  className="w-full inline-flex items-center justify-between rounded-full bg-[#111111] hover:bg-black px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-between rounded-full bg-[#0f172a] hover:bg-[#1e293b] px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer shadow-[0_6px_16px_-4px_rgba(15,23,42,0.28)]"
                 >
                   <span>Open screening</span>
                   <LuArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -737,7 +775,7 @@ export default function JobDetailPage() {
                 <button
                   type="button"
                   onClick={() => setActiveWorkspaceTab("resumes")}
-                  className="w-full inline-flex items-center justify-between rounded-full border border-[#e2e2dc] bg-white hover:bg-[#fafaf8] hover:border-[#111111]/30 px-4 py-2 text-xs font-medium text-[#111111] transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-between rounded-full border border-line-strong bg-surface-subtle hover:bg-surface-hover px-4 py-2 text-xs font-medium text-ink transition-colors cursor-pointer"
                 >
                   <span>Manage resumes</span>
                   <LuArrowRight className="h-3.5 w-3.5 text-[#6b6b6b] shrink-0" aria-hidden="true" />
@@ -755,6 +793,8 @@ export default function JobDetailPage() {
         orgContext={orgContext}
         hidden={activeWorkspaceTab !== "resumes"}
         selectedResumeId={selectedResumeId}
+        selectedScreeningResult={inspectedMeta?.screeningResult ?? null}
+        selectedScreeningWeights={inspectedMeta?.activeWeights ?? null}
         decisionsByResumeId={decisionsByResumeId}
         onDecisionUpdated={handleDecisionUpdated}
         onSelectResumeId={handleSelectResumeId}
@@ -777,6 +817,8 @@ export default function JobDetailPage() {
           mutationVersion={resumeMutationVersion}
           orgContext={orgContext}
           decisionsByResumeId={decisionsByResumeId}
+          inspectedResumeId={selectedResumeId}
+          isActive={activeWorkspaceTab === "screening"}
           onDecisionUpdated={handleDecisionUpdated}
           onInspectResume={handleSelectResumeId}
         />

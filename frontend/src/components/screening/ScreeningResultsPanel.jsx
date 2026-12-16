@@ -1,14 +1,16 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   LuChevronDown,
   LuCircleCheck,
+  LuColumns3,
   LuDownload,
   LuEye,
   LuFileText,
   LuFilter,
   LuRotateCcw,
   LuSearch,
+  LuSlidersHorizontal,
   LuTriangleAlert,
   LuX,
 } from "react-icons/lu";
@@ -44,7 +46,18 @@ import Badge from "../ui/Badge.jsx";
 import Button from "../ui/Button.jsx";
 import EmptyState from "../ui/EmptyState.jsx";
 import Input from "../ui/Input.jsx";
+import Pagination from "../ui/Pagination.jsx";
+import Popover from "../ui/Popover.jsx";
 import Select from "../ui/Select.jsx";
+import CandidateCompareModal from "./CandidateCompareModal.jsx";
+
+const TRIAGE_PRESETS = [
+  { id: "all", label: "All" },
+  { id: "top5", label: "Top 5" },
+  { id: "score75", label: "Score ≥ 75" },
+  { id: "zero_missing", label: "0 missing skills" },
+  { id: "unreviewed", label: "Unreviewed skills" },
+];
 
 function getCandidateInitials(name, filename) {
   const source = typeof name === "string" && name.trim() ? name.trim() : filename || "C";
@@ -57,12 +70,56 @@ function getCandidateInitials(name, filename) {
 
 function getRankBadgeClass(rank) {
   if (rank === 1) {
-    return "bg-[#111111] text-white border-[#111111] font-semibold";
+    return "bg-brand text-white border-brand font-bold";
   }
   if (rank <= 3) {
-    return "bg-[#f2f2ee] text-[#111111] border-[#d8d8d2] font-semibold";
+    return "bg-brand-soft text-brand border-brand-border font-semibold";
   }
-  return "bg-[#fafaf8] text-[#6b6b6b] border-[#e6e6e1] font-medium";
+  return "bg-surface-subtle text-ink-muted border-line font-medium";
+}
+
+function MatchScoreRing({ score }) {
+  const numeric = toRawNumericScore(score) ?? 0;
+  const clamped = Math.min(100, Math.max(0, numeric));
+  const tier = getScoreTier(score);
+  const strokeColor =
+    tier === "high" ? "#059669" : tier === "medium" ? "#0f172a" : "#94a3b8";
+  const radius = 17;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - clamped / 100);
+
+  return (
+    <div
+      className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center"
+      aria-label={`Overall score ${formatScoreValue(score)} out of 100`}
+    >
+      <svg className="h-11 w-11 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+        <circle
+          cx="22"
+          cy="22"
+          r={radius}
+          fill="none"
+          stroke="#e2e8f0"
+          strokeWidth="3.25"
+        />
+        <circle
+          cx="22"
+          cy="22"
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="3.25"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          style={{ transition: "stroke-dashoffset var(--duration-meter, 450ms) var(--ease-out)" }}
+        />
+      </svg>
+      <span className="absolute font-mono text-[11px] font-bold text-ink tabular-nums">
+        {Math.round(clamped)}
+      </span>
+    </div>
+  );
 }
 
 function ComponentScoreBar({ label, score, weight }) {
@@ -77,7 +134,7 @@ function ComponentScoreBar({ label, score, weight }) {
             ({formatWeightPercent(weight)})
           </span>
         </span>
-        <span className="font-semibold text-[#111111] tabular-nums">
+        <span className="font-semibold text-ink tabular-nums">
           {formatScoreValue(score)} / 100
         </span>
       </div>
@@ -87,10 +144,10 @@ function ComponentScoreBar({ label, score, weight }) {
         aria-valuemax={100}
         aria-valuenow={Math.round(numeric)}
         aria-label={`${label} score ${formatScoreValue(score)} out of 100`}
-        className="h-1.5 w-full rounded-full bg-[#f0f0ec] overflow-hidden"
+        className="h-1.5 w-full rounded-full bg-surface-subtle overflow-hidden"
       >
         <div
-          className="h-full rounded-full bg-[#111111] transition-[width] duration-300 ease-[var(--ease-out)]"
+          className="h-full rounded-full bg-brand transition-[width] duration-300 ease-[var(--ease-out)]"
           style={{ width: `${numeric}%` }}
         />
       </div>
@@ -147,7 +204,7 @@ function CandidateStageControl({
       value={currentStage}
       disabled={saving}
       onChange={handleStageChange}
-      className="h-7 rounded-full border border-[#e2e2dc] bg-white px-2.5 text-[11px] font-medium text-[#111111] hover:border-[#bdbdb5] focus:border-[#111111] focus:outline-none disabled:opacity-60"
+      className="h-7 rounded-full border border-line-control bg-surface px-2.5 text-[11px] font-medium text-ink hover:border-line-control-hover focus:border-brand focus:outline-none disabled:opacity-60"
     >
       {CANDIDATE_STAGE_OPTIONS.map((opt) => (
         <option key={opt.value} value={opt.value}>
@@ -194,9 +251,9 @@ function CandidateNotesPanel({
   }
 
   return (
-    <div className="pt-3 border-t border-[#ededeb] space-y-2">
+    <div className="pt-4 border-t border-line space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h5 className="text-xs font-semibold text-[#111111]">Recruiter notes</h5>
+        <h5 className="text-xs font-semibold text-ink">Recruiter notes</h5>
         {decision?.updated_by_name && (
           <span className="text-[11px] text-ink-muted">
             Last updated by {decision.updated_by_name}
@@ -220,7 +277,7 @@ function CandidateNotesPanel({
               setNotesDraft(event.target.value);
               setErrorMsg("");
             }}
-            className="w-full rounded-lg border border-[#e2e2dc] bg-[#fafaf8] focus:bg-white px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-[#111111] focus:outline-none"
+            className="w-full rounded-lg border border-line-control bg-surface px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             {dirty && (
@@ -274,10 +331,10 @@ function CandidateBreakdown({
     : [];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 p-4 sm:p-5 bg-[#fafaf8] border-t border-[#e6e6e1]">
-      <div className="rounded-[14px] border border-[#e6e6e1] bg-white p-4 space-y-3.5">
-        <h4 className="text-xs font-semibold text-[#111111]">Component score breakdown</h4>
-        <div className="space-y-3">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 p-5 sm:p-6 bg-surface-subtle/60 border-t border-line">
+      <div className="rounded-[14px] border border-line bg-surface p-4 sm:p-5 space-y-4">
+        <h4 className="text-xs font-semibold text-ink">Component score breakdown</h4>
+        <div className="space-y-3.5">
           <ComponentScoreBar
             label="Required skills"
             score={result.skills_score}
@@ -317,9 +374,9 @@ function CandidateBreakdown({
         )}
       </div>
 
-      <div className="rounded-[14px] border border-[#e6e6e1] bg-white p-4 space-y-4">
+      <div className="rounded-[14px] border border-line bg-surface p-4 sm:p-5 space-y-4">
         <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold text-[#111111]">Skill match evidence</h4>
+          <h4 className="text-xs font-semibold text-ink">Skill match evidence</h4>
           {matched.length === 0 && missing.length === 0 ? (
             <p className="text-xs text-ink-muted">
               This job posting has no required skills listed; skills score defaults to 100.0.
@@ -350,7 +407,7 @@ function CandidateBreakdown({
                   Missing ({missing.length})
                 </p>
                 {missing.length === 0 ? (
-                  <p className="text-xs text-[#047857] font-medium">All listed required skills were matched.</p>
+                  <p className="text-xs text-success-text font-medium">All listed required skills were matched.</p>
                 ) : (
                   <ul className="flex flex-wrap gap-1.5">
                     {missing.map((skill) => (
@@ -418,6 +475,9 @@ export default function ScreeningResultsPanel({
   onSelectRunId,
   reviewedByResumeId,
   decisionsByResumeId = null,
+  inspectedResumeId = null,
+  isActive = true,
+  hasDockedInspector = false,
   orgContext = null,
   onDecisionUpdated,
   selectedIds,
@@ -427,6 +487,10 @@ export default function ScreeningResultsPanel({
   onInspectResume,
 }) {
   const [filters, setFilters] = useState(DEFAULT_SCREENING_FILTERS);
+  const [triagePreset, setTriagePreset] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [exportError, setExportError] = useState("");
   const canEditDecisions = canWriteJobs(orgContext);
@@ -457,7 +521,7 @@ export default function ScreeningResultsPanel({
     return counts;
   }, [results, decisionsByResumeId]);
 
-  const visibleResults = useMemo(
+  const baseVisibleResults = useMemo(
     () =>
       filterAndSortScoredResults(results, filters, {
         reviewedByResumeId,
@@ -466,29 +530,109 @@ export default function ScreeningResultsPanel({
     [results, filters, reviewedByResumeId, decisionsByResumeId],
   );
 
+  const visibleResults = useMemo(() => {
+    if (triagePreset === "top5") return baseVisibleResults.slice(0, 5);
+    if (triagePreset === "score75") {
+      return baseVisibleResults.filter((row) => (toRawNumericScore(row.overall_score) ?? 0) >= 75);
+    }
+    if (triagePreset === "zero_missing") {
+      return baseVisibleResults.filter(
+        (row) => !Array.isArray(row.missing_skills) || row.missing_skills.length === 0,
+      );
+    }
+    if (triagePreset === "unreviewed") {
+      return baseVisibleResults.filter((row) => !reviewedByResumeId?.get(row.resume_id));
+    }
+    return baseVisibleResults;
+  }, [baseVisibleResults, triagePreset, reviewedByResumeId]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleResults.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedResults = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return visibleResults.slice(start, start + pageSize);
+  }, [visibleResults, safePage, pageSize]);
+
   const selectedResults = useMemo(
     () => getSelectedResults(results, selectedIds),
     [results, selectedIds],
   );
 
+  const advancedFilterCount =
+    (String(filters.minScore).trim() ? 1 : 0)
+    + (filters.educationLevel !== "all" ? 1 : 0)
+    + (filters.matchedSkill ? 1 : 0)
+    + (filters.skillsReview !== "all" ? 1 : 0);
+
   const hasActiveFilters =
     Boolean(filters.query.trim())
-    || Boolean(String(filters.minScore).trim())
-    || filters.educationLevel !== "all"
-    || filters.skillsReview !== "all"
+    || advancedFilterCount > 0
     || filters.stage !== "all"
-    || Boolean(filters.matchedSkill)
-    || filters.sortBy !== "rank";
+    || filters.sortBy !== "rank"
+    || triagePreset !== "all";
 
   const isCustomSort = filters.sortBy !== "rank";
+  const canCompare = selectedResults.length >= 2 && selectedResults.length <= 3;
 
   function updateFilter(key, value) {
     setFilters((prev) => ({ ...prev, [key]: value }));
+    setCurrentPage(1);
+  }
+
+  function handleSelectPreset(nextPreset) {
+    setTriagePreset(nextPreset);
+    setCurrentPage(1);
   }
 
   function handleResetFilters() {
     setFilters(DEFAULT_SCREENING_FILTERS);
+    setTriagePreset("all");
+    setCurrentPage(1);
   }
+
+  // Instant 0ms keyboard triage (j = next, k = previous, Esc = close docked inspector)
+  useEffect(() => {
+    if (!isActive || !onInspectResume || visibleResults.length === 0) return undefined;
+
+    function handleKeyDown(event) {
+      if (compareOpen) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement
+        && (target.tagName === "INPUT"
+          || target.tagName === "TEXTAREA"
+          || target.tagName === "SELECT"
+          || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === "j" || event.key === "k") {
+        event.preventDefault();
+        const currentIndex = visibleResults.findIndex((r) => r.resume_id === inspectedResumeId);
+        let nextIndex;
+        if (event.key === "j") {
+          nextIndex = currentIndex < 0 ? 0 : Math.min(visibleResults.length - 1, currentIndex + 1);
+        } else {
+          nextIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
+        }
+        const nextRow = visibleResults[nextIndex];
+        if (nextRow) {
+          onInspectResume(nextRow.resume_id, {
+            screeningResult: nextRow,
+            activeWeights: run?.weights,
+          });
+        }
+      } else if (event.key === "Escape" && hasDockedInspector && inspectedResumeId != null) {
+        onInspectResume(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isActive, hasDockedInspector, onInspectResume, visibleResults, inspectedResumeId, run?.weights, compareOpen]);
 
   function handleToggleExpand(resumeId) {
     setExpandedIds((prev) => {
@@ -527,13 +671,13 @@ export default function ScreeningResultsPanel({
     && visibleResults.every((row) => selectedIds.has(row.resume_id));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Run Metadata & Shortlist Toolbar */}
       <div className="surface-card rounded-[16px] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-line flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="space-y-0.5 min-w-0">
+        <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-line flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-[#111111]">Ranked candidate evaluation</h3>
+              <h3 className="text-sm font-semibold text-ink">Ranked candidate evaluation</h3>
               {isViewingHistorical && (
                 <Badge variant="info">
                   Historical
@@ -560,7 +704,7 @@ export default function ScreeningResultsPanel({
                 aria-label="Select scoring run history"
                 value={String(selectedRunId ?? run.id)}
                 onChange={(event) => onSelectRunId(event.target.value)}
-                className="min-h-9 min-w-[200px] rounded-full! border-[#e2e2dc]! bg-[#fafaf8]! text-xs!"
+                className="min-h-9 min-w-[200px] rounded-full! text-xs!"
               >
                 {runHistory.map((item, idx) => (
                   <option key={item.id} value={String(item.id)}>
@@ -577,11 +721,7 @@ export default function ScreeningResultsPanel({
               variant={selectedResults.length > 0 ? "primary" : "secondary"}
               size="sm"
               onClick={handleExportCsv}
-              className={`min-h-9 rounded-full! font-medium px-4 shadow-none! ${
-                selectedResults.length > 0
-                  ? "bg-[#111111]! hover:bg-black! border-transparent! text-white!"
-                  : "border-[#e2e2dc]! bg-white! hover:bg-[#f7f7f5]! text-[#111111]!"
-              }`}
+              className="min-h-9 rounded-full! font-medium px-4"
             >
               <LuDownload className="h-3.5 w-3.5" aria-hidden="true" />
               Export shortlist CSV ({selectedResults.length})
@@ -590,7 +730,7 @@ export default function ScreeningResultsPanel({
         </div>
 
         {isViewingHistorical && onSelectRunId && (
-          <div className="px-5 py-2.5 border-b border-info-border bg-info-bg/50 flex flex-wrap items-center justify-between gap-2 text-xs text-info-text">
+          <div className="px-5 sm:px-6 py-3 border-b border-info-border bg-info-bg/50 flex flex-wrap items-center justify-between gap-3 text-xs text-info-text">
             <span>
               Viewing historical scoring run #{run.id}. Switch back to inspect the latest run.
             </span>
@@ -606,14 +746,14 @@ export default function ScreeningResultsPanel({
 
         {/* Session Shortlist Info Bar */}
         <div
-          className={`px-5 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
+          className={`px-5 sm:px-6 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs transition-colors ${
             selectedResults.length > 0
-              ? "bg-[#f2f2ee] border-[#d8d8d2]"
-              : "bg-[#fafaf8]"
+              ? "bg-brand-soft/70 border-brand-border"
+              : "bg-surface-subtle/50"
           }`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[#111111] tabular-nums">
+            <span className="font-semibold text-ink tabular-nums">
               Session shortlist: {selectedResults.length} selected
             </span>
             <span className="text-ink-muted">
@@ -632,16 +772,32 @@ export default function ScreeningResultsPanel({
                     !allVisibleSelected,
                   )
                 }
-                className="font-semibold text-[#111111] hover:underline underline-offset-2 min-h-8 px-1"
+                className="font-semibold text-ink hover:text-brand hover:underline underline-offset-2 min-h-8 px-1"
               >
                 {allVisibleSelected ? "Unselect visible" : "Select visible"}
+              </button>
+            )}
+            {selectedResults.length >= 2 && (
+              <button
+                type="button"
+                disabled={!canCompare}
+                title={
+                  canCompare
+                    ? `Compare ${selectedResults.length} selected candidates side by side`
+                    : "Select 2 or 3 candidates to compare side by side"
+                }
+                onClick={() => setCompareOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface-subtle px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <LuColumns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                Compare ({selectedResults.length})
               </button>
             )}
             {selectedResults.length > 0 && (
               <button
                 type="button"
                 onClick={() => onClearSelection?.()}
-                className="font-semibold text-ink-secondary hover:text-[#111111] min-h-8 px-1"
+                className="font-semibold text-ink-secondary hover:text-ink min-h-8 px-1"
               >
                 Clear shortlist
               </button>
@@ -660,8 +816,8 @@ export default function ScreeningResultsPanel({
         )}
 
         {/* Filter & Sort Controls */}
-        <div className="px-5 py-3.5 border-b border-line space-y-3" aria-label="Filter and sort scored candidates">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by hiring stage">
+        <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-line space-y-4" aria-label="Filter and sort scored candidates">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by hiring stage">
             {[
               { value: "all", label: `All stages (${stageCounts.all})` },
               ...CANDIDATE_STAGE_OPTIONS.map((opt) => ({
@@ -678,8 +834,8 @@ export default function ScreeningResultsPanel({
                   onClick={() => updateFilter("stage", pill.value)}
                   className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors tabular-nums ${
                     active
-                      ? "border-[#111111] bg-[#111111] text-white"
-                      : "border-[#e2e2dc] bg-white text-ink-secondary hover:bg-[#fafaf8]"
+                      ? "border-brand bg-brand text-white font-semibold"
+                      : "border-line bg-surface-subtle text-ink-secondary hover:bg-surface-hover hover:text-ink"
                   }`}
                 >
                   {pill.label}
@@ -688,9 +844,36 @@ export default function ScreeningResultsPanel({
             })}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-            <div className="sm:col-span-2">
-              <label htmlFor="screening-search" className="block text-[11px] font-semibold text-ink-muted mb-1">
+          {/* Single-row Triage Toolbar: Presets + Search + Filter (N) Popover + Sort */}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick triage presets">
+            {TRIAGE_PRESETS.map((preset) => {
+              const active = triagePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectPreset(preset.id)}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors active:scale-[0.97] ${
+                    active
+                      ? "border-[#0f172a] bg-[#0f172a] text-white font-semibold"
+                      : "border-line bg-surface-subtle/60 text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+            <span className="ml-auto hidden lg:inline-flex items-center gap-1 text-[11px] text-ink-muted">
+              <kbd className="rounded border border-line bg-surface-subtle px-1 py-0.5 font-mono text-[10px]">j</kbd>
+              <kbd className="rounded border border-line bg-surface-subtle px-1 py-0.5 font-mono text-[10px]">k</kbd>
+              <span>triage</span>
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex-1 min-w-[200px]">
+              <label htmlFor="screening-search" className="sr-only">
                 Search candidate or skill
               </label>
               <Input
@@ -699,15 +882,15 @@ export default function ScreeningResultsPanel({
                 value={filters.query}
                 onChange={(event) => updateFilter("query", event.target.value)}
                 leadingIcon={LuSearch}
-                placeholder="Name, filename, or skill..."
-                className="min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
+                placeholder="Search name, filename, or skill..."
+                className="min-h-9 rounded-[10px]!"
                 trailingAction={
                   filters.query ? (
                     <button
                       type="button"
                       onClick={() => updateFilter("query", "")}
                       aria-label="Clear candidate search"
-                      className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-[#111111]"
+                      className="min-h-8 min-w-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink"
                     >
                       <LuX className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -716,96 +899,128 @@ export default function ScreeningResultsPanel({
               />
             </div>
 
-            <div>
-              <label htmlFor="screening-min-score" className="block text-[11px] font-semibold text-ink-muted mb-1">
-                Min overall score
-              </label>
-              <Input
-                id="screening-min-score"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={100}
-                step={1}
-                placeholder="0 – 100"
-                value={filters.minScore}
-                onChange={(event) => updateFilter("minScore", event.target.value)}
-                className="min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="screening-education-filter" className="block text-[11px] font-semibold text-ink-muted mb-1">
-                Education level
-              </label>
-              <Select
-                id="screening-education-filter"
-                value={filters.educationLevel}
-                onChange={(event) => updateFilter("educationLevel", event.target.value)}
-                className="min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
-              >
-                <option value="all">All levels</option>
-                {EDUCATION_LEVEL_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-                <option value="not_extracted">Not extracted</option>
-              </Select>
-            </div>
-
-            <div>
-              <label htmlFor="screening-matched-skill" className="block text-[11px] font-semibold text-ink-muted mb-1">
-                Matched skill
-              </label>
-              <Select
-                id="screening-matched-skill"
-                value={filters.matchedSkill}
-                disabled={availableMatchedSkills.length === 0}
-                onChange={(event) => updateFilter("matchedSkill", event.target.value)}
-                className="min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
-              >
-                <option value="">All skills</option>
-                {availableMatchedSkills.map((skill) => (
-                  <option key={skill} value={skill}>
-                    {skill}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div>
-              <label htmlFor="screening-review-filter" className="block text-[11px] font-semibold text-ink-muted mb-1">
-                Skills review
-              </label>
-              <Select
-                id="screening-review-filter"
-                value={filters.skillsReview}
-                disabled={!(reviewedByResumeId instanceof Map)}
-                onChange={(event) => updateFilter("skillsReview", event.target.value)}
-                className="min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
-              >
-                <option value="all">All resumes</option>
-                <option value="reviewed">Reviewed only</option>
-                <option value="unreviewed">Unreviewed only</option>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-              <span role="status" aria-live="polite" className="tabular-nums font-medium text-ink-secondary">
-                Showing {visibleResults.length} of {results.length} scored{" "}
-                {results.length === 1 ? "candidate" : "candidates"}
-              </span>
-              {isCustomSort && (
-                <Badge variant="info">
-                  View sorted separately — official rank badges preserved
-                </Badge>
-              )}
-            </div>
-
             <div className="flex flex-wrap items-center gap-2">
+              <Popover
+                align="right"
+                maxWidthClass="w-[310px] sm:w-[340px] max-w-[90vw]"
+                triggerAriaLabel="Open advanced candidate filters"
+                panelAriaLabel="Advanced candidate filters"
+                triggerClassName={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium transition-colors active:scale-[0.97] ${
+                  advancedFilterCount > 0
+                    ? "border-brand bg-brand text-white font-semibold"
+                    : "border-line-control bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+                }`}
+                trigger={
+                  <>
+                    <LuSlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Filters{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ""}</span>
+                  </>
+                }
+              >
+                {({ close }) => (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-ink">Filter candidates</span>
+                      {advancedFilterCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateFilter("minScore", "");
+                            updateFilter("educationLevel", "all");
+                            updateFilter("matchedSkill", "");
+                            updateFilter("skillsReview", "all");
+                          }}
+                          className="text-[11px] font-medium text-danger-text hover:underline"
+                        >
+                          Clear all
+                        </button>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="screening-min-score" className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Min overall score
+                      </label>
+                      <Input
+                        id="screening-min-score"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={100}
+                        step={1}
+                        placeholder="0 – 100"
+                        value={filters.minScore}
+                        onChange={(event) => updateFilter("minScore", event.target.value)}
+                        className="min-h-9 rounded-[10px]!"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="screening-education-filter" className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Education level
+                      </label>
+                      <Select
+                        id="screening-education-filter"
+                        value={filters.educationLevel}
+                        onChange={(event) => updateFilter("educationLevel", event.target.value)}
+                        className="min-h-9 rounded-[10px]!"
+                      >
+                        <option value="all">All levels</option>
+                        {EDUCATION_LEVEL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                        <option value="not_extracted">Not extracted</option>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="screening-matched-skill" className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Matched skill
+                      </label>
+                      <Select
+                        id="screening-matched-skill"
+                        value={filters.matchedSkill}
+                        disabled={availableMatchedSkills.length === 0}
+                        onChange={(event) => updateFilter("matchedSkill", event.target.value)}
+                        className="min-h-9 rounded-[10px]!"
+                      >
+                        <option value="">All skills</option>
+                        {availableMatchedSkills.map((skill) => (
+                          <option key={skill} value={skill}>
+                            {skill}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="screening-review-filter" className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Skills review
+                      </label>
+                      <Select
+                        id="screening-review-filter"
+                        value={filters.skillsReview}
+                        disabled={!(reviewedByResumeId instanceof Map)}
+                        onChange={(event) => updateFilter("skillsReview", event.target.value)}
+                        className="min-h-9 rounded-[10px]!"
+                      >
+                        <option value="all">All resumes</option>
+                        <option value="reviewed">Reviewed only</option>
+                        <option value="unreviewed">Unreviewed only</option>
+                      </Select>
+                    </div>
+
+                    <div className="pt-1 flex justify-end">
+                      <Button type="button" variant="primary" size="sm" onClick={close}>
+                        Done
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </Popover>
+
               <div className="flex items-center gap-2">
                 <label htmlFor="screening-sort-by" className="sr-only">
                   Sort view
@@ -814,7 +1029,7 @@ export default function ScreeningResultsPanel({
                   id="screening-sort-by"
                   value={filters.sortBy}
                   onChange={(event) => updateFilter("sortBy", event.target.value)}
-                  className="min-w-[205px] min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
+                  className="min-w-[190px] min-h-9 rounded-[10px]! border-[#e2e2dc]! bg-[#fafaf8]! focus:bg-white!"
                 >
                   {SORT_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -833,17 +1048,44 @@ export default function ScreeningResultsPanel({
                   className="rounded-full!"
                 >
                   <LuRotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Reset filters
+                  Reset
                 </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+            <div className="flex flex-wrap items-center gap-2">
+              <span role="status" aria-live="polite" className="tabular-nums font-medium text-ink-secondary">
+                Showing {visibleResults.length} of {results.length} scored{" "}
+                {results.length === 1 ? "candidate" : "candidates"}
+              </span>
+              {isCustomSort && (
+                <Badge variant="info">
+                  View sorted separately — official rank badges preserved
+                </Badge>
               )}
             </div>
           </div>
 
           {hasActiveFilters && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs" aria-label="Active screening filters">
+              {triagePreset !== "all" && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${TRIAGE_PRESETS.find((p) => p.id === triagePreset)?.label ?? triagePreset} preset filter`}
+                  onClick={() => handleSelectPreset("all")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
+                >
+                  <span>Preset: {TRIAGE_PRESETS.find((p) => p.id === triagePreset)?.label}</span>
+                  <LuX className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                </button>
+              )}
+
               {filters.query.trim() && (
                 <button
                   type="button"
+                  aria-label="Remove search query filter"
                   onClick={() => updateFilter("query", "")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
                 >
@@ -855,6 +1097,7 @@ export default function ScreeningResultsPanel({
               {Boolean(String(filters.minScore).trim()) && (
                 <button
                   type="button"
+                  aria-label="Remove minimum score filter"
                   onClick={() => updateFilter("minScore", "")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors tabular-nums"
                 >
@@ -866,6 +1109,7 @@ export default function ScreeningResultsPanel({
               {filters.educationLevel !== "all" && (
                 <button
                   type="button"
+                  aria-label="Remove education level filter"
                   onClick={() => updateFilter("educationLevel", "all")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
                 >
@@ -882,6 +1126,7 @@ export default function ScreeningResultsPanel({
               {Boolean(filters.matchedSkill) && (
                 <button
                   type="button"
+                  aria-label={`Remove matched skill ${filters.matchedSkill} filter`}
                   onClick={() => updateFilter("matchedSkill", "")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
                 >
@@ -893,6 +1138,7 @@ export default function ScreeningResultsPanel({
               {filters.skillsReview !== "all" && (
                 <button
                   type="button"
+                  aria-label="Remove skills review filter"
                   onClick={() => updateFilter("skillsReview", "all")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
                 >
@@ -907,6 +1153,7 @@ export default function ScreeningResultsPanel({
               {filters.stage !== "all" && (
                 <button
                   type="button"
+                  aria-label="Remove hiring stage filter"
                   onClick={() => updateFilter("stage", "all")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
                 >
@@ -918,6 +1165,7 @@ export default function ScreeningResultsPanel({
               {filters.sortBy !== "rank" && (
                 <button
                   type="button"
+                  aria-label="Remove custom sort filter"
                   onClick={() => updateFilter("sortBy", "rank")}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e6e1] bg-[#f7f7f5] px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-[#f0f0ec] transition-colors"
                 >
@@ -959,7 +1207,7 @@ export default function ScreeningResultsPanel({
                 variant="secondary"
                 size="sm"
                 onClick={handleResetFilters}
-                className="rounded-full! border-[#e2e2dc]! bg-white! hover:bg-[#f7f7f5]! text-[#111111]! font-medium px-4 shadow-none!"
+                className="rounded-full! px-4"
               >
                 Reset filters
               </Button>
@@ -970,7 +1218,7 @@ export default function ScreeningResultsPanel({
           <>
             {/* Desktop table view */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="data-table">
+              <table className="data-table [&_td]:py-3.5 [&_th]:py-3">
                 <thead>
                   <tr>
                     <th scope="col" className="w-11 text-center">
@@ -985,20 +1233,21 @@ export default function ScreeningResultsPanel({
                             )
                           }
                           aria-label="Select all visible candidates"
-                          className="h-4 w-4 rounded border-line-control accent-[#111111]"
+                          className="h-4 w-4 rounded border-line-control accent-[#0f172a]"
                         />
                       </label>
                     </th>
                     <th scope="col" className="w-16 whitespace-nowrap">Rank</th>
-                    <th scope="col" className="min-w-[220px]">Candidate</th>
-                    <th scope="col" className="min-w-[168px] whitespace-nowrap">Match score</th>
-                    <th scope="col" className="min-w-[220px]">Required skills</th>
+                    <th scope="col" className="min-w-[200px]">Candidate</th>
+                    <th scope="col" className="min-w-[152px] whitespace-nowrap">Match score</th>
+                    <th scope="col" className="min-w-[176px]">Required skills</th>
                     <th scope="col" className="text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleResults.map((result) => {
+                  {pagedResults.map((result) => {
                     const isSelected = selectedIds.has(result.resume_id);
+                    const isInspected = inspectedResumeId === result.resume_id;
                     const isExpanded = expandedIds.has(result.resume_id);
                     const isReviewed = Boolean(reviewedByResumeId?.get(result.resume_id));
                     const decision = decisionsByResumeId?.get(result.resume_id) ?? null;
@@ -1014,22 +1263,15 @@ export default function ScreeningResultsPanel({
                     const parseWarnings = Array.isArray(result.parse_warnings)
                       ? result.parse_warnings.filter((w) => typeof w === "string" && w.trim())
                       : [];
-                    const numericScore = toRawNumericScore(result.overall_score) ?? 0;
-                    const scoreTier = getScoreTier(result.overall_score);
-                    const scoreBarColor =
-                      scoreTier === "high"
-                        ? "bg-[#059669]"
-                        : scoreTier === "medium"
-                          ? "bg-[#111111]"
-                          : "bg-[#a8a8a2]";
-
                     return (
                       <Fragment key={result.resume_id}>
                         <tr
                           className={`group transition-colors align-middle ${
-                            isSelected
-                              ? "bg-[#f7f7f5] hover:bg-[#f2f2ee]"
-                              : "hover:bg-[#fafaf8]"
+                            isInspected
+                              ? "bg-brand-soft/60 ring-1 ring-inset ring-brand/35"
+                              : isSelected
+                                ? "bg-brand-soft/30 hover:bg-brand-soft/50"
+                                : "hover:bg-surface-hover"
                           }`}
                         >
                           <td className="text-center">
@@ -1039,7 +1281,7 @@ export default function ScreeningResultsPanel({
                                 checked={isSelected}
                                 onChange={() => onToggleSelect?.(result.resume_id)}
                                 aria-label={`Select ${displayName} for shortlist`}
-                                className="h-4 w-4 rounded border-line-control accent-[#111111]"
+                                className="h-4 w-4 rounded border-line-control accent-[#0f172a]"
                               />
                             </label>
                           </td>
@@ -1055,14 +1297,14 @@ export default function ScreeningResultsPanel({
                           <td>
                             <div className="flex items-center gap-3 min-w-0">
                               <span
-                                className="h-8 w-8 rounded-[10px] bg-[#f7f7f5] border border-[#e6e6e1] text-[#111111] font-display text-xs font-semibold flex items-center justify-center shrink-0"
+                                className="h-8 w-8 rounded-[10px] bg-surface-subtle border border-line text-ink font-display text-xs font-semibold flex items-center justify-center shrink-0"
                                 aria-hidden="true"
                               >
                                 {getCandidateInitials(result.candidate_name, result.filename)}
                               </span>
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  <p className="text-[13.5px] font-semibold text-[#111111] truncate">
+                                  <p className="text-[13.5px] font-semibold text-ink truncate">
                                     {result.candidate_name || (
                                       <span className="text-ink-secondary font-medium">
                                         Name not extracted
@@ -1084,7 +1326,7 @@ export default function ScreeningResultsPanel({
                                 </div>
                                 <p
                                   title={result.filename}
-                                  className="inline-flex items-center gap-1 text-[11.5px] text-[#7c7c79] max-w-[220px]"
+                                  className="inline-flex items-center gap-1 text-[11.5px] text-ink-muted max-w-[220px]"
                                 >
                                   <LuFileText className="h-3 w-3 shrink-0" aria-hidden="true" />
                                   <span className="truncate">{result.filename}</span>
@@ -1107,29 +1349,15 @@ export default function ScreeningResultsPanel({
                           </td>
 
                           <td className="whitespace-nowrap">
-                            <div className="space-y-1.5 w-[144px]">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <p
-                                  className="text-[15px] font-semibold font-display text-[#111111] tabular-nums leading-none"
-                                  aria-label={`Overall score ${formatScoreValue(result.overall_score)} out of 100`}
-                                >
-                                  {formatScoreValue(result.overall_score)}
-                                </p>
-                                <span className="text-[10.5px] text-[#8a8a85] tabular-nums">/ 100</span>
-                              </div>
-                              <div
-                                className="h-1.5 w-full rounded-full bg-[#f0f0ec] overflow-hidden"
-                                aria-hidden="true"
-                              >
-                                <div
-                                  className={`h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)] ${scoreBarColor}`}
-                                  style={{ width: `${numericScore}%` }}
-                                />
-                              </div>
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#6b6b6b] tabular-nums leading-none">
-                                <span>Skills {formatScoreValue(result.skills_score)}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>Sem {formatScoreValue(result.semantic_score)}</span>
+                            <div className="flex items-center gap-3">
+                              <MatchScoreRing score={result.overall_score} />
+                              <div className="space-y-0.5 text-[11px] text-ink-muted tabular-nums leading-tight">
+                                <div className="font-mono text-ink-secondary">
+                                  {formatScoreValue(result.overall_score)} / 100
+                                </div>
+                                <div>
+                                  Skills {formatScoreValue(result.skills_score)} · Sem {formatScoreValue(result.semantic_score)}
+                                </div>
                               </div>
                             </div>
                           </td>
@@ -1138,7 +1366,7 @@ export default function ScreeningResultsPanel({
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {matchedSkills.length === 0 ? (
-                                  <span className="inline-flex items-center rounded-full bg-[#f7f7f5] border border-[#e6e6e1] px-2 py-0.5 text-[11px] font-medium text-[#7c7c79]">
+                                  <span className="inline-flex items-center rounded-full bg-surface-subtle border border-line px-2 py-0.5 text-[11px] font-medium text-ink-muted">
                                     No skills matched
                                   </span>
                                 ) : (
@@ -1147,13 +1375,13 @@ export default function ScreeningResultsPanel({
                                       <span
                                         key={skill}
                                         title={skill}
-                                        className="inline-flex items-center rounded-full bg-[#ecfdf5] border border-[#a7f3d0]/80 px-2 py-0.5 text-[11px] font-medium text-[#047857] max-w-[130px]"
+                                        className="inline-flex items-center rounded-full bg-success-bg border border-success-border px-2 py-0.5 text-[11px] font-medium text-success-text max-w-[130px]"
                                       >
                                         <span className="truncate">{skill}</span>
                                       </span>
                                     ))}
                                     {matchedSkills.length > 2 && (
-                                      <span className="inline-flex items-center rounded-full bg-[#f2f2ee] border border-[#e6e6e1] px-2 py-0.5 text-[11px] font-medium text-[#595959] tabular-nums">
+                                      <span className="inline-flex items-center rounded-full bg-surface-subtle border border-line px-2 py-0.5 text-[11px] font-medium text-ink-secondary tabular-nums">
                                         +{matchedSkills.length - 2}
                                       </span>
                                     )}
@@ -1161,12 +1389,12 @@ export default function ScreeningResultsPanel({
                                 )}
                               </div>
                               {missingSkills.length > 0 ? (
-                                <p className="text-[11px] text-[#7c7c79] tabular-nums">
+                                <p className="text-[11px] text-ink-muted tabular-nums">
                                   Missing {missingSkills.length} required{" "}
                                   {missingSkills.length === 1 ? "skill" : "skills"}
                                 </p>
                               ) : matchedSkills.length > 0 ? (
-                                <p className="text-[11px] font-medium text-[#047857]">
+                                <p className="text-[11px] font-medium text-success-text">
                                   All required skills matched
                                 </p>
                               ) : null}
@@ -1182,8 +1410,8 @@ export default function ScreeningResultsPanel({
                                 onClick={() => handleToggleExpand(result.resume_id)}
                                 className={`inline-flex items-center gap-1.5 h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
                                   isExpanded
-                                    ? "border-[#111111] bg-[#111111] text-white"
-                                    : "border-[#e6e6e1] bg-[#f7f7f5] text-[#111111] hover:bg-[#111111] hover:border-[#111111] hover:text-white"
+                                    ? "border-brand bg-brand text-white font-semibold"
+                                    : "border-line bg-surface-subtle text-ink-secondary hover:bg-surface-hover hover:text-ink hover:border-line-strong"
                                 }`}
                               >
                                 <LuChevronDown
@@ -1197,12 +1425,22 @@ export default function ScreeningResultsPanel({
                               {onInspectResume && (
                                 <button
                                   type="button"
-                                  onClick={() => onInspectResume(result.resume_id)}
-                                  aria-label={`Inspect resume ${result.filename}`}
+                                  onClick={() =>
+                                    onInspectResume(result.resume_id, {
+                                      screeningResult: result,
+                                      activeWeights: run?.weights,
+                                    })
+                                  }
+                                  aria-label={`Inspect ${displayName}`}
+                                  aria-pressed={isInspected}
                                   title="Inspect resume"
-                                  className="h-8 w-8 rounded-full border border-[#e6e6e1] bg-white text-[#595959] hover:text-[#111111] hover:bg-[#f2f2ee] inline-flex items-center justify-center transition-colors"
+                                  className={`h-10 min-w-10 rounded-full border inline-flex items-center justify-center transition-colors active:scale-[0.97] ${
+                                    isInspected
+                                      ? "border-brand bg-brand text-white"
+                                      : "border-line bg-surface-subtle text-ink-secondary hover:text-ink hover:bg-surface-hover hover:border-line-strong"
+                                  }`}
                                 >
-                                  <LuEye className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <LuEye className="h-4 w-4" aria-hidden="true" />
                                 </button>
                               )}
                             </div>
@@ -1231,7 +1469,7 @@ export default function ScreeningResultsPanel({
 
             {/* Mobile stacked cards view */}
             <ul className="md:hidden divide-y divide-line">
-              {visibleResults.map((result) => {
+              {pagedResults.map((result) => {
                 const isSelected = selectedIds.has(result.resume_id);
                 const isExpanded = expandedIds.has(result.resume_id);
                 const isReviewed = Boolean(reviewedByResumeId?.get(result.resume_id));
@@ -1243,7 +1481,7 @@ export default function ScreeningResultsPanel({
                   : [];
 
                 return (
-                  <li key={result.resume_id} className="p-4 space-y-3">
+                  <li key={result.resume_id} className="p-5 space-y-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-2.5 min-w-0 flex-1">
                         <label className="inline-flex items-center justify-center min-h-10 min-w-10 -ml-2 -mt-1 cursor-pointer shrink-0">
@@ -1252,7 +1490,7 @@ export default function ScreeningResultsPanel({
                             checked={isSelected}
                             onChange={() => onToggleSelect?.(result.resume_id)}
                             aria-label={`Select ${displayName} for shortlist`}
-                            className="h-4 w-4 rounded border-line-control accent-[#111111]"
+                            className="h-4 w-4 rounded border-line-control accent-[#0f172a]"
                           />
                         </label>
                         <div className="min-w-0 space-y-1">
@@ -1275,7 +1513,7 @@ export default function ScreeningResultsPanel({
                               </span>
                             )}
                           </div>
-                          <p className="text-sm font-semibold text-[#111111] break-words">
+                          <p className="text-sm font-semibold text-ink break-words">
                             {result.candidate_name || "Name not extracted"}
                           </p>
                           <p className="text-xs text-ink-muted break-words">{result.filename}</p>
@@ -1295,11 +1533,8 @@ export default function ScreeningResultsPanel({
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <p className="text-lg font-semibold font-display text-[#111111] tabular-nums">
-                          {formatScoreValue(result.overall_score)}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">out of 100</p>
+                      <div className="shrink-0">
+                        <MatchScoreRing score={result.overall_score} />
                       </div>
                     </div>
 
@@ -1326,8 +1561,8 @@ export default function ScreeningResultsPanel({
                         onClick={() => handleToggleExpand(result.resume_id)}
                         className={`inline-flex items-center gap-1.5 h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
                           isExpanded
-                            ? "border-[#111111] bg-[#111111] text-white"
-                            : "border-[#e6e6e1] bg-[#f7f7f5] text-[#111111]"
+                            ? "border-brand bg-brand text-white font-semibold"
+                            : "border-line bg-surface-subtle text-ink-secondary"
                         }`}
                       >
                         <LuChevronDown
@@ -1341,8 +1576,13 @@ export default function ScreeningResultsPanel({
                       {onInspectResume && (
                         <button
                           type="button"
-                          onClick={() => onInspectResume(result.resume_id)}
-                          className="inline-flex items-center gap-1.5 h-8 rounded-full border border-[#e6e6e1] bg-white px-3 text-xs font-medium text-[#595959] hover:text-[#111111]"
+                          onClick={() =>
+                            onInspectResume(result.resume_id, {
+                              screeningResult: result,
+                              activeWeights: run?.weights,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 h-10 rounded-full border border-line bg-surface-subtle px-3.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover active:scale-[0.97]"
                         >
                           <LuEye className="h-3.5 w-3.5" aria-hidden="true" />
                           Inspect resume
@@ -1351,7 +1591,7 @@ export default function ScreeningResultsPanel({
                     </div>
 
                     {isExpanded && (
-                      <div id={breakdownId} className="rounded-[12px] border border-[#e6e6e1] overflow-hidden">
+                      <div id={breakdownId} className="rounded-[12px] border border-line overflow-hidden">
                         <CandidateBreakdown
                           jobId={jobId}
                           result={result}
@@ -1366,9 +1606,33 @@ export default function ScreeningResultsPanel({
                 );
               })}
             </ul>
+
+            <div className="border-t border-line px-5 sm:px-6 py-4">
+              <Pagination
+                currentPage={safePage}
+                totalItems={visibleResults.length}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+                ariaLabel="Scored candidates pagination"
+                itemLabel="candidates"
+              />
+            </div>
           </>
         )}
       </div>
+
+      <CandidateCompareModal
+        open={compareOpen}
+        candidates={selectedResults.slice(0, 3)}
+        activeWeights={run?.weights}
+        decisionsByResumeId={decisionsByResumeId}
+        onClose={() => setCompareOpen(false)}
+        onInspectCandidate={onInspectResume}
+      />
     </div>
   );
 }

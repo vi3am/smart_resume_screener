@@ -579,3 +579,39 @@ def test_ops_admin_password_rotation_worker_lock_and_db_disconnect_resilience(mo
     assert overview["database_status"] == "disconnected"
     assert overview["counts"]["total_users"] == 0
     assert csrf_token  # keep lint happy
+
+
+def test_ops_admin_create_organization_enforces_regular_owner_limit(monkeypatch):
+    ops_client, csrf_token = _login_ops_client(monkeypatch)
+    owner_email = unique_email("ops_limit_owner")
+
+    with SessionLocal() as db:
+        user = User(
+            email=owner_email,
+            hashed_password=hash_password("Ops-Limit-Pass-123!"),
+            full_name="Ops Limit User",
+            is_active=True,
+            is_platform_admin=False,
+        )
+        db.add(user)
+        db.commit()
+
+    first_res = ops_client.post(
+        f"{settings.OPS_ADMIN_PATH}/organizations/create",
+        data={"csrf_token": csrf_token, "name": "Ops First Org", "owner_email": owner_email},
+        follow_redirects=True,
+    )
+    assert first_res.status_code == 200
+    assert "Created organization" in first_res.text
+
+    blocked_name = f"Ops Blocked Org {uuid.uuid4().hex[:8]}"
+    second_res = ops_client.post(
+        f"{settings.OPS_ADMIN_PATH}/organizations/create",
+        data={"csrf_token": csrf_token, "name": blocked_name, "owner_email": owner_email},
+        follow_redirects=True,
+    )
+    assert second_res.status_code == 200
+    assert "ownership limit" in second_res.text.lower()
+
+    with SessionLocal() as db:
+        assert db.query(Organization).filter(Organization.name == blocked_name).first() is None

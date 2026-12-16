@@ -64,8 +64,8 @@ function SidebarNavItem({ to, icon, label, badge, end = false, onNavigate }) {
         className={({ isActive }) =>
           `group relative flex items-center justify-between gap-2.5 min-h-9.5 rounded-[12px] px-2.5 py-1.5 transition-all duration-150 ${
             isActive
-              ? "bg-[#f2f2ee] text-[#111111] font-semibold before:content-[''] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-[#111111]"
-              : "text-[#595959] font-medium hover:text-[#111111] hover:bg-[#f7f7f5]"
+              ? "bg-brand-soft text-brand font-semibold before:content-[''] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-brand"
+              : "text-ink-muted font-medium hover:text-ink hover:bg-surface-subtle"
           }`
         }
       >
@@ -75,8 +75,8 @@ function SidebarNavItem({ to, icon, label, badge, end = false, onNavigate }) {
               <Icon
                 className={`h-4 w-4 shrink-0 transition-colors ${
                   isActive
-                    ? "text-[#111111]"
-                    : "text-[#7c7c79] group-hover:text-[#111111]"
+                    ? "text-brand"
+                    : "text-ink-muted group-hover:text-ink"
                 }`}
                 aria-hidden="true"
               />
@@ -86,8 +86,8 @@ function SidebarNavItem({ to, icon, label, badge, end = false, onNavigate }) {
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                   isActive
-                    ? "bg-white text-[#111111] border border-[#e6e6e1]"
-                    : "bg-[#f2f2ee] text-[#595959]"
+                    ? "bg-surface text-brand border border-brand-border"
+                    : "bg-surface-subtle text-ink-muted"
                 }`}
               >
                 {badge}
@@ -261,7 +261,7 @@ export default function AppShell({ children }) {
       roleKey === "owner" || roleKey === "admin" ? "Workspace" : profile.nav.sectionLabel;
 
     return (
-      <div className="flex h-full flex-col bg-white overflow-hidden">
+      <div className="flex h-full flex-col bg-sidebar overflow-hidden">
         <div className="h-14 px-5 border-b border-line flex items-center justify-between gap-2 shrink-0">
           <Link
             to={brandDestination}
@@ -386,9 +386,9 @@ export default function AppShell({ children }) {
         Skip to main content
       </a>
 
-      {/* Desktop Fixed White Sidebar */}
+      {/* Desktop Fixed Daylight Sidebar */}
       <aside
-        className="hidden lg:block w-[252px] bg-white border-r border-line fixed inset-y-0 left-0 z-[var(--z-sidebar)]"
+        className="hidden lg:block w-[var(--sidebar-width)] bg-sidebar border-r border-line fixed inset-y-0 left-0 z-[var(--z-sidebar)]"
         aria-label="Workspace sidebar"
       >
         {renderSidebarContent("desktop")}
@@ -405,11 +405,11 @@ export default function AppShell({ children }) {
           <div
             onClick={() => closeMobileDrawer(true)}
             aria-hidden="true"
-            className="modal-backdrop fixed inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            className="modal-backdrop fixed inset-0 bg-[var(--scrim-subtle)] backdrop-blur-[2px]"
           />
           <aside
             ref={drawerRef}
-            className="drawer-panel-left relative z-10 w-[280px] max-w-[85vw] h-full bg-white border-r border-line shadow-[var(--shadow-drawer)]"
+            className="drawer-panel-left relative z-10 w-[280px] max-w-[85vw] h-full bg-sidebar border-r border-line shadow-[var(--shadow-drawer)]"
           >
             {renderSidebarContent("mobile")}
           </aside>
@@ -417,9 +417,9 @@ export default function AppShell({ children }) {
       )}
 
       {/* Main Enterprise Workspace Column */}
-      <div className="flex-1 min-w-0 flex flex-col lg:pl-[252px] bg-canvas">
-        {/* Crisp White Topbar — synchronized container width & padding with content */}
-        <header className="sticky top-0 z-[var(--z-sticky)] h-14 bg-white/90 backdrop-blur-md border-b border-[#e6e6e1]">
+      <div className="flex-1 min-w-0 flex flex-col lg:pl-[var(--sidebar-width)] bg-canvas">
+        {/* Frosted Light Topbar — synchronized container width & padding with content */}
+        <header className="sticky top-0 z-[var(--z-sticky)] h-14 bg-white/85 backdrop-blur-md border-b border-line">
           <div className="max-w-[1360px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
@@ -428,12 +428,12 @@ export default function AppShell({ children }) {
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation menu"
                 aria-expanded={mobileOpen}
-                className="lg:hidden min-h-9 min-w-9 -ml-1 inline-flex items-center justify-center rounded-full border border-line bg-white text-ink-secondary hover:text-ink transition-colors"
+                className="lg:hidden min-h-9 min-w-9 -ml-1 inline-flex items-center justify-center rounded-full border border-line bg-surface text-ink-secondary hover:text-ink transition-colors"
               >
                 <LuMenu className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <span className="font-display text-sm font-semibold text-[#111111] truncate">
+              <span className="font-display text-sm font-semibold text-ink truncate">
                 {pageTitle}
               </span>
 
@@ -462,10 +462,10 @@ export default function AppShell({ children }) {
                   aria-haspopup="menu"
                   aria-expanded={profileMenuOpen}
                   aria-controls="topbar-profile-menu"
-                  className="h-9 w-9 rounded-full p-0.5 bg-white border border-[#e6e6e1] shadow-[0_1px_2px_rgba(17,17,17,0.06)] hover:border-[#111111]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]/20 transition-all cursor-pointer flex items-center justify-center"
+                  className="h-9 w-9 rounded-full p-0.5 bg-surface border border-line-strong shadow-[var(--shadow-xs)] hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/25 transition-all cursor-pointer flex items-center justify-center"
                 >
                   <span
-                    className="h-full w-full rounded-full bg-[#111111] text-white font-display font-semibold text-[11px] flex items-center justify-center"
+                    className="h-full w-full rounded-full bg-brand text-white font-display font-bold text-[11px] flex items-center justify-center"
                     aria-hidden="true"
                   >
                     {getUserInitials(user)}
@@ -477,36 +477,36 @@ export default function AppShell({ children }) {
                     id="topbar-profile-menu"
                     role="menu"
                     aria-label="Account actions"
-                    className="absolute right-0 mt-2.5 w-[264px] rounded-[20px] border border-[#e6e6e1] bg-white shadow-[0_16px_38px_-10px_rgba(17,17,17,0.14),0_2px_8px_rgba(17,17,17,0.05)] overflow-hidden z-[var(--z-popover,50)]"
+                    className="absolute right-0 mt-2.5 w-[264px] rounded-[20px] border border-line-strong bg-surface shadow-[var(--shadow-dropdown)] overflow-hidden z-[var(--z-popover,50)]"
                   >
                     <div className="px-4 py-3.5 flex items-center gap-3">
                       <span
-                        className="h-11 w-11 rounded-full bg-[#111111] text-white font-display font-semibold text-sm flex items-center justify-center shrink-0"
+                        className="h-11 w-11 rounded-full bg-brand text-white font-display font-bold text-sm flex items-center justify-center shrink-0"
                         aria-hidden="true"
                       >
                         {getUserInitials(user)}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[14.5px] font-semibold text-[#111111] tracking-[-0.01em] truncate">
+                        <p className="text-[14.5px] font-semibold text-ink tracking-[-0.01em] truncate">
                           {user?.full_name || "Account"}
                         </p>
-                        <p className="text-[12.5px] text-[#6b6b6b] truncate mt-0.5">
+                        <p className="text-[12.5px] text-ink-muted truncate mt-0.5">
                           {user?.email || activeOrganization?.name || ""}
                         </p>
                       </div>
                     </div>
 
-                    <div className="h-px bg-[#ecece7] mx-3.5" aria-hidden="true" />
+                    <div className="h-px bg-line mx-3.5" aria-hidden="true" />
 
                     <div className="p-2 space-y-0.5">
                       <Link
                         to="/security"
                         role="menuitem"
                         onClick={() => setProfileMenuPathname(null)}
-                        className="group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13.5px] font-medium text-[#111111] hover:bg-[#f7f7f5] transition-colors"
+                        className="group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13.5px] font-medium text-ink hover:bg-surface-hover transition-colors"
                       >
                         <LuUser
-                          className="h-[17px] w-[17px] text-[#595959] group-hover:text-[#111111] shrink-0 transition-colors"
+                          className="h-[17px] w-[17px] text-ink-muted group-hover:text-ink shrink-0 transition-colors"
                           aria-hidden="true"
                         />
                         <span>Account security</span>
@@ -517,10 +517,10 @@ export default function AppShell({ children }) {
                           to="/select-organization"
                           role="menuitem"
                           onClick={() => setProfileMenuPathname(null)}
-                          className="group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13.5px] font-medium text-[#111111] hover:bg-[#f7f7f5] transition-colors"
+                          className="group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13.5px] font-medium text-ink hover:bg-surface-hover transition-colors"
                         >
                           <LuBuilding2
-                            className="h-[17px] w-[17px] text-[#595959] group-hover:text-[#111111] shrink-0 transition-colors"
+                            className="h-[17px] w-[17px] text-ink-muted group-hover:text-ink shrink-0 transition-colors"
                             aria-hidden="true"
                           />
                           <span>Organizations</span>
@@ -532,10 +532,10 @@ export default function AppShell({ children }) {
                         role="menuitem"
                         disabled={signingOut}
                         onClick={handleSignOut}
-                        className="group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13.5px] font-medium text-[#111111] hover:bg-[#f7f7f5] transition-colors cursor-pointer text-left disabled:opacity-50"
+                        className="group flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-[13.5px] font-medium text-ink hover:bg-surface-hover transition-colors cursor-pointer text-left disabled:opacity-50"
                       >
                         <LuLogOut
-                          className="h-[17px] w-[17px] text-[#595959] group-hover:text-[#111111] shrink-0 transition-colors"
+                          className="h-[17px] w-[17px] text-ink-muted group-hover:text-ink shrink-0 transition-colors"
                           aria-hidden="true"
                         />
                         <span>{signingOut ? "Signing out..." : "Sign out"}</span>

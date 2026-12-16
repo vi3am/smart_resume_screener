@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiCpu, FiRefreshCw } from "react-icons/fi";
+import { LuCpu, LuRefreshCw } from "react-icons/lu";
 import { extractApiError } from "../../api/errorMessage.js";
 import {
   createScoringRun,
@@ -44,6 +44,34 @@ function safeClearStaleFlag(jobId) {
   }
 }
 
+function getShortlistStorageKey(orgId, jobId, runId) {
+  return `srs:shortlist:${orgId ?? "none"}:${jobId ?? "none"}:${runId ?? "latest"}`;
+}
+
+function safeReadShortlist(storageKey) {
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function safeWriteShortlist(storageKey, idSet) {
+  try {
+    const arr = Array.from(idSet);
+    if (arr.length === 0) {
+      window.sessionStorage.removeItem(storageKey);
+    } else {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(arr));
+    }
+  } catch {
+    // Ignore restricted browser storage environments.
+  }
+}
+
 export default function JobScreeningSection({
   job,
   resumes = [],
@@ -51,8 +79,11 @@ export default function JobScreeningSection({
   mutationVersion = 0,
   orgContext,
   decisionsByResumeId = null,
+  inspectedResumeId = null,
+  isActive = true,
   onDecisionUpdated,
   onInspectResume,
+  dockedInspector = null,
 }) {
   const { activeOrganizationId, isActiveOrgSuspended } = orgContext;
   const writable = canWriteJobs(orgContext);
@@ -79,19 +110,27 @@ export default function JobScreeningSection({
 
   const [draftWeights, setDraftWeights] = useState(HYBRID_V2_DEFAULT_WEIGHTS);
   const [running, setRunning] = useState(false);
+  const [scoringPhase, setScoringPhase] = useState(null);
+  const [scoringStartedAt, setScoringStartedAt] = useState(null);
   const [runErrorState, setRunErrorState] = useState({ scopeKey: null, message: "" });
   const [runSuccessState, setRunSuccessState] = useState({ scopeKey: null, message: "" });
+  const [runCancelledState, setRunCancelledState] = useState({ scopeKey: null, message: "" });
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [localStaleRevision, setLocalStaleRevision] = useState(0);
 
   const runError = runErrorState.scopeKey === scopeKey ? runErrorState.message : "";
   const runSuccessNotice = runSuccessState.scopeKey === scopeKey ? runSuccessState.message : "";
+  const runCancelledNotice = runCancelledState.scopeKey === scopeKey ? runCancelledState.message : "";
   const setRunError = useCallback(
     (message) => setRunErrorState({ scopeKey, message }),
     [scopeKey],
   );
   const setRunSuccessNotice = useCallback(
     (message) => setRunSuccessState({ scopeKey, message }),
+    [scopeKey],
+  );
+  const setRunCancelledNotice = useCallback(
+    (message) => setRunCancelledState({ scopeKey, message }),
     [scopeKey],
   );
 
@@ -126,6 +165,11 @@ export default function JobScreeningSection({
   const selectedHistoryRun =
     selectedHistoryState.scopeKey === scopeKey ? selectedHistoryState.run : null;
   const displayedRun = selectedHistoryRun || run;
+  const shortlistStorageKey = getShortlistStorageKey(
+    activeOrganizationId,
+    job?.id,
+    displayedRun?.id ?? "latest",
+  );
 
   useEffect(() => {
     if (!activeOrganizationId || !job?.id) return undefined;
@@ -144,7 +188,12 @@ export default function JobScreeningSection({
           serverStaleNotice: staleMsg,
           error: "",
         });
-        setSelectedIds((prev) => pruneShortlistSelection(prev, data?.results));
+        const restored = safeReadShortlist(
+          getShortlistStorageKey(activeOrganizationId, job?.id, data?.id ?? "latest"),
+        );
+        setSelectedIds((prev) =>
+          pruneShortlistSelection(prev.size > 0 ? prev : restored, data?.results),
+        );
       })
       .catch((error) => {
         if (cancelled) return;
@@ -247,13 +296,21 @@ export default function JobScreeningSection({
     scoringAbortRef.current = controller;
     runningRef.current = true;
     setRunning(true);
+    setScoringPhase("submitting");
+    setScoringStartedAt(Date.now());
     setRunError("");
     setRunSuccessNotice("");
+    setRunCancelledNotice("");
 
     try {
       const createdRun = await createScoringRun(job.id, undefined, {
         weights: draftWeights,
         signal: controller.signal,
+        onStatusChange: (status) => {
+          if (!controller.signal.aborted) {
+            setScoringPhase(status);
+          }
+        },
       });
       if (controller.signal.aborted) return;
       const newerMutationOccurred = mutationVersionRef.current !== runStartMutationVersion;
@@ -309,9 +366,24 @@ export default function JobScreeningSection({
         scoringAbortRef.current = null;
         runningRef.current = false;
         setRunning(false);
+        setScoringPhase(null);
+        setScoringStartedAt(null);
       }
     }
-  }, [writable, eligibleResumes.length, job.id, scopeKey, fetchKey, draftWeights, setRunError, setRunSuccessNotice]);
+  }, [writable, eligibleResumes.length, job.id, scopeKey, fetchKey, draftWeights, setRunError, setRunSuccessNotice, setRunCancelledNotice]);
+
+  const handleCancelScoring = useCallback(() => {
+    if (!scoringAbortRef.current) return;
+    scoringAbortRef.current.abort();
+    scoringAbortRef.current = null;
+    runningRef.current = false;
+    setRunning(false);
+    setScoringPhase(null);
+    setScoringStartedAt(null);
+    setRunCancelledNotice(
+      "Stopped waiting for live updates. If scoring was already queued on the server, refresh shortly to check for completed results.",
+    );
+  }, [setRunCancelledNotice]);
 
   const handleSelectHistoryRun = useCallback(
     async (nextRunId) => {
@@ -321,7 +393,10 @@ export default function JobScreeningSection({
 
       if (!nextRunId || Number(nextRunId) === run?.id) {
         setSelectedHistoryState({ scopeKey, runId: null, run: null });
-        setSelectedIds((prev) => pruneShortlistSelection(prev, run?.results));
+        const restored = safeReadShortlist(
+          getShortlistStorageKey(activeOrganizationId, job?.id, run?.id ?? "latest"),
+        );
+        setSelectedIds(pruneShortlistSelection(restored, run?.results));
         return;
       }
 
@@ -335,7 +410,10 @@ export default function JobScreeningSection({
           return;
         }
         setSelectedHistoryState({ scopeKey, runId: fetched.id, run: fetched });
-        setSelectedIds((prev) => pruneShortlistSelection(prev, fetched?.results));
+        const restored = safeReadShortlist(
+          getShortlistStorageKey(activeOrganizationId, job?.id, fetched.id ?? "latest"),
+        );
+        setSelectedIds(pruneShortlistSelection(restored, fetched?.results));
       } catch (error) {
         if (
           controller.signal.aborted
@@ -354,38 +432,58 @@ export default function JobScreeningSection({
         }
       }
     },
-    [job.id, run?.id, run?.results, scopeKey, setRunError],
+    [activeOrganizationId, job, run?.id, run?.results, scopeKey, setRunError],
   );
 
-  const handleToggleSelect = useCallback((resumeId) => {
-    setSelectedIds((prev) => toggleShortlistSelection(prev, resumeId));
-  }, []);
-
-  const handleSelectMany = useCallback((resumeIds, select) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of resumeIds) {
-        if (select) {
-          next.add(id);
-        } else {
-          next.delete(id);
+  const handleToggleSelect = useCallback(
+    (resumeId) => {
+      setSelectedIds((prev) => {
+        const next = toggleShortlistSelection(prev, resumeId);
+        if (displayedRun?.id) {
+          safeWriteShortlist(shortlistStorageKey, next);
         }
-      }
-      return next;
-    });
-  }, []);
+        return next;
+      });
+    },
+    [displayedRun?.id, shortlistStorageKey],
+  );
+
+  const handleSelectMany = useCallback(
+    (resumeIds, select) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of resumeIds) {
+          if (select) {
+            next.add(id);
+          } else {
+            next.delete(id);
+          }
+        }
+        if (displayedRun?.id) {
+          safeWriteShortlist(shortlistStorageKey, next);
+        }
+        return next;
+      });
+    },
+    [displayedRun?.id, shortlistStorageKey],
+  );
 
   const handleClearSelection = useCallback(() => {
-    setSelectedIds(new Set());
-  }, []);
+    const next = new Set();
+    setSelectedIds(next);
+    if (displayedRun?.id) {
+      safeWriteShortlist(shortlistStorageKey, next);
+    }
+  }, [displayedRun?.id, shortlistStorageKey]);
 
   return (
-    <section className="space-y-5" aria-labelledby="job-screening-section-heading">
+    <section className="space-y-6" aria-labelledby="job-screening-section-heading">
       <div className="sr-only">
         <h2 id="job-screening-section-heading">Candidate screening &amp; ranking</h2>
       </div>
 
-      <JobScreeningPanel
+      <div className="relative z-10">
+        <JobScreeningPanel
         jobTitle={job.title}
         resumesLoaded={resumesLoaded}
         totalResumesCount={resumes.length}
@@ -396,20 +494,26 @@ export default function JobScreeningSection({
         isViewingHistorical={displayedFreshness.isHistorical}
         staleness={displayedFreshness}
         running={running}
+        scoringPhase={scoringPhase}
+        scoringStartedAt={scoringStartedAt}
         syncing={syncingLatest}
         runError={runError}
         runSuccessNotice={runSuccessNotice}
+        runCancelledNotice={runCancelledNotice}
         activeMethod={displayedRun?.method || SUPPORTED_SCORING_METHOD}
         activeWeights={displayedRun?.weights || HYBRID_V2_DEFAULT_WEIGHTS}
         draftWeights={draftWeights}
         onChangeDraftWeights={setDraftWeights}
         onRunScreening={handleRunScreening}
+        onCancelScoring={handleCancelScoring}
         onDismissError={() => setRunError("")}
         onDismissSuccess={() => setRunSuccessNotice("")}
-      />
+        onDismissCancelled={() => setRunCancelledNotice("")}
+        />
+      </div>
 
       {loadingLatest ? (
-        <div className="surface-card p-5 space-y-3">
+        <div className="surface-card p-6 space-y-3.5">
           <Skeleton className="h-4 w-44" label="Loading latest screening results" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
@@ -426,34 +530,46 @@ export default function JobScreeningSection({
               size="sm"
               onClick={() => setReloadToken((token) => token + 1)}
             >
-              <FiRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <LuRefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Retry
             </Button>
           }
         />
       ) : displayedRun ? (
-        <ScreeningResultsPanel
-          jobId={job.id}
-          jobTitle={job.title}
-          run={displayedRun}
-          isStale={displayedFreshness.isStale}
-          isViewingHistorical={displayedFreshness.isHistorical}
-          runHistory={runHistory}
-          selectedRunId={displayedRun.id}
-          onSelectRunId={handleSelectHistoryRun}
-          reviewedByResumeId={resumesLoaded ? reviewedByResumeId : null}
-          decisionsByResumeId={decisionsByResumeId}
-          orgContext={orgContext}
-          onDecisionUpdated={onDecisionUpdated}
-          selectedIds={selectedIds}
-          onToggleSelect={handleToggleSelect}
-          onSelectMany={handleSelectMany}
-          onClearSelection={handleClearSelection}
-          onInspectResume={onInspectResume}
-        />
+        <div className={dockedInspector ? "xl:grid xl:grid-cols-12 xl:items-start xl:gap-6" : ""}>
+          <div className={dockedInspector ? "xl:col-span-7 min-w-0" : "min-w-0"}>
+            <ScreeningResultsPanel
+              jobId={job.id}
+              jobTitle={job.title}
+              run={displayedRun}
+              isStale={displayedFreshness.isStale}
+              isViewingHistorical={displayedFreshness.isHistorical}
+              runHistory={runHistory}
+              selectedRunId={displayedRun.id}
+              onSelectRunId={handleSelectHistoryRun}
+              reviewedByResumeId={resumesLoaded ? reviewedByResumeId : null}
+              decisionsByResumeId={decisionsByResumeId}
+              inspectedResumeId={inspectedResumeId}
+              isActive={isActive}
+              hasDockedInspector={Boolean(dockedInspector)}
+              orgContext={orgContext}
+              onDecisionUpdated={onDecisionUpdated}
+              selectedIds={selectedIds}
+              onToggleSelect={handleToggleSelect}
+              onSelectMany={handleSelectMany}
+              onClearSelection={handleClearSelection}
+              onInspectResume={onInspectResume}
+            />
+          </div>
+          {dockedInspector && (
+            <div className="hidden xl:block xl:col-span-5 xl:sticky xl:top-[var(--scroll-offset-top)] min-w-0">
+              {dockedInspector}
+            </div>
+          )}
+        </div>
       ) : (
         <EmptyState
-          icon={FiCpu}
+          icon={LuCpu}
           rivePreset="empty-screening"
           title={
             staleness.isStale

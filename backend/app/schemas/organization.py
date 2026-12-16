@@ -44,6 +44,14 @@ class OrganizationOut(BaseModel):
     created_at: datetime
 
 
+class OrganizationQuotaOut(BaseModel):
+    owned_count: int
+    max_owned: int
+    remaining: int | None = None
+    is_exempt: bool = False
+    can_create: bool
+
+
 class OrganizationUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
